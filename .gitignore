@@ -73,5 +73,12 @@ logs/
 backend/worklog.md
 backend/conftest.py
 
+# Database files
+*.db
+riadah_dev_db
+
+# Large PDF files
+*.pdf
+
 # Accidental files
 backend/=*
