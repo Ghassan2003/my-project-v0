@@ -1,0 +1,922 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================
+   Base Styles & Transitions
+   ========================================== */
+
+/* Targeted transitions for interactive elements only */
+button, a, [role="button"], input, select, textarea,
+.card-hover, .btn-ripple,
+.bg-white, .dark\:bg-gray-800,
+[data-radix-popper-content-wrapper] {
+  transition-property: background-color, border-color, color, fill, stroke, opacity, box-shadow, transform;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+/* Optimize touch actions on mobile */
+@media (hover: none) and (pointer: coarse) {
+  * {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Prevent iOS bounce scroll on non-scrollable areas */
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: 'Cairo', 'Inter', 'system-ui', '-apple-system', sans-serif;
+  overflow-x: hidden;
+  /* Safe area padding for notch devices */
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* ==========================================
+   Custom Scrollbar (Premium)
+   ========================================== */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #cbd5e1, #94a3b8);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #94a3b8, #64748b);
+  background-clip: padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #475569, #334155);
+  background-clip: padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #64748b, #475569);
+  background-clip: padding-box;
+}
+
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.dark * {
+  scrollbar-color: #475569 transparent;
+}
+
+/* ==========================================
+   Dark Mode Specific
+   ========================================== */
+
+.dark body {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: #FF6600;
+  box-shadow: 0 0 0 2px rgba(255, 102, 0, 0.25);
+}
+
+.dark table {
+  border-color: #334155;
+}
+
+/* Dark mode table premium styling */
+.dark table thead {
+  background-color: rgba(30, 41, 59, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+.dark table thead th {
+  border-bottom: 1px solid #334155;
+  color: #94a3b8;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.dark table tbody tr {
+  border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+  transition: background-color 0.15s ease;
+}
+
+.dark table tbody tr:hover {
+  background-color: rgba(51, 65, 85, 0.3);
+}
+
+.dark table tbody tr:last-child {
+  border-bottom: none;
+}
+
+/* ==========================================
+   RTL Adjustments
+   ========================================== */
+
+[dir="rtl"] select {
+  background-position: left 0.5rem center;
+  padding-left: 2.5rem;
+  padding-right: 0.75rem;
+}
+
+[dir="ltr"] select {
+  background-position: right 0.5rem center;
+  padding-right: 2.5rem;
+  padding-left: 0.75rem;
+}
+
+/* ==========================================
+   Animation Utilities
+   ========================================== */
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@keyframes bounce-subtle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.header-glass {
+  background: rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+}
+
+.dark .header-glass {
+  background: rgba(15, 23, 42, 0.84);
+  border-bottom: 1px solid rgba(255, 102, 0, 0.14);
+}
+
+.header-gradient-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #FF6600 0%, #fb923c 55%, #f97316 100%);
+}
+
+.sidebar-item-active {
+  background: linear-gradient(90deg, rgba(255, 102, 0, 0.95), rgba(251, 146, 60, 0.9));
+}
+
+.sidebar-tooltip {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.85rem;
+  font-size: 0.79rem;
+  white-space: nowrap;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
+}
+
+.animate-page-enter {
+  animation: fadeInUp 0.4s ease-out;
+}
+
+.animate-modal-enter {
+  animation: scaleIn 0.2s ease-out;
+}
+
+.animate-slide-in {
+  animation: slideInRight 0.3s ease-out;
+}
+
+.animate-fade-in-down {
+  animation: fadeInDown 0.3s ease-out;
+}
+
+/* Stagger animation for lists */
+.stagger-children > * {
+  animation: fadeInUp 0.4s ease-out both;
+}
+.stagger-children > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger-children > *:nth-child(2) { animation-delay: 0.1s; }
+.stagger-children > *:nth-child(3) { animation-delay: 0.15s; }
+.stagger-children > *:nth-child(4) { animation-delay: 0.2s; }
+.stagger-children > *:nth-child(5) { animation-delay: 0.25s; }
+.stagger-children > *:nth-child(6) { animation-delay: 0.3s; }
+.stagger-children > *:nth-child(7) { animation-delay: 0.35s; }
+.stagger-children > *:nth-child(8) { animation-delay: 0.4s; }
+
+/* ==========================================
+   Gradient Text Utility
+   ========================================== */
+
+.gradient-text {
+  background: linear-gradient(135deg, #FF6600 0%, #003366 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.gradient-text-accent {
+  background: linear-gradient(135deg, #FF6600 0%, #f59e0b 50%, #FF6600 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.gradient-text-cool {
+  background: linear-gradient(135deg, #06b6d4 0%, #003366 50%, #8b5cf6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ==========================================
+   Neon Glow Effects
+   ========================================== */
+
+.glow-accent {
+  box-shadow: 0 0 15px rgba(255, 102, 0, 0.4), 0 0 30px rgba(255, 102, 0, 0.15), 0 0 60px rgba(255, 102, 0, 0.05);
+}
+
+.glow-success {
+  box-shadow: 0 0 15px rgba(34, 197, 94, 0.4), 0 0 30px rgba(34, 197, 94, 0.15), 0 0 60px rgba(34, 197, 94, 0.05);
+}
+
+.glow-danger {
+  box-shadow: 0 0 15px rgba(239, 68, 68, 0.4), 0 0 30px rgba(239, 68, 68, 0.15), 0 0 60px rgba(239, 68, 68, 0.05);
+}
+
+.glow-info {
+  box-shadow: 0 0 15px rgba(6, 182, 212, 0.4), 0 0 30px rgba(6, 182, 212, 0.15), 0 0 60px rgba(6, 182, 212, 0.05);
+}
+
+/* Dark mode glow intensification */
+.dark .glow-accent {
+  box-shadow: 0 0 20px rgba(255, 102, 0, 0.5), 0 0 40px rgba(255, 102, 0, 0.2), 0 0 80px rgba(255, 102, 0, 0.1);
+}
+
+.dark .glow-success {
+  box-shadow: 0 0 20px rgba(34, 197, 94, 0.5), 0 0 40px rgba(34, 197, 94, 0.2), 0 0 80px rgba(34, 197, 94, 0.1);
+}
+
+.dark .glow-danger {
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.5), 0 0 40px rgba(239, 68, 68, 0.2), 0 0 80px rgba(239, 68, 68, 0.1);
+}
+
+/* ==========================================
+   Glass Morphism (Enhanced)
+   ========================================== */
+
+.glass {
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.dark .glass {
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-strong {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
+}
+
+.dark .glass-strong {
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+}
+
+.dark .glass-card {
+  background: rgba(30, 41, 59, 0.6);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(51, 65, 85, 0.5);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+}
+
+/* ==========================================
+   Premium Card Styles
+   ========================================== */
+
+.card-premium {
+  position: relative;
+  background: white;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06), 0 16px 40px rgba(0, 0, 0, 0.04);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dark .card-premium {
+  background: #1e293b;
+}
+
+.card-premium::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(255, 102, 0, 0.2), transparent 40%, transparent 60%, rgba(0, 51, 102, 0.2));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.card-premium:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06), 0 8px 20px rgba(0, 0, 0, 0.08), 0 24px 48px rgba(0, 0, 0, 0.06);
+}
+
+.dark .card-premium:hover {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15), 0 8px 20px rgba(0, 0, 0, 0.2), 0 24px 48px rgba(0, 0, 0, 0.15);
+}
+
+/* ==========================================
+   Animated Gradient Background
+   ========================================== */
+
+.gradient-animate {
+  background: linear-gradient(-45deg, #FF6600, #003366, #06b6d4, #f59e0b);
+  background-size: 400% 400%;
+  animation: gradientShift 8s ease infinite;
+}
+
+.dark .gradient-animate {
+  background: linear-gradient(-45deg, #cc5200, #061336, #083344, #92400e);
+  background-size: 400% 400%;
+  animation: gradientShift 8s ease infinite;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* ==========================================
+   Input Focus Effects (Enhanced)
+   ========================================== */
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.3s ease;
+}
+
+input:focus,
+select:focus {
+  box-shadow: 0 0 0 2px rgba(255, 102, 0, 0.15), 0 0 0 4px rgba(255, 102, 0, 0.05);
+  border-color: #FF6600;
+}
+
+textarea:focus {
+  box-shadow: 0 0 0 2px rgba(255, 102, 0, 0.15), 0 0 0 4px rgba(255, 102, 0, 0.05);
+  border-color: #FF6600;
+}
+
+/* Animated ring for focus-within on input groups */
+.input-group:focus-within {
+  box-shadow: 0 0 0 2px rgba(255, 102, 0, 0.1);
+  border-radius: 8px;
+}
+
+/* ==========================================
+   Badge Pulse Animation
+   ========================================== */
+
+.badge-pulse {
+  position: relative;
+  animation: badgePulse 2s ease-in-out infinite;
+}
+
+@keyframes badgePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 102, 0, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 102, 0, 0); }
+}
+
+.badge-pulse-danger {
+  position: relative;
+  animation: badgePulseDanger 2s ease-in-out infinite;
+}
+
+@keyframes badgePulseDanger {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+}
+
+/* ==========================================
+   Progress Bar Animated
+   ========================================== */
+
+.progress-bar-animated {
+  position: relative;
+  overflow: hidden;
+}
+
+.progress-bar-animated::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  animation: progressShimmer 2s ease-in-out infinite;
+}
+
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* ==========================================
+   Gradient Border Utility
+   ========================================== */
+
+.border-gradient {
+  position: relative;
+  border: none;
+}
+
+.border-gradient::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(135deg, #FF6600, #003366);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.border-gradient-accent {
+  position: relative;
+  border: none;
+}
+
+.border-gradient-accent::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(135deg, #FF6600, #f59e0b, #FF6600);
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ==========================================
+   Floating Action Button
+   ========================================== */
+
+.fab {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #FF6600, #ea580c);
+  color: white;
+  box-shadow: 0 4px 16px rgba(255, 102, 0, 0.3), 0 0 0 0 rgba(255, 102, 0, 0);
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 50;
+}
+
+[dir="rtl"] .fab {
+  right: auto;
+  left: 24px;
+}
+
+.fab:hover {
+  transform: scale(1.08) translateY(-2px);
+  box-shadow: 0 8px 24px rgba(255, 102, 0, 0.4), 0 0 0 8px rgba(255, 102, 0, 0.1);
+}
+
+.fab:active {
+  transform: scale(0.95);
+}
+
+.fab-sm {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+/* ==========================================
+   Skeleton Loading (Premium Shimmer)
+   ========================================== */
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #f1f5f9 0%,
+    #e2e8f0 20%,
+    #f8fafc 40%,
+    #e2e8f0 60%,
+    #f1f5f9 80%,
+    #e2e8f0 100%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 2.5s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+.dark .skeleton {
+  background: linear-gradient(
+    90deg,
+    #1e293b 0%,
+    #334155 20%,
+    #283548 40%,
+    #334155 60%,
+    #1e293b 80%,
+    #334155 100%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 2.5s ease-in-out infinite;
+}
+
+/* More realistic skeleton with subtle grain */
+.skeleton-text {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.skeleton-heading {
+  height: 24px;
+  border-radius: 8px;
+  width: 60%;
+}
+
+.skeleton-avatar {
+  border-radius: 50%;
+}
+
+.skeleton-button {
+  height: 40px;
+  border-radius: 10px;
+  width: 120px;
+}
+
+/* ==========================================
+   Card Hover Effect (Enhanced)
+   ========================================== */
+
+.card-hover {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+.dark .card-hover:hover {
+  box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.3), 0 4px 10px -6px rgba(0, 0, 0, 0.3);
+}
+
+/* ==========================================
+   Button Ripple Effect
+   ========================================== */
+
+.btn-ripple {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-ripple::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 10%, transparent 10%);
+  background-repeat: no-repeat;
+  background-position: 50%;
+  transform: scale(10);
+  opacity: 0;
+  transition: transform 0.5s, opacity 0.5s;
+}
+
+.btn-accent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 1.2rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FF6600, #ea580c);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 14px 30px rgba(255, 102, 0, 0.18);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+}
+
+.btn-accent:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 18px 34px rgba(255, 102, 0, 0.22);
+}
+
+.card-soft {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.72));
+  border: 1px solid rgba(255, 102, 0, 0.12);
+  box-shadow: 0 22px 45px rgba(255, 102, 0, 0.08);
+  border-radius: 28px;
+}
+
+.dark .card-soft {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(255, 102, 0, 0.14);
+}
+
+.surface-glow {
+  position: relative;
+  background: linear-gradient(135deg, rgba(255, 102, 0, 0.08), rgba(255, 255, 255, 0.1));
+  border: 1px solid rgba(255, 102, 0, 0.16);
+  box-shadow: 0 20px 45px rgba(255, 102, 0, 0.08);
+}
+
+.section-surface {
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(248, 113, 6, 0.08);
+  box-shadow: 0 14px 28px rgba(255, 102, 0, 0.08);
+  border-radius: 24px;
+  backdrop-filter: blur(18px);
+}
+
+@keyframes glowSoft {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 102, 0, 0.18); }
+  50% { box-shadow: 0 0 28px 6px rgba(255, 102, 0, 0.14); }
+}
+
+.glow-soft {
+  animation: glowSoft 3s ease-in-out infinite;
+}
+
+body {
+  background-image: radial-gradient(circle at top left, rgba(255, 102, 0, 0.06), transparent 30%), radial-gradient(circle at bottom right, rgba(255, 102, 0, 0.05), transparent 24%);
+}
+
+.btn-ripple:active::after {
+  transform: scale(0);
+  opacity: 1;
+  transition: 0s;
+}
+
+/* ==========================================
+   Arabic Keyboard Enhancement
+   ========================================== */
+
+input[type="text"],
+textarea {
+  font-family: 'Cairo', 'Inter', 'system-ui', sans-serif;
+}
+
+input[lang="ar"],
+textarea[lang="ar"] {
+  font-family: 'Amiri', 'Cairo', serif;
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+  line-height: 1.8;
+}
+
+/* ==========================================
+   Responsive Improvements
+   ========================================== */
+
+/* Touch-friendly horizontal scroll on mobile */
+@media (max-width: 640px) {
+  .sm-scroll-x {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .sm-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Larger touch targets on mobile */
+  button, a, [role="button"] {
+    min-height: 44px;
+  }
+
+  /* Prevent text size adjust on orientation change */
+  body {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}
+
+/* ==========================================
+   Recharts Override Styles
+   ========================================== */
+
+/* Make recharts text respect RTL */
+.recharts-default-legend {
+  direction: ltr;
+}
+
+.recharts-tooltip-wrapper {
+  direction: ltr;
+  z-index: 50;
+}
+
+/* ==========================================
+   Performance: Content-visibility for off-screen sections
+   ========================================== */
+
+@media (min-width: 1024px) {
+  .content-visibility-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 500px;
+  }
+}
+
+/* ==========================================
+   DataTable Stagger Animation (moved from inline style)
+   ========================================== */
+
+@keyframes dataTableFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================
+   Print Styles (Enhanced)
+   ========================================== */
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    overflow: visible;
+    padding: 0;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
+
+  aside,
+  header,
+  nav {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  /* Print-friendly cards */
+  .card-premium,
+  .glass-card,
+  .glass {
+    background: white !important;
+    box-shadow: none !important;
+    border: 1px solid #e5e7eb !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Remove gradients in print */
+  .gradient-text,
+  .gradient-text-accent,
+  .gradient-text-cool {
+    -webkit-text-fill-color: initial;
+    background: none !important;
+    color: #111827 !important;
+  }
+
+  /* Print-friendly links */
+  a[href]:after {
+    content: " (" attr(href) ")";
+    font-size: 0.75rem;
+    color: #6b7280;
+  }
+
+  /* Ensure tables print well */
+  table {
+    page-break-inside: avoid;
+    border-collapse: collapse !important;
+  }
+
+  tr {
+    page-break-inside: avoid;
+  }
+
+  /* Remove animation classes */
+  .animate-fade-in,
+  .animate-page-enter,
+  .animate-modal-enter,
+  .animate-slide-in,
+  .animate-fade-in-down {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
