@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { returnsAPI, ordersAPI, customersAPI } from '../api';
 import {
   RotateCcw, Plus, Search, Filter, X, Save, Loader2,
@@ -16,11 +17,11 @@ import toast from 'react-hot-toast';
 /* ── Constants ─────────────────────────────────────────────── */
 
 const STATUS_CONFIG = {
-  requested:  { label: 'مطلوب',    color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
-  approved:   { label: 'موافق عليه', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
-  processed:  { label: 'تم المعالجة', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
-  rejected:   { label: 'مرفوض',    color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
-  cancelled:  { label: 'ملغي',     color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
+  requested:  { labelKey: 'sret_status_requested',  color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
+  approved:   { labelKey: 'sret_status_approved',   color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' },
+  processed:  { labelKey: 'sret_status_processed',  color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
+  rejected:   { labelKey: 'sret_status_rejected',   color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
+  cancelled:  { labelKey: 'sret_status_cancelled',  color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
 };
 
 const STATUS_TRANSITIONS = {
@@ -32,29 +33,29 @@ const STATUS_TRANSITIONS = {
 };
 
 const ACTION_LABELS = {
-  approve: { label: 'موافقة',  icon: CheckCircle, color: 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20' },
-  process: { label: 'معالجة',  icon: Play,       color: 'text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20' },
-  reject:  { label: 'رفض',    icon: XCircle,    color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
-  cancel:  { label: 'إلغاء',   icon: Ban,        color: 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700' },
+  approve: { labelKey: 'sret_action_approve', icon: CheckCircle, color: 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20' },
+  process: { labelKey: 'sret_action_process', icon: Play,       color: 'text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20' },
+  reject:  { labelKey: 'sret_action_reject',  icon: XCircle,    color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
+  cancel:  { labelKey: 'sret_action_cancel',  icon: Ban,        color: 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700' },
 };
 
 const REASON_OPTIONS = [
-  { value: 'defective',        label: 'منتج معيب' },
-  { value: 'wrong_item',       label: 'منتج خاطئ' },
-  { value: 'damaged',          label: 'منتج تالف' },
-  { value: 'not_as_described', label: 'لا يطابق الوصف' },
-  { value: 'customer_changed', label: 'تغيير رأي العميل' },
-  { value: 'over_delivery',    label: 'تسليم زائد' },
-  { value: 'expired',         label: 'منتج منتهي الصلاحية' },
-  { value: 'other',            label: 'أخرى' },
+  { value: 'defective',        labelKey: 'sret_reason_defective' },
+  { value: 'wrong_item',       labelKey: 'sret_reason_wrong_item' },
+  { value: 'damaged',          labelKey: 'sret_reason_damaged' },
+  { value: 'not_as_described', labelKey: 'sret_reason_not_as_described' },
+  { value: 'customer_changed', labelKey: 'sret_reason_customer_changed' },
+  { value: 'over_delivery',    labelKey: 'sret_reason_over_delivery' },
+  { value: 'expired',          labelKey: 'sret_reason_expired' },
+  { value: 'other',            labelKey: 'sret_reason_other' },
 ];
 
 const REFUND_METHOD_OPTIONS = [
-  { value: 'cash',           label: 'نقدي' },
-  { value: 'bank_transfer',  label: 'تحويل بنكي' },
-  { value: 'credit_note',    label: 'إشعار دائن' },
-  { value: 'replacement',    label: 'استبدال' },
-  { value: 'wallet',         label: 'محفظة إلكترونية' },
+  { value: 'cash',           labelKey: 'sret_refund_cash' },
+  { value: 'bank_transfer',  labelKey: 'sret_refund_bank_transfer' },
+  { value: 'credit_note',    labelKey: 'sret_refund_credit_note' },
+  { value: 'replacement',    labelKey: 'sret_refund_replacement' },
+  { value: 'wallet',         labelKey: 'sret_refund_wallet' },
 ];
 
 const EMPTY_ITEM = { product_name: '', quantity: 1, unit_price: 0 };
@@ -62,6 +63,8 @@ const EMPTY_ITEM = { product_name: '', quantity: 1, unit_price: 0 };
 /* ── Component ───────────────────────────────────────────── */
 
 export default function SalesReturnsPage() {
+  const { t } = useI18n();
+
   // ── List state ──
   const [returns, setReturns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -127,7 +130,7 @@ export default function SalesReturnsPage() {
         setTotalCount(data.count || data.length || 0);
         setCurrentPage(page);
       } catch {
-        toast.error('فشل في تحميل الإرجاعات');
+        toast.error(t('sret_toast_loadFailed'));
       } finally {
         setLoading(false);
       }
@@ -213,16 +216,16 @@ export default function SalesReturnsPage() {
   // ── Validate & create ──
   const validateForm = () => {
     const errors = {};
-    if (!formData.sales_order) errors.sales_order = 'يرجى اختيار أمر البيع';
-    if (!formData.customer) errors.customer = 'يرجى تحديد العميل';
-    if (!formData.return_date) errors.return_date = 'يرجى تحديد تاريخ الإرجاع';
-    if (!formData.reason) errors.reason = 'يرجى اختيار سبب الإرجاع';
-    if (!formData.refund_method) errors.refund_method = 'يرجى اختيار طريقة الاسترداد';
+    if (!formData.sales_order) errors.sales_order = t('sret_err_selectOrder');
+    if (!formData.customer) errors.customer = t('sret_err_selectCustomer');
+    if (!formData.return_date) errors.return_date = t('sret_err_selectDate');
+    if (!formData.reason) errors.reason = t('sret_err_selectReason');
+    if (!formData.refund_method) errors.refund_method = t('sret_err_selectRefundMethod');
 
     const itemErrors = formData.items.map((item, idx) => {
       const e = {};
-      if (!item.product_name?.trim()) e.product_name = 'اسم المنتج مطلوب';
-      if (!item.quantity || item.quantity < 1) e.quantity = 'الكمية مطلوبة';
+      if (!item.product_name?.trim()) e.product_name = t('sret_err_productNameRequired');
+      if (!item.quantity || item.quantity < 1) e.quantity = t('sret_err_quantityRequired');
       return e;
     });
     if (itemErrors.some((e) => Object.keys(e).length > 0)) {
@@ -253,7 +256,7 @@ export default function SalesReturnsPage() {
         notes: formData.notes,
       };
       await returnsAPI.create(payload);
-      toast.success('تم إنشاء الإرجاع بنجاح');
+      toast.success(t('sret_toast_created'));
       setShowCreateModal(false);
       resetForm();
       fetchReturns(1);
@@ -269,10 +272,10 @@ export default function SalesReturnsPage() {
         if (Object.keys(fieldErrors).length > 0) {
           setFormErrors(fieldErrors);
         } else {
-          toast.error(data.message || data.error || 'فشل في إنشاء الإرجاع');
+          toast.error(data.message || data.error || t('sret_toast_createFailed'));
         }
       } else {
-        toast.error('فشل في إنشاء الإرجاع');
+        toast.error(t('sret_toast_createFailed'));
       }
     } finally {
       setSubmitting(false);
@@ -284,10 +287,12 @@ export default function SalesReturnsPage() {
     setActionLoading(returnItem.id);
     try {
       await returnsAPI.process(returnItem.id, action, '');
-      toast.success(`تم ${ACTION_LABELS[action]?.label || action} بنجاح`);
+      const actionLabel = t(ACTION_LABELS[action]?.labelKey) || action;
+      toast.success(`${t('sret_toast_done')} ${actionLabel} ${t('sret_toast_successfully')}`);
       fetchReturns(currentPage);
     } catch (error) {
-      toast.error(error.response?.data?.error || error.response?.data?.detail || `فشل في تنفيذ ${ACTION_LABELS[action]?.label || action}`);
+      const actionLabel = t(ACTION_LABELS[action]?.labelKey) || action;
+      toast.error(error.response?.data?.error || error.response?.data?.detail || `${t('sret_toast_failedExec')} ${actionLabel}`);
     } finally {
       setActionLoading(null);
     }
@@ -304,10 +309,10 @@ export default function SalesReturnsPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <RotateCcw className="w-7 h-7 text-riadah-500 dark:text-accent-400" />
-            إرجاعات المبيعات
+            {t('sret_title')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            عرض وإدارة إرجاعات المبيعات ومعالجة طلبات الاسترداد
+            {t('sret_subtitle')}
           </p>
         </div>
         <button
@@ -318,7 +323,7 @@ export default function SalesReturnsPage() {
           className="flex items-center gap-2 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 text-white font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          إنشاء إرجاع
+          {t('sret_createReturn')}
         </button>
       </div>
 
@@ -333,7 +338,7 @@ export default function SalesReturnsPage() {
               setSearchTerm(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="بحث بالرقم، العميل، أو السبب..."
+            placeholder={t('sret_searchPlaceholder')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white dark:placeholder-gray-400"
           />
         </div>
@@ -347,10 +352,10 @@ export default function SalesReturnsPage() {
             }}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white"
           >
-            <option value="">جميع الحالات</option>
+            <option value="">{t('sret_allStatuses')}</option>
             {Object.entries(STATUS_CONFIG).map(([key, val]) => (
               <option key={key} value={key}>
-                {val.label}
+                {t(val.labelKey)}
               </option>
             ))}
           </select>
@@ -366,11 +371,11 @@ export default function SalesReturnsPage() {
         ) : returns.length === 0 ? (
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <RotateCcw className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
-            <p className="text-lg font-medium text-gray-500 dark:text-gray-400">لا توجد إرجاعات</p>
+            <p className="text-lg font-medium text-gray-500 dark:text-gray-400">{t('sret_noReturns')}</p>
             <p className="text-sm mt-1">
               {searchTerm || statusFilter
-                ? 'لا توجد نتائج مطابقة لمعايير البحث'
-                : 'لم يتم إنشاء أي إرجاع بعد'}
+                ? t('sret_noMatchingResults')
+                : t('sret_noReturnsYet')}
             </p>
           </div>
         ) : (
@@ -379,31 +384,31 @@ export default function SalesReturnsPage() {
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    رقم الإرجاع
+                    {t('sret_returnNumber')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    رقم الطلب
+                    {t('sret_orderNumber')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    العميل
+                    {t('sret_customer')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    السبب
+                    {t('sret_reasonCol')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    الحالة
+                    {t('status')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    المبلغ
+                    {t('amount')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    طريقة الاسترداد
+                    {t('sret_refundMethod')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    التاريخ
+                    {t('date')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    الإجراءات
+                    {t('actions')}
                   </th>
                 </tr>
               </thead>
@@ -412,9 +417,9 @@ export default function SalesReturnsPage() {
                   const statusCfg = STATUS_CONFIG[ret.status] || STATUS_CONFIG.requested;
                   const transitions = STATUS_TRANSITIONS[ret.status] || [];
                   const reasonLabel =
-                    REASON_OPTIONS.find((r) => r.value === ret.reason)?.label || ret.reason || '-';
+                    t(REASON_OPTIONS.find((r) => r.value === ret.reason)?.labelKey) || ret.reason || '-';
                   const refundLabel =
-                    REFUND_METHOD_OPTIONS.find((m) => m.value === ret.refund_method)?.label ||
+                    t(REFUND_METHOD_OPTIONS.find((m) => m.value === ret.refund_method)?.labelKey) ||
                     ret.refund_method ||
                     '-';
 
@@ -441,11 +446,11 @@ export default function SalesReturnsPage() {
                         <span
                           className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${statusCfg.color}`}
                         >
-                          {statusCfg.label}
+                          {t(statusCfg.labelKey)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm font-semibold text-gray-900 dark:text-gray-100" dir="ltr">
-                        {formatAmount(ret.total_amount)} ر.س
+                        {formatAmount(ret.total_amount)} {t('sret_currency')}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
                         {refundLabel}
@@ -465,14 +470,14 @@ export default function SalesReturnsPage() {
                                   onClick={() => handleAction(ret, action)}
                                   disabled={actionLoading === ret.id}
                                   className={`p-1.5 rounded-lg transition-colors text-xs font-medium px-2 inline-flex items-center gap-1 ${actionCfg?.color || ''} disabled:opacity-50`}
-                                  title={actionCfg?.label || action}
+                                  title={t(actionCfg?.labelKey) || action}
                                 >
                                   {actionLoading === ret.id ? (
                                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                   ) : (
                                     <>
                                       <Icon className="w-3.5 h-3.5" />
-                                      {actionCfg?.label}
+                                      {t(actionCfg?.labelKey)}
                                     </>
                                   )}
                                 </button>
@@ -495,7 +500,7 @@ export default function SalesReturnsPage() {
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-700">
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              عرض {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} من {totalCount}
+              {t('showing')} {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} {t('of')} {totalCount}
             </p>
             <div className="flex items-center gap-1">
               <button
@@ -538,7 +543,7 @@ export default function SalesReturnsPage() {
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-riadah-500 dark:text-accent-400" />
-                إنشاء إرجاع جديد
+                {t('sret_createNewReturn')}
               </h3>
               <button
                 onClick={() => {
@@ -557,7 +562,7 @@ export default function SalesReturnsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    أمر البيع <span className="text-red-500">*</span>
+                    {t('sret_salesOrder')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.sales_order}
@@ -568,7 +573,7 @@ export default function SalesReturnsPage() {
                         : 'border-gray-300 dark:border-gray-600'
                     }`}
                   >
-                    <option value="">اختر أمر البيع...</option>
+                    <option value="">{t('sret_selectOrder')}</option>
                     {salesOrders.map((order) => (
                       <option key={order.id} value={order.id}>
                         {order.order_number} — {order.customer_name || ''}
@@ -582,7 +587,7 @@ export default function SalesReturnsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    العميل <span className="text-red-500">*</span>
+                    {t('sret_customer')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.customer}
@@ -595,7 +600,7 @@ export default function SalesReturnsPage() {
                         : 'border-gray-300 dark:border-gray-600'
                     }`}
                   >
-                    <option value="">اختر العميل...</option>
+                    <option value="">{t('sret_selectCustomer')}</option>
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -612,7 +617,7 @@ export default function SalesReturnsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    تاريخ الإرجاع <span className="text-red-500">*</span>
+                    {t('sret_returnDate')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -633,7 +638,7 @@ export default function SalesReturnsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    سبب الإرجاع <span className="text-red-500">*</span>
+                    {t('sret_returnReason')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.reason}
@@ -646,10 +651,10 @@ export default function SalesReturnsPage() {
                         : 'border-gray-300 dark:border-gray-600'
                     }`}
                   >
-                    <option value="">اختر السبب...</option>
+                    <option value="">{t('sret_selectReason')}</option>
                     {REASON_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -660,7 +665,7 @@ export default function SalesReturnsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    طريقة الاسترداد <span className="text-red-500">*</span>
+                    {t('sret_refundMethod')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={formData.refund_method}
@@ -673,10 +678,10 @@ export default function SalesReturnsPage() {
                         : 'border-gray-300 dark:border-gray-600'
                     }`}
                   >
-                    <option value="">اختر طريقة الاسترداد...</option>
+                    <option value="">{t('sret_selectRefundMethod')}</option>
                     {REFUND_METHOD_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -690,7 +695,7 @@ export default function SalesReturnsPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    المنتجات المرتجعة <span className="text-red-500">*</span>
+                    {t('sret_returnedProducts')} <span className="text-red-500">*</span>
                   </label>
                   <button
                     type="button"
@@ -698,12 +703,12 @@ export default function SalesReturnsPage() {
                     className="text-xs text-riadah-600 dark:text-accent-400 hover:text-riadah-700 dark:hover:text-accent-300 font-medium flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    إضافة منتج
+                    {t('sret_addProduct')}
                   </button>
                 </div>
 
                 {Array.isArray(formErrors.items) && formErrors.items.some((e) => Object.keys(e).length > 0) && (
-                  <p className="text-red-500 text-xs mb-2">يرجى ملء جميع حقول المنتجات</p>
+                  <p className="text-red-500 text-xs mb-2">{t('sret_fillAllProductFields')}</p>
                 )}
 
                 <div className="space-y-2">
@@ -720,7 +725,7 @@ export default function SalesReturnsPage() {
                               type="text"
                               value={item.product_name}
                               onChange={(e) => updateItem(idx, 'product_name', e.target.value)}
-                              placeholder="اسم المنتج"
+                              placeholder={t('sret_productName')}
                               className={`w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 ${
                                 itemErr?.product_name
                                   ? 'border-red-400 bg-red-50 dark:bg-red-900/20'
@@ -737,7 +742,7 @@ export default function SalesReturnsPage() {
                               min="1"
                               value={item.quantity}
                               onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                              placeholder="الكمية"
+                              placeholder={t('quantity')}
                               className={`w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 ${
                                 itemErr?.quantity
                                   ? 'border-red-400 bg-red-50 dark:bg-red-900/20'
@@ -755,7 +760,7 @@ export default function SalesReturnsPage() {
                               step="0.01"
                               value={item.unit_price}
                               onChange={(e) => updateItem(idx, 'unit_price', e.target.value)}
-                              placeholder="سعر الوحدة"
+                              placeholder={t('sret_unitPrice')}
                               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
                             />
                           </div>
@@ -766,7 +771,7 @@ export default function SalesReturnsPage() {
                           onClick={() => removeItemRow(idx)}
                           disabled={formData.items.length <= 1}
                           className="p-2 text-gray-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed mt-0.5"
-                          title="إزالة المنتج"
+                          title={t('sret_removeProduct')}
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -778,13 +783,13 @@ export default function SalesReturnsPage() {
                 {/* Total */}
                 <div className="flex items-center justify-between mt-3 px-2 text-sm">
                   <span className="font-medium text-gray-600 dark:text-gray-300">
-                    إجمالي المبلغ:
+                    {t('sret_totalAmount')}
                   </span>
                   <span
                     className="font-bold text-lg text-gray-900 dark:text-gray-100"
                     dir="ltr"
                   >
-                    {formatAmount(totalAmount)} ر.س
+                    {formatAmount(totalAmount)} {t('sret_currency')}
                   </span>
                 </div>
               </div>
@@ -792,7 +797,7 @@ export default function SalesReturnsPage() {
               {/* ── Notes ── */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  ملاحظات
+                  {t('notes')}
                 </label>
                 <textarea
                   value={formData.notes}
@@ -801,7 +806,7 @@ export default function SalesReturnsPage() {
                   }
                   rows={3}
                   className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 resize-none"
-                  placeholder="ملاحظات إضافية..."
+                  placeholder={t('sret_additionalNotes')}
                 />
               </div>
 
@@ -815,12 +820,12 @@ export default function SalesReturnsPage() {
                   {submitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      جاري الحفظ...
+                      {t('sret_saving')}
                     </>
                   ) : (
                     <>
                       <Save className="w-4 h-4" />
-                      إنشاء الإرجاع
+                      {t('sret_createReturn')}
                     </>
                   )}
                 </button>
@@ -832,7 +837,7 @@ export default function SalesReturnsPage() {
                   }}
                   className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>

@@ -5,8 +5,9 @@ Enhanced with Holiday Calendar, Employment History, and Payslip models.
 """
 
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
+from django.db.utils import IntegrityError
 
 
 class Department(models.Model):
@@ -38,7 +39,7 @@ class Department(models.Model):
         verbose_name='القسم الأب',
     )
     manager = models.ForeignKey(
-        'Employee',
+        'hr.Employee',
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -155,20 +156,20 @@ class Employee(models.Model):
         db_index=True,
     )
     salary = models.DecimalField(
-        max_digits=12,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='الراتب الأساسي',
         help_text='الراتب الشهري بالريال السعودي',
     )
     housing_allowance = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='بدل سكن',
     )
     transport_allowance = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='بدل نقل',
@@ -226,10 +227,14 @@ class Employee(models.Model):
         return f'{self.employee_number} - {self.full_name}'
 
     def generate_employee_number(self):
-        """Generate a unique employee number: EMP-XXXX."""
+        """Generate a unique employee number: EMP-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         last_employee = Employee.objects.filter(
             employee_number__startswith='EMP-'
-        ).order_by('-employee_number').first()
+        ).select_for_update().order_by('-employee_number').first()
 
         if last_employee:
             try:
@@ -241,9 +246,17 @@ class Employee(models.Model):
 
         return f'EMP-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.employee_number:
-            self.employee_number = self.generate_employee_number()
+            for attempt in range(5):
+                try:
+                    self.employee_number = self.generate_employee_number()
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError('Could not generate unique Employee number after 5 attempts')
         super().save(*args, **kwargs)
 
     @property
@@ -409,6 +422,11 @@ class LeaveRequest(models.Model):
 
     def __str__(self):
         return f'{self.employee.full_name} - {self.get_leave_type_display()} ({self.get_approval_status_display()})'
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساوياً له'})
 
     def save(self, *args, **kwargs):
         """Auto-calculate days from start and end dates."""
@@ -874,7 +892,7 @@ class EmploymentHistory(models.Model):
         verbose_name='المسمى الوظيفي',
     )
     salary = models.DecimalField(
-        max_digits=12,
+        max_digits=14,
         decimal_places=2,
         null=True,
         blank=True,
@@ -897,7 +915,7 @@ class EmploymentHistory(models.Model):
         verbose_name='المسمى الوظيفي السابق',
     )
     previous_salary = models.DecimalField(
-        max_digits=12,
+        max_digits=14,
         decimal_places=2,
         null=True,
         blank=True,
@@ -965,70 +983,70 @@ class Payslip(models.Model):
         db_index=True,
     )
     basic_salary = models.DecimalField(
-        max_digits=12,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='الراتب الأساسي',
     )
     housing_allowance = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='بدل سكن',
     )
     transport_allowance = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='بدل نقل',
     )
     overtime_pay = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='أجر إضافي',
     )
     bonuses = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='مكافآت',
     )
     deductions = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='خصومات أخرى',
     )
     insurance_deduction = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='خصم التأمينات',
     )
     tax_deduction = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='خصم الضرائب',
     )
     loan_deduction = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='خصم القروض',
     )
     advance_deduction = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
         verbose_name='خصم السلف',
     )
     other_deduction = models.DecimalField(
-        max_digits=10,
+        max_digits=14,
         decimal_places=2,
         default=0,
-        verbose_name='خصومات أخرى',
+        verbose_name='خصومات متنوعة',
     )
     status = models.CharField(
         max_length=20,
@@ -1096,21 +1114,32 @@ class Payslip(models.Model):
 
     @property
     def total_earnings(self):
-        """Calculate total earnings (income)."""
-        return (
-            self.basic_salary + self.housing_allowance + self.transport_allowance
-            + self.overtime_pay + self.bonuses
-        )
+        """Sum of all earning components."""
+        from decimal import Decimal
+        earnings = [
+            self.basic_salary or Decimal('0'),
+            self.housing_allowance or Decimal('0'),
+            self.transport_allowance or Decimal('0'),
+            self.overtime_pay or Decimal('0'),
+            self.bonuses or Decimal('0'),
+        ]
+        return sum(earnings)
 
     @property
     def total_deductions(self):
-        """Calculate total deductions."""
-        return (
-            self.deductions + self.insurance_deduction + self.tax_deduction
-            + self.loan_deduction + self.advance_deduction + self.other_deduction
-        )
+        """Sum of all deduction components."""
+        from decimal import Decimal
+        deductions = [
+            self.deductions or Decimal('0'),
+            self.insurance_deduction or Decimal('0'),
+            self.tax_deduction or Decimal('0'),
+            self.loan_deduction or Decimal('0'),
+            self.advance_deduction or Decimal('0'),
+            self.other_deduction or Decimal('0'),
+        ]
+        return sum(deductions)
 
     @property
     def net_pay(self):
-        """Calculate net pay after all deductions."""
+        """Total earnings minus total deductions."""
         return self.total_earnings - self.total_deductions

@@ -4,13 +4,156 @@ Handles data validation and transformation for API requests/responses.
 Includes: User CRUD, Password Policy, 2FA, Permissions.
 """
 
-import re
+import logging
+from django.utils import timezone
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth import get_user_model
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import User, Invitation, Permission, RolePermission, SystemSetting
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Add user role and details to the JWT token response, with lockout and 2FA logic."""
+
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token['username'] = user.username
+        token['role'] = user.role
+        token['email'] = user.email
+        token['two_factor_enabled'] = user.two_factor_enabled
+        return token
+
+    def validate(self, attrs):
+        # Check account lockout before attempting authentication
+        try:
+            from django.db import transaction as db_transaction
+            from users.models import User as UserModel
+            username = attrs.get(self.username_field)
+
+            with db_transaction.atomic():
+                user = UserModel.objects.select_for_update().get(username=username)
+
+                # Check if user is locked out
+                if user.locked_until and timezone.now() < user.locked_until:
+                    remaining_minutes = (user.locked_until - timezone.now()).total_seconds() / 60
+                    raise serializers.ValidationError({
+                        'error': f'الحساب مقفل. حاول مرة أخرى بعد {int(remaining_minutes)} دقيقة'
+                    })
+
+                # Clear lockout if it has expired
+                if user.locked_until and timezone.now() >= user.locked_until:
+                    user.failed_login_attempts = 0
+                    user.locked_until = None
+                    user.save(update_fields=['failed_login_attempts', 'locked_until'])
+        except UserModel.DoesNotExist:
+            pass
+        except serializers.ValidationError:
+            raise
+
+        try:
+            data = super().validate(attrs)
+        except Exception as e:
+            # Increment failed login attempts on authentication failure
+            try:
+                from django.db import transaction as db_transaction
+                from users.models import User as UserModel
+                username = attrs.get(self.username_field)
+                with db_transaction.atomic():
+                    user = UserModel.objects.select_for_update().get(username=username)
+                    user.failed_login_attempts += 1
+                    MAX_ATTEMPTS = 5
+                    LOCKOUT_MINUTES = 15
+                    if user.failed_login_attempts >= MAX_ATTEMPTS:
+                        from datetime import timedelta
+                        user.locked_until = timezone.now() + timedelta(minutes=LOCKOUT_MINUTES)
+                        user.save(update_fields=['failed_login_attempts', 'locked_until'])
+                    else:
+                        user.save(update_fields=['failed_login_attempts'])
+            except UserModel.DoesNotExist:
+                pass  # User doesn't exist — nothing to track
+            except Exception as e2:
+                logger.warning('Failed to update failed login attempts: %s', e2, exc_info=True)
+            raise e
+
+        # Reset failed attempts on successful login
+        if hasattr(self, 'user') and self.user:
+            from django.db import transaction as db_transaction
+            with db_transaction.atomic():
+                user = User.objects.select_for_update().get(pk=self.user.pk)
+                user.failed_login_attempts = 0
+                user.locked_until = None
+                user.save(update_fields=['failed_login_attempts', 'locked_until'])
+
+        # Check if 2FA is enabled for this user
+        if self.user.two_factor_enabled:
+            data['requires_2fa'] = True
+            # Store the full token in cache for the 2FA verification step
+            from django.core.cache import cache
+            temp_token_id = f'2fa_{self.user.id}_{timezone.now().timestamp()}'
+            cache.set(temp_token_id, {
+                'user_id': self.user.id,
+                'access': str(data['access']),
+                'refresh': str(data['refresh']),
+            }, timeout=120)  # 2 minutes to complete 2FA
+            data['temp_token'] = temp_token_id
+            # Don't return full tokens yet - need 2FA verification
+            data.pop('access', None)
+            data.pop('refresh', None)
+        else:
+            data['requires_2fa'] = False
+            data['user'] = {
+                'id': self.user.id,
+                'username': self.user.username,
+                'email': self.user.email,
+                'first_name': self.user.first_name,
+                'last_name': self.user.last_name,
+                'role': self.user.role,
+                'role_display': self.user.get_role_display(),
+                'two_factor_enabled': self.user.two_factor_enabled,
+                'must_change_password': self.user.must_change_password,
+            }
+
+            # Log login and update last login IP
+            self._log_login()
+
+        # Handle remember_me — extend token lifetime
+        if attrs.get('remember_me') and 'access' in data and 'refresh' in data:
+            from rest_framework_simplejwt.tokens import RefreshToken
+            refresh = RefreshToken.for_user(self.user)
+            refresh['username'] = self.user.username
+            refresh['role'] = self.user.role
+            refresh['email'] = self.user.email
+            from datetime import timedelta
+            refresh.set_exp(lifetime=timedelta(days=30))
+            data['access'] = str(refresh.access_token)
+            data['refresh'] = str(refresh)
+
+        return data
+
+    def _log_login(self):
+        """Log successful login to audit log."""
+        try:
+            from auditlog.models import AuditLog
+            request = self.context.get('request')
+            AuditLog.log(
+                user=self.user,
+                action='login',
+                model_name='User',
+                object_id=self.user.id,
+                object_repr=self.user.username,
+                request=request,
+            )
+            # Update last login IP
+            if request:
+                ip = request.META.get('REMOTE_ADDR')
+                User.objects.filter(pk=self.user.pk).update(last_login_ip=ip)
+        except Exception as e:
+            logger.warning('Failed to log login: %s', e, exc_info=True)
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -31,6 +174,9 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             'username', 'email', 'password', 'password_confirm',
             'first_name', 'last_name', 'phone', 'role',
         )
+        extra_kwargs = {
+            'role': {'default': 'sales'},
+        }
 
     def validate_password(self, value):
         """Validate password with custom validators."""
@@ -61,6 +207,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         """Create a new user with hashed password."""
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
+        validated_data.setdefault('role', 'sales')
         user = User(**validated_data)
         user.set_password(password)
         user.save()
@@ -144,9 +291,10 @@ class ChangePasswordSerializer(serializers.Serializer):
     def save(self):
         """Save the new password with policy tracking."""
         user = self.context['request'].user
-        user.set_password(self.validated_data['new_password'])
-        user.save()
-        user.record_password_change(self.validated_data['new_password'])
+        new_pw = self.validated_data['new_password']
+        user.set_password(new_pw)
+        user.save(update_fields=['password'])
+        user.record_password_change(new_pw)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -192,7 +340,62 @@ class UserAdminSerializer(serializers.ModelSerializer):
             'days_until_password_expiry', 'last_login_ip',
             'password_changed_at',
         )
-        read_only_fields = ('id', 'created_at', 'updated_at', 'password_changed_at', 'last_login_ip')
+        read_only_fields = ('id', 'created_at', 'updated_at', 'password_changed_at', 'last_login_ip', 'role', 'is_active')
+
+
+class UserAdminUpdateSerializer(serializers.ModelSerializer):
+    """Serializer for admin updating user details — allows changing role and is_active."""
+
+    role_display = serializers.CharField(source='get_role_display', read_only=True)
+
+    class Meta:
+        model = User
+        fields = (
+            'id', 'username', 'email', 'first_name', 'last_name',
+            'phone', 'role', 'role_display', 'is_active',
+        )
+        read_only_fields = ('id', 'username')
+
+    def validate_email(self, value):
+        user = self.instance
+        if User.objects.filter(email=value).exclude(pk=user.pk).exists():
+            raise serializers.ValidationError('هذا البريد الإلكتروني مستخدم بالفعل')
+        return value
+
+    def validate_role(self, value):
+        valid_roles = [r[0] for r in User.ROLE_CHOICES]
+        if value not in valid_roles:
+            raise serializers.ValidationError('الدور المحدد غير صالح')
+        return value
+
+    def save(self, **kwargs):
+        # Capture old role BEFORE super().save() changes it
+        old_role = self.instance.role if self.instance else None
+        user = super().save(**kwargs)
+        # Invalidate permission cache when role changes
+        if 'role' in self.validated_data and self.validated_data['role'] != old_role:
+            from .permissions import invalidate_user_permission_cache
+            invalidate_user_permission_cache(user)
+        return user
+
+
+class UserDetailViewSerializer(serializers.ModelSerializer):
+    """Safe serializer for viewing user details — excludes sensitive fields like last_login_ip."""
+
+    role_display = serializers.CharField(source='get_role_display', read_only=True)
+    must_change_password = serializers.BooleanField(read_only=True)
+    days_until_password_expiry = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = (
+            'id', 'username', 'email', 'first_name', 'last_name',
+            'phone', 'role', 'role_display',
+            'is_active', 'created_at', 'updated_at',
+            'two_factor_enabled', 'must_change_password',
+            'days_until_password_expiry',
+        )
+        read_only_fields = ('id', 'created_at', 'updated_at', 'role', 'is_active')
 
 
 class UserCreateByAdminSerializer(serializers.ModelSerializer):
@@ -266,7 +469,7 @@ class TwoFactorVerifySerializer(serializers.Serializer):
 
     def validate_code(self, value):
         user = self.context['request'].user
-        if not user.verify_totp(value) and not user.verify_backup_code(value):
+        if not user.verify_totp(value):
             raise serializers.ValidationError('رمز التحقق غير صحيح')
         return value
 
@@ -401,12 +604,21 @@ class ResetPasswordSerializer(serializers.Serializer):
             ComplexityValidator,
             UsernameSimilarityArabicValidator,
             SequentialCharsValidator,
+            PasswordHistoryValidator,
         )
-        user = User(username=self.initial_data.get('email', '').split('@')[0])
+        email = self.initial_data.get('email', '')
+        # Fetch the real user to check password history
+        try:
+            real_user = User.objects.get(email__iexact=email)
+        except User.DoesNotExist:
+            real_user = None
+        user = User(username=email.split('@')[0])
         MinLengthValidator(8).validate(value, user)
         ComplexityValidator().validate(value, user)
         UsernameSimilarityArabicValidator().validate(value, user)
         SequentialCharsValidator().validate(value, user)
+        if real_user:
+            PasswordHistoryValidator(5).validate(value, real_user)
         validate_password(value, user)
         return value
 
@@ -451,7 +663,7 @@ class InvitationCreateSerializer(serializers.Serializer):
         return email
 
     def validate_role(self, value):
-        allowed_roles = ['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']
+        allowed_roles = ['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']
         if value not in allowed_roles:
             raise serializers.ValidationError('الدور المحدد غير صالح')
         return value

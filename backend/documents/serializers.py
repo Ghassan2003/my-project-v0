@@ -102,17 +102,40 @@ class DocumentUploadSerializer(serializers.ModelSerializer):
         'jpg', 'jpeg', 'png', 'zip', 'txt',
     ]
 
+    # MIME type whitelist — prevents extension spoofing
+    ALLOWED_MIME_TYPES = {
+        'pdf': ['application/pdf'],
+        'doc': ['application/msword'],
+        'docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        'xls': ['application/vnd.ms-excel'],
+        'xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        'jpg': ['image/jpeg'],
+        'jpeg': ['image/jpeg'],
+        'png': ['image/png'],
+        'zip': ['application/zip', 'application/x-zip-compressed', 'application/x-zip'],
+        'txt': ['text/plain'],
+    }
+
     class Meta:
         model = Document
         fields = ('title', 'description', 'category', 'module', 'file')
 
     def validate_file(self, value):
-        """Validate file extension."""
+        """Validate file extension AND MIME type."""
         ext = value.name.split('.')[-1].lower() if '.' in value.name else ''
         if ext not in self.ALLOWED_EXTENSIONS:
             raise serializers.ValidationError(
                 f'نوع الملف غير مدعوم. الأنواع المسموحة: {", ".join(self.ALLOWED_EXTENSIONS)}'
             )
+        # Check MIME type matches extension (prevent spoofing)
+        if hasattr(value, 'content_type'):
+            mime = value.content_type
+            allowed_mimes = self.ALLOWED_MIME_TYPES.get(ext, [])
+            if allowed_mimes and mime not in allowed_mimes:
+                raise serializers.ValidationError(
+                    'نوع MIME غير مطابق للامتداد. الملف قد يكون تالفاً أو مزيفاً / '
+                    'MIME type does not match extension.'
+                )
         # Limit file size to 50MB
         if value.size > 50 * 1024 * 1024:
             raise serializers.ValidationError(

@@ -2,8 +2,7 @@
  * Main application layout with sidebar, header, theme toggle, language switcher.
  * Supports dark/light mode, RTL/LTR, and smooth animations.
  */
-
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -17,7 +16,7 @@ import {
   Clock, Sun, Moon, Languages, ChevronDown, Video,
   Wallet, Receipt, Store, Building2, ScrollText, Landmark, ExternalLink,
   Calculator, Gavel, ShieldCheck, Globe2, Wrench, HeartHandshake, Search, TrendingUp,
-  Rocket,
+  Rocket, BrainCircuit, AlertTriangle, UserCircle,
   UserPlus, GraduationCap, Network, Bot, MessageSquare,
   Layers, Flag, GanttChart,
   CircleDot, LogIn, CalendarDays,
@@ -33,7 +32,9 @@ export default function MainLayout() {
   const { isDark, toggleTheme } = useTheme();
   const { t, locale, toggleLocale, isRTL } = useI18n();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('erp_sidebar_collapsed') === 'true'
+  );
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -60,7 +61,11 @@ export default function MainLayout() {
         setUnreadCount(countRes.data.count || countRes.data.unread_count || 0);
         const notifData = listRes.data.results || (Array.isArray(listRes.data) ? listRes.data : []);
         setNotifications(notifData.slice(0, 8));
-      } catch (error) { console.error('Error:', error); }
+      } catch (error) {
+        if (process.env.NODE_ENV === 'development') {
+          console.error('Error:', error);
+        }
+      }
     };
     fetchNotifs();
     const interval = setInterval(fetchNotifs, 60000);
@@ -74,7 +79,7 @@ export default function MainLayout() {
       setNotifications(prev => [lastMessage.data, ...prev].slice(0, 8));
       // Optional: show a browser notification
       if (Notification.permission === 'granted') {
-        new Notification(lastMessage.data.title || 'إشعار جديد', {
+        new Notification(lastMessage.data.title || t('layout_newNotification'), {
           body: lastMessage.data.message || '',
           icon: '/logo.png',
         });
@@ -89,7 +94,7 @@ export default function MainLayout() {
 
   const handleLogout = () => {
     logout();
-    toast.success(locale === 'ar' ? 'تم تسجيل الخروج بنجاح' : 'Logged out successfully');
+    toast.success(t('layout_loggedOut'));
     navigate('/login', { replace: true });
   };
 
@@ -110,7 +115,7 @@ export default function MainLayout() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [handleClickOutside]);
 
-  const navSections = [
+  const navSections = useMemo(() => [
     {
       title: t('main'),
       items: [
@@ -122,6 +127,7 @@ export default function MainLayout() {
       items: [
         { name: t('salesOrders'), path: '/orders', icon: ShoppingCart, roles: ['admin', 'sales', 'accountant'] },
         { name: t('customers'), path: '/customers', icon: UsersRound, roles: ['admin', 'sales', 'accountant'] },
+        { name: t('manageProducts'), path: '/products', icon: Package, roles: ['admin', 'sales', 'accountant'] },
       ],
     },
     {
@@ -179,6 +185,7 @@ export default function MainLayout() {
       title: t('operationsSection'),
       items: [
         { name: t('importExport'), path: '/import-export', icon: Globe2, roles: ['admin', 'purchasing'] },
+        { name: t('pos'), path: '/pos', icon: Calculator, roles: ['admin', 'sales'] },
       ],
     },
     {
@@ -188,7 +195,7 @@ export default function MainLayout() {
       ],
     },
     {
-      title: locale === 'ar' ? 'العمليات والصيانة' : 'Operations & Maintenance',
+      title: t('layout_opsMaintenance'),
       items: [
         { name: t('equipMaint'), path: '/equip-maint', icon: Wrench, roles: ['admin'] },
       ],
@@ -206,9 +213,18 @@ export default function MainLayout() {
       ],
     },
     {
-      title: 'المساعد الذكي',
+      title: t('smartAnalyticsSection'),
       items: [
-        { name: 'المساعد الذكي', path: '/chatbot', icon: Bot, roles: ['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager'] },
+        { name: t('salesForecasting'), path: '/analytics/forecasting', icon: BrainCircuit, roles: ['admin', 'accountant', 'sales'] },
+        { name: t('anomalyDetectionNav'), path: '/analytics/anomalies', icon: AlertTriangle, roles: ['admin', 'accountant', 'sales'] },
+        { name: t('customerInsightsNav'), path: '/analytics/customers', icon: UserCircle, roles: ['admin', 'accountant', 'sales'] },
+        { name: t('crmAnalyticsNav'), path: '/crm/analytics', icon: HeartHandshake, roles: ['admin', 'sales'] },
+      ],
+    },
+    {
+      title: t('layout_aiAssistant'),
+      items: [
+        { name: t('layout_aiAssistant'), path: '/chatbot', icon: Bot, roles: ['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager'] },
       ],
     },
     {
@@ -250,7 +266,7 @@ export default function MainLayout() {
         { name: t('cronJobs'), path: '/cron-jobs', icon: Clock, roles: ['admin'] },
       ],
     },
-  ];
+  ], [locale, user?.role, hasPermission]);
 
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
 
@@ -286,7 +302,7 @@ export default function MainLayout() {
                 <span className="text-lg font-bold truncate animate-fade-in tracking-wider leading-tight">
                   RIADAH
                 </span>
-                <span className="text-[9px] font-semibold text-gray-700 dark:text-gray-500 uppercase tracking-[0.2em] font-medium">{locale === 'ar' ? 'نظام إدارة موارد' : 'ERP System'}</span>
+                <span className="text-[9px] font-semibold text-gray-700 dark:text-gray-500 uppercase tracking-[0.2em] font-medium">{t('layout_erpSubtitle')}</span>
               </div>
             )}
           </div>
@@ -304,7 +320,7 @@ export default function MainLayout() {
             <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.06] dark:bg-white/[0.03] border border-white/[0.08] hover:bg-white/[0.1] transition-all duration-300">
               <div className="relative flex-shrink-0">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-accent-400 via-accent-500 to-riadah-400 flex items-center justify-center text-sm font-bold shadow-lg ring-2 ring-white/20">
-                  {user?.first_name?.[0] || user?.username?.[0] || 'م'}
+                  {user?.first_name?.[0] || user?.username?.[0] || t('layout_defaultInitial')}
                 </div>
                 {/* Online status dot */}
                 <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-400 rounded-full border-2 border-riadah-800 dark:border-gray-900 shadow-sm">
@@ -324,7 +340,7 @@ export default function MainLayout() {
           <div className="flex justify-center py-3 px-2">
             <div className="relative">
               <div className="w-9 h-9 rounded-full bg-gradient-to-br from-accent-400 via-accent-500 to-riadah-400 flex items-center justify-center text-sm font-bold shadow-lg ring-2 ring-white/20">
-                {user?.first_name?.[0] || user?.username?.[0] || 'م'}
+                {user?.first_name?.[0] || user?.username?.[0] || t('layout_defaultInitial')}
               </div>
               <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 rounded-full border-2 border-riadah-800 dark:border-gray-900" />
             </div>
@@ -412,11 +428,11 @@ export default function MainLayout() {
         <div className="sticky bottom-0 bg-black/20 dark:bg-black/30 backdrop-blur-md border-t border-white/[0.06] p-3 mt-2">
           {/* Collapse button (desktop) */}
 <button
-             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+             onClick={() => { const v = !sidebarCollapsed; setSidebarCollapsed(v); localStorage.setItem('erp_sidebar_collapsed', String(v)); }}
              className="hidden lg:flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-gray-600 dark:text-gray-400 hover:bg-white/[0.08] hover:text-white transition-all duration-200 mb-1 group"
            >
              <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${sidebarCollapsed ? '-rotate-90' : ''} group-hover:scale-110`} />
-             {!sidebarCollapsed && <span className="font-medium">{isRTL ? 'طي القائمة' : 'Collapse'}</span>}
+             {!sidebarCollapsed && <span className="font-medium">{t('layout_collapseSidebar')}</span>}
            </button>
           {/* Logout */}
           <button
@@ -457,7 +473,7 @@ export default function MainLayout() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={locale === 'ar' ? 'بحث...' : 'Search...'}
+                placeholder={t('search')}
                 className={`search-input ${searchExpanded ? 'expanded' : ''} h-9 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 transition-all`}
                 dir="auto"
               />
@@ -485,11 +501,11 @@ export default function MainLayout() {
               title={t('language')}
             >
               <Languages className="w-4 h-4 text-accent-500" />
-              <span className="hidden sm:inline font-semibold">{locale === 'ar' ? 'EN' : 'عربي'}</span>
+              <span className="hidden sm:inline font-semibold">{t('layout_switchLangTo')}</span>
             </button>
 
             {/* WebSocket connection indicator */}
-            <div className="relative" title={isConnected ? (locale === 'ar' ? 'متصل' : 'Connected') : (locale === 'ar' ? 'غير متصل' : 'Disconnected')}>
+            <div className="relative" title={isConnected ? t('layout_connected') : t('layout_disconnected')}>
               <span className={`block w-2.5 h-2.5 rounded-full transition-all duration-300 ${isConnected ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' : 'bg-gray-400'}`} />
             </div>
 
@@ -517,7 +533,7 @@ export default function MainLayout() {
                       <Bell className="w-4 h-4 text-accent-500" /> {t('notifications')}
                     </h4>
                     {unreadCount > 0 && (
-                      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">{unreadCount} {locale === 'ar' ? 'إشعارات غير مقروءة' : 'unread'}</p>
+                      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">{unreadCount} {t('layout_unreadCount')}</p>
                     )}
                     <div className="absolute top-4 right-5">
                       {unreadCount > 0 && (
@@ -528,7 +544,9 @@ export default function MainLayout() {
                               await notificationsAPI.markAllRead();
                               setUnreadCount(0);
                               setNotifications(notifications.map(n => ({ ...n, is_read: true })));
-                            } catch (error) { console.error('Error:', error); }
+                            } catch (error) {
+                              if (process.env.NODE_ENV === 'development') { console.error('Error:', error); }
+                            }
                           }}
                           className="text-[11px] text-accent-500 hover:text-accent-600 font-semibold flex items-center gap-1 hover:underline transition-colors"
                         >
@@ -548,7 +566,9 @@ export default function MainLayout() {
                               await notificationsAPI.markRead(notif.id);
                               setUnreadCount(prev => Math.max(0, prev - 1));
                               setNotifications(notifications.map(n => n.id === notif.id ? { ...n, is_read: true } : n));
-                            } catch (error) { console.error('Error:', error); }
+                            } catch (error) {
+                              if (process.env.NODE_ENV === 'development') { console.error('Error:', error); }
+                            }
                           }
                         }}
                       >
@@ -613,6 +633,7 @@ export default function MainLayout() {
         <div className="flex items-end justify-around px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]">
           {[
             { name: t('dashboard'), path: '/dashboard', icon: LayoutDashboard, roles: ['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager'] },
+            { name: t('manageProducts'), path: '/products', icon: Package, roles: ['admin', 'sales', 'accountant'] },
             { name: t('salesOrders'), path: '/orders', icon: ShoppingCart, roles: ['admin', 'sales', 'accountant'] },
             { name: t('purchases'), path: '/purchases', icon: Truck, roles: ['admin', 'sales', 'accountant', 'purchasing'] },
             { name: t('employees'), path: '/employees', icon: UserCog, roles: ['admin', 'hr'] },

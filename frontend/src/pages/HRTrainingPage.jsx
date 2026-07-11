@@ -4,7 +4,7 @@
  * Supports dark mode and Arabic text throughout.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { trainingAPI, departmentsAPI } from '../api';
 import toast from 'react-hot-toast';
 import {
@@ -13,6 +13,7 @@ import {
   AlertTriangle, CheckCircle, Clock, XCircle, Save,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n/I18nContext';
 
 /* ── Status color maps ── */
 
@@ -20,30 +21,26 @@ const PRIORITY_COLORS = {
   low: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
   medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
   high: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-  critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
 };
 
-const PRIORITY_LABELS = {
-  low: 'منخفضة',
-  medium: 'متوسطة',
-  high: 'عالية',
-  critical: 'حرجة',
+const PRIORITY_KEYS = {
+  low: 'hrtrain_priority_low',
+  medium: 'hrtrain_priority_medium',
+  high: 'hrtrain_priority_high',
 };
 
 const SESSION_STATUS_COLORS = {
   planned: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-  scheduled: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  in_progress: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+  ongoing: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
   completed: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
   cancelled: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
 };
 
-const SESSION_STATUS_LABELS = {
-  planned: 'مخطط',
-  scheduled: 'مجدول',
-  in_progress: 'قيد التنفيذ',
-  completed: 'مكتمل',
-  cancelled: 'ملغى',
+const SESSION_STATUS_KEYS = {
+  planned: 'hrtrain_session_planned',
+  ongoing: 'hrtrain_session_ongoing',
+  completed: 'hrtrain_session_completed',
+  cancelled: 'hrtrain_session_cancelled',
 };
 
 const ENROLLMENT_STATUS_COLORS = {
@@ -51,32 +48,33 @@ const ENROLLMENT_STATUS_COLORS = {
   in_progress: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
   completed: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
   dropped: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-  certified: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+  failed: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
 };
 
-const ENROLLMENT_STATUS_LABELS = {
-  enrolled: 'مسجل',
-  in_progress: 'قيد الدراسة',
-  completed: 'مكتمل',
-  dropped: 'منسحب',
-  certified: 'حاصل على الشهادة',
+const ENROLLMENT_STATUS_KEYS = {
+  enrolled: 'hrtrain_enroll_enrolled',
+  in_progress: 'hrtrain_enroll_in_progress',
+  completed: 'hrtrain_enroll_completed',
+  dropped: 'hrtrain_enroll_dropped',
+  failed: 'hrtrain_enroll_failed',
 };
 
 const TABS = [
-  { key: 'needs', label: 'الاحتياجات التدريبية', icon: AlertTriangle },
-  { key: 'courses', label: 'الدورات', icon: BookOpen },
-  { key: 'sessions', label: 'الجلسات', icon: Calendar },
-  { key: 'enrollments', label: 'التسجيلات', icon: Users },
-  { key: 'budget', label: 'الميزانية', icon: DollarSign },
+  { key: 'needs', labelKey: 'hrtrain_tab_needs', icon: AlertTriangle },
+  { key: 'courses', labelKey: 'hrtrain_tab_courses', icon: BookOpen },
+  { key: 'sessions', labelKey: 'hrtrain_tab_sessions', icon: Calendar },
+  { key: 'enrollments', labelKey: 'hrtrain_tab_enrollments', icon: Users },
+  { key: 'budget', labelKey: 'hrtrain_tab_budget', icon: DollarSign },
 ];
 
 const EMPTY_NEED_FORM = {
-  title: '', department: '', priority: 'medium', description: '',
-  target_employees: '', deadline: '', status: 'open',
+  skill_gap: '', department: '', priority: 'medium', suggested_training: '',
+  target_date: '', status: 'identified',
 };
 
 export default function HRTrainingPage() {
   const { isHR } = useAuth();
+  const { t } = useI18n();
   const canManage = isHR;
 
   const [activeTab, setActiveTab] = useState('needs');
@@ -90,7 +88,8 @@ export default function HRTrainingPage() {
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
-  const [budgetData, setBudgetData] = useState(null);
+  const [budgetList, setBudgetList] = useState([]);
+  const [budgetTotals, setBudgetTotals] = useState({ total_budget: 0, total_spent: 0 });
   const [departments, setDepartments] = useState([]);
 
   /* ── Modal states ── */
@@ -101,54 +100,75 @@ export default function HRTrainingPage() {
 
   // ──────────────────────── Data Fetching ────────────────────────
 
-  const fetchDepartments = async () => {
-    try {
-      const res = await departmentsAPI.list();
-      setDepartments(res.data.results || res.data || []);
-    } catch (error) { console.error('Error:', error); }
-  };
+  const deptAbortRef = useRef(null);
+  const tabAbortRef = useRef(null);
 
-  const fetchTabData = async () => {
+  const fetchDepartments = useCallback(async () => {
+    deptAbortRef.current?.abort();
+    const controller = new AbortController();
+    deptAbortRef.current = controller;
+    try {
+      const res = await departmentsAPI.list({ signal: controller.signal });
+      if (!controller.signal.aborted) setDepartments(res.data.results || res.data || []);
+    } catch (error) {
+      if (!error.name?.includes('Abort') && !error.code === 'ERR_CANCELED') {
+        if (process.env.NODE_ENV === 'development') console.error('Error:', error);
+      }
+    }
+  }, []);
+
+  const fetchTabData = useCallback(async () => {
+    tabAbortRef.current?.abort();
+    const controller = new AbortController();
+    tabAbortRef.current = controller;
     setLoading(true);
     try {
       switch (activeTab) {
         case 'needs': {
-          const res = await trainingAPI.getNeeds({ search });
-          setNeeds(res.data.results || res.data || []);
+          const res = await trainingAPI.getNeeds({ search, signal: controller.signal });
+          if (!controller.signal.aborted) setNeeds(res.data.results || res.data || []);
           break;
         }
         case 'courses': {
-          const res = await trainingAPI.getCourses({ search });
-          setCourses(res.data.results || res.data || []);
+          const res = await trainingAPI.getCourses({ search, signal: controller.signal });
+          if (!controller.signal.aborted) setCourses(res.data.results || res.data || []);
           break;
         }
         case 'sessions': {
-          const res = await trainingAPI.getSessions({ search });
-          setSessions(res.data.results || res.data || []);
+          const res = await trainingAPI.getSessions({ search, signal: controller.signal });
+          if (!controller.signal.aborted) setSessions(res.data.results || res.data || []);
           break;
         }
         case 'enrollments': {
-          const params = { search };
+          const params = { search, signal: controller.signal };
           if (filterStatus) params.status = filterStatus;
           const res = await trainingAPI.getEnrollments(params);
-          setEnrollments(res.data.results || res.data || []);
+          if (!controller.signal.aborted) setEnrollments(res.data.results || res.data || []);
           break;
         }
         case 'budget': {
-          const res = await trainingAPI.getBudget();
-          setBudgetData(res.data || {});
+          const res = await trainingAPI.getBudgets({ signal: controller.signal });
+          if (!controller.signal.aborted) {
+            const list = Array.isArray(res.data) ? res.data : res.data.results || [];
+            setBudgetList(list);
+            const tb = list.reduce((sum, b) => sum + (b.total_budget || 0), 0);
+            const ts = list.reduce((sum, b) => sum + (b.utilized_amount || 0), 0);
+            setBudgetTotals({ total_budget: tb, total_spent: ts });
+          }
           break;
         }
       }
-    } catch {
-      toast.error('خطأ في تحميل البيانات');
+    } catch (error) {
+      if (!error.name?.includes('Abort') && !error.code === 'ERR_CANCELED') {
+        toast.error(t('hrtrain_error_loading_data'));
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [activeTab, search, filterStatus, t]);
 
-  useEffect(() => { fetchDepartments(); }, []);
-  useEffect(() => { fetchTabData(); }, [activeTab, search, filterStatus]);
+  useEffect(() => { fetchDepartments(); return () => deptAbortRef.current?.abort(); }, [fetchDepartments]);
+  useEffect(() => { fetchTabData(); return () => tabAbortRef.current?.abort(); }, [fetchTabData]);
 
   // ──────────────────────── Actions ────────────────────────
 
@@ -168,15 +188,15 @@ export default function HRTrainingPage() {
     try {
       const data = { ...form };
       data.department = data.department || null;
-      data.deadline = data.deadline || null;
+      data.target_date = data.target_date || null;
       await trainingAPI.createNeed(data);
-      toast.success('تم إنشاء الاحتياج التدريبي بنجاح');
+      toast.success(t('hrtrain_need_created'));
       setShowCreateModal(false);
       fetchTabData();
     } catch (err) {
       const msg = err.response?.data?.non_field_errors?.[0]
-        || err.response?.data?.title?.[0]
-        || 'خطأ في حفظ البيانات';
+        || err.response?.data?.skill_gap?.[0]
+        || t('hrtrain_error_saving');
       toast.error(Array.isArray(msg) ? msg[0] : msg);
     } finally {
       setSaving(false);
@@ -225,17 +245,17 @@ export default function HRTrainingPage() {
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">إدارة التدريب</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">إدارة الاحتياجات التدريبية والدورات والجلسات</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('hrtrain_title')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('hrtrain_subtitle')}</p>
         </div>
         {canManage && activeTab !== 'budget' && (
           <button onClick={openCreate}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-500 text-white rounded-lg hover:bg-riadah-600 transition-colors shadow-sm font-medium">
             <Plus className="w-5 h-5" />
-            {activeTab === 'needs' && 'احتياج تدريبي جديد'}
-            {activeTab === 'courses' && 'دورة جديدة'}
-            {activeTab === 'sessions' && 'جلسة جديدة'}
-            {activeTab === 'enrollments' && 'تسجيل جديد'}
+            {activeTab === 'needs' && t('hrtrain_new_need')}
+            {activeTab === 'courses' && t('hrtrain_new_course')}
+            {activeTab === 'sessions' && t('hrtrain_new_session')}
+            {activeTab === 'enrollments' && t('hrtrain_new_enrollment')}
           </button>
         )}
       </div>
@@ -253,7 +273,7 @@ export default function HRTrainingPage() {
             }`}
           >
             <tab.icon className="w-4 h-4" />
-            {tab.label}
+            {t(tab.labelKey)}
           </button>
         ))}
       </div>
@@ -264,16 +284,16 @@ export default function HRTrainingPage() {
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1 relative">
               <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
-              <input type="text" placeholder="بحث..." value={search}
+              <input type="text" placeholder={t('search')} value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-riadah-500 focus:border-transparent outline-none" />
             </div>
             {activeTab === 'enrollments' && (
               <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
                 className={selectClass}>
-                <option value="">كل الحالات</option>
-                {Object.entries(ENROLLMENT_STATUS_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>{v}</option>
+                <option value="">{t('hrtrain_all_statuses')}</option>
+                {Object.entries(ENROLLMENT_STATUS_KEYS).map(([k, v]) => (
+                  <option key={k} value={k}>{t(v)}</option>
                 ))}
               </select>
             )}
@@ -290,54 +310,56 @@ export default function HRTrainingPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           {loading ? (
             <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-              <Spinner /><span>جاري التحميل...</span>
+              <Spinner /><span>{t('loading')}</span>
             </div>
           ) : needs.length === 0 ? (
             <div className="p-12 text-center">
               <AlertTriangle className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد احتياجات تدريبية</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('hrtrain_no_needs')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-4 py-3 text-right font-medium">العنوان</th>
-                    <th className="px-4 py-3 text-right font-medium">القسم</th>
-                    <th className="px-4 py-3 text-right font-medium">الأولوية</th>
-                    <th className="px-4 py-3 text-right font-medium">الموظفون المستهدفون</th>
-                    <th className="px-4 py-3 text-right font-medium">الموعد النهائي</th>
-                    <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_skill_gap')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_department')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_priority')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_target_date')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {needs.map((item) => (
                     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-3">
-                        <p className="font-medium text-gray-900 dark:text-gray-100">{item.title}</p>
-                        {item.description && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 truncate max-w-xs">{item.description}</p>}
+                        <p className="font-medium text-gray-900 dark:text-gray-100">{item.skill_gap}</p>
+                        {item.suggested_training && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 truncate max-w-xs">{item.suggested_training}</p>}
                       </td>
                       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.department_name || '-'}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${PRIORITY_COLORS[item.priority] || ''}`}>
-                          {PRIORITY_LABELS[item.priority] || item.priority}
+                          {t(PRIORITY_KEYS[item.priority]) || item.priority}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.target_employees || '-'}</td>
-                      <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.deadline || '-'}</td>
+                      <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.target_date || '-'}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                          item.status === 'open'
+                          item.status === 'identified'
                             ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                            : item.status === 'in_progress'
+                            ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
+                            : item.status === 'completed'
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
                             : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
                         }`}>
-                          {item.status === 'open' ? 'مفتوح' : 'مغلق'}
+                          {item.status || '-'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1">
-                          <button onClick={() => openDetail(item)} title="عرض"
+                          <button onClick={() => openDetail(item)} title={t('hrtrain_view')}
                             className="text-riadah-500 dark:text-riadah-400 hover:text-riadah-700 dark:hover:text-riadah-300 p-1.5 rounded-lg hover:bg-riadah-50 dark:hover:bg-riadah-900/20 transition-colors">
                             <Eye className="w-4 h-4" />
                           </button>
@@ -356,12 +378,12 @@ export default function HRTrainingPage() {
       {activeTab === 'courses' && (
         loading ? (
           <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-            <Spinner /><span>جاري التحميل...</span>
+            <Spinner /><span>{t('loading')}</span>
           </div>
         ) : courses.length === 0 ? (
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-12 text-center">
             <BookOpen className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-            <p className="text-gray-500 dark:text-gray-400">لا توجد دورات تدريبية</p>
+            <p className="text-gray-500 dark:text-gray-400">{t('hrtrain_no_courses')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -373,11 +395,11 @@ export default function HRTrainingPage() {
                       <BookOpen className="w-5 h-5 text-riadah-600 dark:text-riadah-400" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-gray-900 dark:text-gray-100">{course.title}</h3>
+                      <h3 className="font-semibold text-gray-900 dark:text-gray-100">{course.name}</h3>
                       <p className="text-xs text-gray-500 dark:text-gray-400">{course.category || '-'}</p>
                     </div>
                   </div>
-                  <button onClick={() => openDetail(course)} title="عرض"
+                  <button onClick={() => openDetail(course)} title={t('hrtrain_view')}
                     className="text-riadah-500 dark:text-riadah-400 hover:text-riadah-700 p-1.5 rounded-lg hover:bg-riadah-50 dark:hover:bg-riadah-900/20 transition-colors">
                     <Eye className="w-4 h-4" />
                   </button>
@@ -386,20 +408,20 @@ export default function HRTrainingPage() {
                 <div className="space-y-2 text-sm">
                   {course.provider && (
                     <div className="flex justify-between">
-                      <span className="text-gray-500 dark:text-gray-400">مقدم الدورة</span>
+                      <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_provider')}</span>
                       <span className="text-gray-900 dark:text-gray-100">{course.provider}</span>
                     </div>
                   )}
                   {course.duration_hours != null && (
                     <div className="flex justify-between">
-                      <span className="text-gray-500 dark:text-gray-400">المدة</span>
-                      <span className="text-gray-900 dark:text-gray-100">{course.duration_hours} ساعة</span>
+                      <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_duration')}</span>
+                      <span className="text-gray-900 dark:text-gray-100">{course.duration_hours} {t('hrtrain_hour')}</span>
                     </div>
                   )}
-                  {course.cost != null && (
+                  {course.cost_per_participant != null && (
                     <div className="flex justify-between">
-                      <span className="text-gray-500 dark:text-gray-400">التكلفة</span>
-                      <span className="font-medium text-riadah-600 dark:text-riadah-400">{formatCurrency(course.cost)} ر.س</span>
+                      <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_cost')}</span>
+                      <span className="font-medium text-riadah-600 dark:text-riadah-400">{formatCurrency(course.cost_per_participant)} {t('hrtrain_currency')}</span>
                     </div>
                   )}
                 </div>
@@ -414,26 +436,26 @@ export default function HRTrainingPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           {loading ? (
             <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-              <Spinner /><span>جاري التحميل...</span>
+              <Spinner /><span>{t('loading')}</span>
             </div>
           ) : sessions.length === 0 ? (
             <div className="p-12 text-center">
               <Calendar className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد جلسات تدريبية</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('hrtrain_no_sessions')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-4 py-3 text-right font-medium">الدورة</th>
-                    <th className="px-4 py-3 text-right font-medium">المدرب</th>
-                    <th className="px-4 py-3 text-right font-medium">تاريخ البدء</th>
-                    <th className="px-4 py-3 text-right font-medium">تاريخ الانتهاء</th>
-                    <th className="px-4 py-3 text-right font-medium">المكان</th>
-                    <th className="px-4 py-3 text-right font-medium">المسجلون</th>
-                    <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_course')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_instructor')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_start_date')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_end_date')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_location')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_enrolled')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -449,17 +471,14 @@ export default function HRTrainingPage() {
                           <Users className="w-3.5 h-3.5" />
                           {item.enrollment_count ?? item.enrolled_count ?? 0}
                         </span>
-                        {item.max_capacity && (
-                          <span className="text-gray-400 dark:text-gray-500">/{item.max_capacity}</span>
-                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${SESSION_STATUS_COLORS[item.status] || ''}`}>
-                          {SESSION_STATUS_LABELS[item.status] || item.status}
+                          {t(SESSION_STATUS_KEYS[item.status]) || item.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => openDetail(item)} title="عرض"
+                        <button onClick={() => openDetail(item)} title={t('hrtrain_view')}
                           className="text-riadah-500 dark:text-riadah-400 hover:text-riadah-700 dark:hover:text-riadah-300 p-1.5 rounded-lg hover:bg-riadah-50 dark:hover:bg-riadah-900/20 transition-colors">
                           <Eye className="w-4 h-4" />
                         </button>
@@ -478,34 +497,34 @@ export default function HRTrainingPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           {loading ? (
             <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-              <Spinner /><span>جاري التحميل...</span>
+              <Spinner /><span>{t('loading')}</span>
             </div>
           ) : enrollments.length === 0 ? (
             <div className="p-12 text-center">
               <GraduationCap className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد تسجيلات</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('hrtrain_no_enrollments')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-4 py-3 text-right font-medium">الموظف</th>
-                    <th className="px-4 py-3 text-right font-medium">الدورة</th>
-                    <th className="px-4 py-3 text-right font-medium">الجلسة</th>
-                    <th className="px-4 py-3 text-right font-medium">التسجيل</th>
-                    <th className="px-4 py-3 text-right font-medium">الدرجة</th>
-                    <th className="px-4 py-3 text-right font-medium">الشهادة</th>
-                    <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_employee')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_course')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_session')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_enrollment_date')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_score')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_certificate')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(filterStatus ? enrollments.filter((e) => e.status === filterStatus) : enrollments).map((item) => (
                     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.employee_name || '-'}</td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.course_title || item.course_name || '-'}</td>
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.session_title || item.session_name || '-'}</td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.session_info?.course_name || '-'}</td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.session_info?.session_number || '-'}</td>
                       <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.enrolled_at?.split('T')[0] || item.created_at?.split('T')[0] || '-'}</td>
                       <td className="px-4 py-3">
                         {item.score != null ? (
@@ -515,10 +534,10 @@ export default function HRTrainingPage() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {item.has_certificate || item.certificate_number ? (
+                        {item.certificate_issued ? (
                           <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400">
                             <Award className="w-4 h-4" />
-                            <span className="text-xs">صادر</span>
+                            <span className="text-xs">{t('hrtrain_cert_issued')}</span>
                           </span>
                         ) : (
                           <span className="text-gray-400 dark:text-gray-500">-</span>
@@ -526,11 +545,11 @@ export default function HRTrainingPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${ENROLLMENT_STATUS_COLORS[item.status] || ''}`}>
-                          {ENROLLMENT_STATUS_LABELS[item.status] || item.status}
+                          {t(ENROLLMENT_STATUS_KEYS[item.status]) || item.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => openDetail(item)} title="عرض"
+                        <button onClick={() => openDetail(item)} title={t('hrtrain_view')}
                           className="text-riadah-500 dark:text-riadah-400 hover:text-riadah-700 dark:hover:text-riadah-300 p-1.5 rounded-lg hover:bg-riadah-50 dark:hover:bg-riadah-900/20 transition-colors">
                           <Eye className="w-4 h-4" />
                         </button>
@@ -549,9 +568,9 @@ export default function HRTrainingPage() {
         <div className="space-y-6">
           {loading ? (
             <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-              <Spinner /><span>جاري التحميل...</span>
+              <Spinner /><span>{t('loading')}</span>
             </div>
-          ) : budgetData && (budgetData.items || budgetData.departments || budgetData.categories) ? (
+          ) : budgetList.length > 0 ? (
             <>
               {/* Summary Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -560,62 +579,74 @@ export default function HRTrainingPage() {
                     <div className="w-10 h-10 bg-riadah-100 dark:bg-riadah-900/30 rounded-lg flex items-center justify-center">
                       <DollarSign className="w-5 h-5 text-riadah-600 dark:text-riadah-400" />
                     </div>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">الميزانية الإجمالية</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('hrtrain_total_budget')}</p>
                   </div>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{formatCurrency(budgetData.total_budget)} ر.س</p>
+                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{formatCurrency(budgetTotals.total_budget)} {t('hrtrain_currency')}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-10 h-10 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center">
                       <TrendingUp className="w-5 h-5 text-orange-600 dark:text-orange-400" />
                     </div>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">المصروف الفعلي</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('hrtrain_actual_spent')}</p>
                   </div>
-                  <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">{formatCurrency(budgetData.total_spent || budgetData.total_actual)} ر.س</p>
+                  <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">{formatCurrency(budgetTotals.total_spent)} {t('hrtrain_currency')}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
                   <div className="flex items-center gap-3 mb-2">
                     <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-lg flex items-center justify-center">
                       <BarChart3 className="w-5 h-5 text-green-600 dark:text-green-400" />
                     </div>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">المتبقي</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('hrtrain_remaining')}</p>
                   </div>
-                  <p className="text-2xl font-bold text-green-600 dark:text-green-400">{formatCurrency(budgetData.total_remaining || (budgetData.total_budget - (budgetData.total_spent || budgetData.total_actual || 0)))} ر.س</p>
+                  <p className="text-2xl font-bold text-green-600 dark:text-green-400">{formatCurrency(budgetTotals.total_budget - budgetTotals.total_spent)} {t('hrtrain_currency')}</p>
                 </div>
               </div>
 
-              {/* Utilization Bars */}
-              <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
-                <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">استخدام الميزانية حسب القسم</h3>
-                <div className="space-y-4">
-                  {(budgetData.items || budgetData.departments || budgetData.categories || []).map((item, idx) => {
-                    const deptBudget = item.budget || item.allocated || 0;
-                    const deptActual = item.actual || item.spent || 0;
-                    const pct = getBudgetUtilization(deptBudget, deptActual);
-                    return (
-                      <div key={idx}>
-                        <div className="flex justify-between items-center mb-1.5">
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{item.department_name || item.name || item.category || '-'}</span>
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {formatCurrency(deptActual)} / {formatCurrency(deptBudget)} ر.س ({Math.round(pct)}%)
-                          </span>
-                        </div>
-                        <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
-                          <div
-                            className={`h-2.5 rounded-full transition-all ${getUtilizationColor(pct)}`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+              {/* Budget Table */}
+              <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
+                        <th className="px-4 py-3 text-right font-medium">{t('hrtrain_th_department')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('hrtrain_total_budget')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('hrtrain_actual_spent')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('hrtrain_remaining')}</th>
+                        <th className="px-4 py-3 text-right font-medium">%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {budgetList.map((item) => {
+                        const itemBudget = item.total_budget || 0;
+                        const itemSpent = item.utilized_amount || 0;
+                        const pct = getBudgetUtilization(itemBudget, itemSpent);
+                        return (
+                          <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+                            <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.department_name || item.name || '-'}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{formatCurrency(itemBudget)}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{formatCurrency(itemSpent)}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{formatCurrency(itemBudget - itemSpent)}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <div className="w-16 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                                  <div className={`h-2 rounded-full transition-all ${getUtilizationColor(pct)}`} style={{ width: `${pct}%` }} />
+                                </div>
+                                <span className="text-xs text-gray-500 dark:text-gray-400">{Math.round(pct)}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </>
           ) : (
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-12 text-center">
               <BarChart3 className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد بيانات ميزانية</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('hrtrain_no_budget_data')}</p>
             </div>
           )}
         </div>
@@ -632,7 +663,7 @@ export default function HRTrainingPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Plus className="w-5 h-5 text-riadah-500" />
-                احتياج تدريبي جديد
+                {t('hrtrain_new_need')}
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
@@ -641,48 +672,44 @@ export default function HRTrainingPage() {
             <form onSubmit={handleCreateNeed} className="p-5">
               <div className="space-y-4">
                 <div>
-                  <label className={labelClass}>العنوان *</label>
-                  <input type="text" value={form.title} onChange={(e) => updateField('title', e.target.value)} required className={inputClass} />
+                  <label className={labelClass}>{t('hrtrain_th_skill_gap')} *</label>
+                  <input type="text" value={form.skill_gap} onChange={(e) => updateField('skill_gap', e.target.value)} required className={inputClass} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className={labelClass}>القسم</label>
+                    <label className={labelClass}>{t('hrtrain_th_department')}</label>
                     <select value={form.department} onChange={(e) => updateField('department', e.target.value)} className={selectClass}>
-                      <option value="">اختر القسم</option>
+                      <option value="">{t('hrtrain_choose_department')}</option>
                       {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className={labelClass}>الأولوية</label>
+                    <label className={labelClass}>{t('hrtrain_th_priority')}</label>
                     <select value={form.priority} onChange={(e) => updateField('priority', e.target.value)} className={selectClass}>
-                      {Object.entries(PRIORITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      {Object.entries(PRIORITY_KEYS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
                     </select>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className={labelClass}>الموعد النهائي</label>
-                    <input type="date" value={form.deadline} onChange={(e) => updateField('deadline', e.target.value)} className={inputClass} />
-                  </div>
-                  <div>
-                    <label className={labelClass}>عدد الموظفين المستهدفين</label>
-                    <input type="number" min="1" value={form.target_employees} onChange={(e) => updateField('target_employees', e.target.value)} className={inputClass} />
+                    <label className={labelClass}>{t('hrtrain_th_target_date')}</label>
+                    <input type="date" value={form.target_date} onChange={(e) => updateField('target_date', e.target.value)} className={inputClass} />
                   </div>
                 </div>
                 <div>
-                  <label className={labelClass}>الوصف</label>
-                  <textarea value={form.description} onChange={(e) => updateField('description', e.target.value)} rows={3}
+                  <label className={labelClass}>{t('hrtrain_th_suggested_training')}</label>
+                  <textarea value={form.suggested_training} onChange={(e) => updateField('suggested_training', e.target.value)} rows={3}
                     className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-riadah-500 focus:border-transparent outline-none resize-none transition-colors" />
                 </div>
               </div>
               <div className="flex gap-3 pt-4 mt-4 border-t dark:border-gray-700">
                 <button type="submit" disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 text-white rounded-lg hover:bg-riadah-600 transition-colors disabled:opacity-50 font-medium flex items-center justify-center gap-2">
-                  {saving ? <><Spinner /> جاري الحفظ...</> : 'إنشاء'}
+                  {saving ? <><Spinner /> {t('hrtrain_saving')}</> : t('create')}
                 </button>
                 <button type="button" onClick={() => setShowCreateModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium">
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -696,7 +723,7 @@ export default function HRTrainingPage() {
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {selectedItem.title || selectedItem.course_title || selectedItem.employee_name || 'تفاصيل'}
+                {selectedItem.skill_gap || selectedItem.course_name || selectedItem.name || selectedItem.employee_name || t('hrtrain_details')}
               </h3>
               <button onClick={() => setShowDetailModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
@@ -706,60 +733,65 @@ export default function HRTrainingPage() {
               <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
                 {selectedItem.department_name && (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">القسم</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_th_department')}</span>
                     <p className="font-medium text-gray-900 dark:text-gray-100">{selectedItem.department_name}</p>
                   </div>
                 )}
                 {selectedItem.priority && (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">الأولوية</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_th_priority')}</span>
                     <p className="mt-0.5">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${PRIORITY_COLORS[selectedItem.priority]}`}>
-                        {PRIORITY_LABELS[selectedItem.priority]}
+                        {t(PRIORITY_KEYS[selectedItem.priority])}
                       </span>
                     </p>
                   </div>
                 )}
                 {selectedItem.provider && (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">مقدم الدورة</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_provider')}</span>
                     <p className="font-medium text-gray-900 dark:text-gray-100">{selectedItem.provider}</p>
                   </div>
                 )}
-                {selectedItem.cost != null && (
+                {selectedItem.cost_per_participant != null ? (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">التكلفة</span>
-                    <p className="font-medium text-riadah-600 dark:text-riadah-400">{formatCurrency(selectedItem.cost)} ر.س</p>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_cost')}</span>
+                    <p className="font-medium text-riadah-600 dark:text-riadah-400">{formatCurrency(selectedItem.cost_per_participant)} {t('hrtrain_currency')}</p>
                   </div>
-                )}
+                ) : selectedItem.cost != null ? (
+                  <div>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_cost')}</span>
+                    <p className="font-medium text-riadah-600 dark:text-riadah-400">{formatCurrency(selectedItem.cost)} {t('hrtrain_currency')}</p>
+                  </div>
+                ) : null}
                 {selectedItem.score != null && (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">الدرجة</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('hrtrain_score')}</span>
                     <p className="font-medium text-riadah-600 dark:text-riadah-400">{selectedItem.score}/100</p>
                   </div>
                 )}
                 {selectedItem.status && (
                   <div>
-                    <span className="text-gray-500 dark:text-gray-400">الحالة</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('status')}</span>
                     <p className="mt-0.5">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${ENROLLMENT_STATUS_COLORS[selectedItem.status] || SESSION_STATUS_COLORS[selectedItem.status] || ''}`}>
-                        {ENROLLMENT_STATUS_LABELS[selectedItem.status] || SESSION_STATUS_LABELS[selectedItem.status] || selectedItem.status}
+                        {t(ENROLLMENT_STATUS_KEYS[selectedItem.status]) || t(SESSION_STATUS_KEYS[selectedItem.status]) || selectedItem.status}
                       </span>
                     </p>
                   </div>
                 )}
               </div>
 
-              {selectedItem.description && (
+              {(selectedItem.description || selectedItem.suggested_training) && (
                 <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl p-4">
-                  <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-2">الوصف</h4>
-                  <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{selectedItem.description}</p>
+                  <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-2">{t('description')}</h4>
+                  <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{selectedItem.description || selectedItem.suggested_training}</p>
                 </div>
               )}
 
               <button onClick={() => setShowDetailModal(false)}
                 className="w-full px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium">
-                إغلاق
+                {t('close')}
               </button>
             </div>
           </div>

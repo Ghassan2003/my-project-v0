@@ -86,6 +86,9 @@ class PayrollPeriod(models.Model):
         ordering = ['-year', '-month']
         verbose_name = 'فترة الرواتب'
         verbose_name_plural = 'فترات الرواتب'
+        constraints = [
+            models.UniqueConstraint(fields=['month', 'year'], name='unique_payroll_period_month_year'),
+        ]
 
     def __str__(self):
         return self.name

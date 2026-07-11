@@ -23,10 +23,12 @@ from .views import (
     SalesReturnListView,
     SalesReturnDetailView,
     SalesReturnProcessView,
+    SalesReturnUpdateView,
     # Delivery Order views
     DeliveryOrderListView,
     DeliveryOrderDetailView,
     DeliveryOrderStatusView,
+    DeliveryOrderUpdateView,
 )
 
 urlpatterns = [
@@ -54,11 +56,13 @@ urlpatterns = [
     path('returns/', SalesReturnListView.as_view(), name='return-list'),
     path('returns/<int:pk>/', SalesReturnDetailView.as_view(), name='return-detail'),
     path('returns/<int:pk>/process/', SalesReturnProcessView.as_view(), name='return-process'),
+    path('returns/<int:pk>/update/', SalesReturnUpdateView.as_view(), name='return-update'),
 
     # Delivery Orders
     path('deliveries/', DeliveryOrderListView.as_view(), name='delivery-list'),
     path('deliveries/<int:pk>/', DeliveryOrderDetailView.as_view(), name='delivery-detail'),
     path('deliveries/<int:pk>/status/', DeliveryOrderStatusView.as_view(), name='delivery-status'),
+    path('deliveries/<int:pk>/update/', DeliveryOrderUpdateView.as_view(), name='delivery-update'),
 
     # Export
     path('customers/export/', CustomerExportView.as_view(), name='customer-export'),

@@ -5,6 +5,7 @@
 
 import os
 import time
+import logging
 import traceback
 import zipfile
 from datetime import timedelta
@@ -15,8 +16,11 @@ from django.core.management import call_command
 from django.apps import apps as django_apps
 from django.db.models import Sum, Count, Q, DecimalField, Value
 from django.db.models.functions import Coalesce
+from django.db import transaction as db_transaction
 
 from .models import ErrorLog, CronJob, BackupRecord, SystemBackup
+
+logger = logging.getLogger(__name__)
 
 
 def run_cron_task(cron_job, force=False):
@@ -149,16 +153,21 @@ def task_auto_backup(config):
 
     file_size = os.path.getsize(file_path)
 
-    record = BackupRecord.objects.create(
-        filename=filename,
-        file_path=file_path,
-        file_size=file_size,
-        backup_type=config.get('backup_type', 'auto_daily'),
-        status='completed',
-        tables_count=len(models_to_dump),
-        records_count=len(data),
-        notes='نسخة احتياطية تلقائية',
-    )
+    try:
+        record = BackupRecord.objects.create(
+            filename=filename,
+            file_path=file_path,
+            file_size=file_size,
+            backup_type=config.get('backup_type', 'auto_daily'),
+            status='completed',
+            tables_count=len(models_to_dump),
+            records_count=len(data),
+            notes='نسخة احتياطية تلقائية',
+        )
+    except Exception:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        raise
 
     # Clean old backups
     keep_count = 30
@@ -171,8 +180,8 @@ def task_auto_backup(config):
         if old.file_exists:
             try:
                 os.remove(old.file_path)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Failed to delete old backup file %s: %s", old.file_path, e, exc_info=True)
         old.delete()
 
     return {
@@ -207,18 +216,19 @@ def task_clean_old_logs(config):
 
     cutoff = timezone.now() - timedelta(days=days)
 
-    # Clean resolved error logs
-    error_deleted, _ = ErrorLog.objects.filter(
-        is_resolved=True,
-        created_at__lte=cutoff,
-    ).delete()
+    with db_transaction.atomic():
+        # Clean resolved error logs
+        error_deleted, _ = ErrorLog.objects.filter(
+            is_resolved=True,
+            created_at__lte=cutoff,
+        ).delete()
 
-    # Clean old audit logs (keep last N days)
-    from auditlog.models import AuditLog
-    audit_cutoff = timezone.now() - timedelta(days=config.get('audit_keep_days', 180))
-    audit_deleted, _ = AuditLog.objects.filter(
-        created_at__lte=audit_cutoff,
-    ).delete()
+        # Clean old audit logs (keep last N days)
+        from auditlog.models import AuditLog
+        audit_cutoff = timezone.now() - timedelta(days=config.get('audit_keep_days', 180))
+        audit_deleted, _ = AuditLog.objects.filter(
+            created_at__lte=audit_cutoff,
+        ).delete()
 
     return {
         'errors_deleted': error_deleted,
@@ -238,13 +248,15 @@ def task_clean_old_backups(config):
 
     deleted = 0
     for backup in old_backups:
-        if backup.file_exists:
-            try:
-                os.remove(backup.file_path)
-            except Exception:
-                pass
-        backup.delete()
-        deleted += 1
+        file_path = backup.file_path
+        try:
+            with db_transaction.atomic():
+                backup.delete()
+                if backup.file_exists:
+                    os.remove(file_path)
+            deleted += 1
+        except Exception as e:
+            logger.error("Failed to delete backup %s: %s", backup.filename, e, exc_info=True)
 
     return {'backups_deleted': deleted}
 

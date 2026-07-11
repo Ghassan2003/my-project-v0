@@ -261,13 +261,13 @@ def get_crm_pipeline_data():
 
     data = Lead.objects.filter(
         is_active=True
-    ).values('stage').annotate(
+    ).values('pipeline_stage').annotate(
         count=Count('id'),
-        total_value=Coalesce(Sum('estimated_value'), Value(0, output_field=DecimalField()))
-    ).order_by('stage')
+        total_value=Coalesce(Sum('value'), Value(0, output_field=DecimalField()))
+    ).order_by('pipeline_stage')
 
     if not data:
-        return pd.DataFrame(columns=['stage', 'count', 'total_value'])
+        return pd.DataFrame(columns=['pipeline_stage', 'count', 'total_value'])
 
     df = pd.DataFrame(list(data))
     df['total_value'] = df['total_value'].apply(decimal_to_float)

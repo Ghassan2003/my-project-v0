@@ -247,6 +247,8 @@ class ImportItem(models.Model):
         self.total_price = self.quantity * self.unit_price
         self.customs_amount = self.total_price * (self.customs_duty_rate / Decimal('100'))
         super().save(*args, **kwargs)
+        if self.import_order_id:
+            self.import_order.recalculate()
 
 
 class ExportOrder(models.Model):
@@ -358,6 +360,18 @@ class ExportOrder(models.Model):
     def __str__(self):
         return f'{self.order_number} - {self.get_status_display()}'
 
+    def recalculate(self):
+        """Recalculate total_amount from items and save."""
+        from django.db.models import Sum, Value
+        from django.db.models.functions import Coalesce
+        from django.db.models.fields import DecimalField
+        total = self.items.aggregate(
+            t=Coalesce(Sum('total_price'), Value(Decimal('0')),
+                       output_field=DecimalField(max_digits=14, decimal_places=2))
+        )['t']
+        self.total_amount = total
+        self.save(update_fields=['total_amount', 'updated_at'])
+
 
 class ExportItem(models.Model):
     """بند التصدير - Individual line item within an export order."""
@@ -427,6 +441,8 @@ class ExportItem(models.Model):
         """Auto-calculate total_price before saving."""
         self.total_price = self.quantity * self.unit_price
         super().save(*args, **kwargs)
+        if self.export_order_id:
+            self.export_order.recalculate()
 
 
 class CustomsDeclaration(models.Model):

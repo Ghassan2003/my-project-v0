@@ -4,7 +4,7 @@
  * Supports dark mode and i18n (Arabic / English).
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
 import { useTheme } from '../context/ThemeContext';
@@ -18,6 +18,7 @@ import {
   ArrowUpRight, ArrowDownRight, Minus, Filter, RefreshCw,
   Building2, Landmark, FileSignature, CreditCard, Calendar, Receipt, Wallet,
   Clock, Plus, Edit, Trash2, LogIn, LogOut, Download, Upload, Zap,
+  BrainCircuit,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -72,6 +73,8 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [liveData, setLiveData] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(new Date());
+  const dashAbortRef = useRef(null);
+  const liveAbortRef = useRef(null);
 
   const { isDark } = useTheme();
 
@@ -93,6 +96,9 @@ export default function DashboardPage() {
 
   /* ── Fetch dashboard data ── */
   const fetchDashboard = useCallback(async (showRefresh = false) => {
+    dashAbortRef.current?.abort();
+    const controller = new AbortController();
+    dashAbortRef.current = controller;
     if (showRefresh) setRefreshing(true);
     else setLoading(true);
     try {
@@ -100,35 +106,49 @@ export default function DashboardPage() {
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo) params.date_to = dateTo;
       const [statsRes, notifRes, payRes, prRes, invRes] = await Promise.all([
-        dashboardAPI.getStats(params),
-        notificationsAPI.list().catch(() => null),
-        paymentsAPI.getStats().catch(() => null),
-        payrollAPI.getStats().catch(() => null),
-        invoicingAPI.getStats().catch(() => null),
+        dashboardAPI.getStats({ ...params, signal: controller.signal }),
+        notificationsAPI.list({ signal: controller.signal }).catch(() => null),
+        paymentsAPI.getStats({ signal: controller.signal }).catch(() => null),
+        payrollAPI.getStats({ signal: controller.signal }).catch(() => null),
+        invoicingAPI.getStats({ signal: controller.signal }).catch(() => null),
       ]);
-      setData(prev => ({
-        ...statsRes.data,
-        payments: payRes?.data || {},
-        payroll: prRes?.data || {},
-        invoicing: invRes?.data || {},
-      }));
-      if (notifRes) setNotifications(notifRes.data.results || []);
-    } catch {
-      toast.error(t('loadFailed'));
+      if (!controller.signal.aborted) {
+        setData(prev => ({
+          ...statsRes.data,
+          payments: payRes?.data || {},
+          payroll: prRes?.data || {},
+          invoicing: invRes?.data || {},
+        }));
+        if (notifRes) setNotifications(notifRes.data.results || []);
+      }
+    } catch (error) {
+      if (!error.name?.includes('Abort') && error.code !== 'ERR_CANCELED') {
+        if (process.env.NODE_ENV === 'development') {
+          console.error('[DashboardPage] fetchDashboardData failed:', error);
+        }
+        toast.error(t('loadFailed'));
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [dateFrom, dateTo, t]);
 
-  useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
+  useEffect(() => { fetchDashboard(); return () => dashAbortRef.current?.abort(); }, [fetchDashboard]);
 
   /* ── Auto-refresh: fetch live stats every 60 seconds ── */
   const fetchLiveStats = useCallback(async () => {
+    liveAbortRef.current?.abort();
+    const controller = new AbortController();
+    liveAbortRef.current = controller;
     try {
-      const res = await dashboardAPI.liveStats();
-      setLiveData(res.data);
-      setLastUpdated(new Date());
+      const res = await dashboardAPI.liveStats({ signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setLiveData(res.data);
+        setLastUpdated(new Date());
+      }
     } catch {
       // silent fail for background refresh
     }
@@ -137,7 +157,7 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchLiveStats();
     const interval = setInterval(fetchLiveStats, 60000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); liveAbortRef.current?.abort(); };
   }, [fetchLiveStats]);
 
   /* ── Prepare chart data ── */
@@ -184,7 +204,7 @@ export default function DashboardPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -270,7 +290,7 @@ export default function DashboardPage() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalOrders'), value: d.sales?.total_orders ?? 0, icon: ShoppingCart, color: 'blue', sub: `${d.sales?.confirmed_orders ?? 0} ${t('confirmedOrders')}`, path: '/orders' },
+    { title: t('totalProducts'), value: d.total_products ?? 0, icon: Package, color: 'blue', sub: t('products'), path: '/products' },
     { title: t('salesOrders'), value: d.sales?.total_orders ?? 0, icon: ShoppingCart, color: 'green', sub: `${d.sales?.confirmed_orders ?? 0} ${t('confirmedOrders')}`, path: '/orders' },
     { title: t('totalSales'), value: `${fmt(d.sales?.total_sales)} ${cur}`, icon: DollarSign, color: 'yellow', sub: d.sales?.total_sales > 0 ? t('ordersTotal') : '-', path: '/orders' },
     { title: t('netProfit'), value: `${fmt(d.accounting?.net_profit)} ${cur}`, icon: d.accounting?.net_profit >= 0 ? TrendingUp : TrendingDown, color: d.accounting?.net_profit >= 0 ? 'emerald' : 'red', sub: `${fmt(d.accounting?.total_revenue)} ${t('totalRevenue')}`, path: '/reports' },
@@ -302,6 +322,7 @@ export default function DashboardPage() {
     { title: t('purchases'), icon: Truck, path: '/purchases' },
     { title: t('documents'), icon: FileText, path: '/documents' },
     { title: t('projects'), icon: FolderKanban, path: '/projects' },
+    { title: t('smartAnalyticsSection'), icon: BrainCircuit, path: '/analytics', roles: ['admin', 'accountant', 'sales'] },
     { title: t('reportsCenter'), icon: BarChart3, path: '/reports-center' },
     { title: t('chartOfAccounts'), icon: BookOpen, path: '/accounts', roles: ['admin', 'accountant'] },
     { title: t('financialReports'), icon: DollarSign, path: '/reports', roles: ['admin', 'accountant'] },
@@ -313,9 +334,9 @@ export default function DashboardPage() {
   /* ── Greeting based on time of day ── */
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return locale === 'ar' ? 'صباح الخير' : 'Good Morning';
-    if (hour < 18) return locale === 'ar' ? 'مساء الخير' : 'Good Afternoon';
-    return locale === 'ar' ? 'مساء الخير' : 'Good Evening';
+    if (hour < 12) return t('dash_good_morning');
+    if (hour < 18) return t('dash_good_afternoon');
+    return t('dash_good_evening');
   };
 
   /* ── Gradient map for quick stats ── */
@@ -369,6 +390,7 @@ export default function DashboardPage() {
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
               </span>
             </h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('dashboardWelcome')}</p>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
               <span className="font-medium bg-gradient-to-r from-accent-600 to-accent-400 dark:from-accent-400 dark:to-accent-300 bg-clip-text text-transparent">{getGreeting()}, {user?.first_name || user?.username || ''}</span>
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
@@ -504,6 +526,7 @@ export default function DashboardPage() {
                     </span>
                   )}
                 </div>
+                <p className="text-[10px] sm:text-[11px] text-gray-500 dark:text-gray-400 truncate mb-0.5">{card.title}</p>
                 <p className="text-base sm:text-xl font-bold text-gray-900 dark:text-gray-100 truncate tabular-nums">{card.value}</p>
                 <p className="text-[10px] sm:text-[11px] text-gray-500 dark:text-gray-400 mt-1 truncate">{card.sub}</p>
               </div>
@@ -688,8 +711,8 @@ export default function DashboardPage() {
               {(() => {
                 const payData = d.payroll ? [
                   { name: t('paid'), value: d.payroll.total_paid_this_month || 0 },
-                  { name: t('pending'), value: d.payroll.pending_payments || 0 },
-                  { name: t('advances'), value: d.payroll.total_advances || 0 },
+                  { name: t('dash_pending'), value: d.payroll.pending_payments || 0 },
+                  { name: t('dash_advances'), value: d.payroll.total_advances || 0 },
                 ] : [];
                 return payData.length > 0 ? (
                   <BarChart data={payData} margin={{ top: 5, right: 5, bottom: 5, left: 0 }}>
@@ -716,7 +739,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-2">
               <Receipt className="w-4 h-4 text-accent-500" />
-              {t('invoiceStatus') || 'حالة الفواتير'}
+              {t('invoiceStatus')}
             </h3>
             <button onClick={() => navigate('/invoices')} className="text-[11px] text-accent-500 dark:text-accent-400 hover:text-accent-600 font-medium flex items-center gap-0.5 transition-colors">
               {t('viewAll')} <ArrowUpRight className="w-3 h-3" />
@@ -727,9 +750,9 @@ export default function DashboardPage() {
               <ResponsiveContainer width="100%" height="100%">
                 {(() => {
                   const invData = d.invoicing ? [
-                    { name: t('paid') || 'مدفوعة', value: d.invoicing.total_paid || 0 },
-                    { name: t('unpaid') || 'غير مدفوعة', value: d.invoicing.total_unpaid || 0 },
-                    { name: t('overdue') || 'متأخرة', value: d.invoicing.total_overdue || 0 },
+                    { name: t('paid'), value: d.invoicing.total_paid || 0 },
+                    { name: t('unpaid'), value: d.invoicing.total_unpaid || 0 },
+                    { name: t('overdue'), value: d.invoicing.total_overdue || 0 },
                   ].filter(s => s.value > 0) : [];
                   return invData.length > 0 ? (
                     <PieChart>
@@ -746,10 +769,10 @@ export default function DashboardPage() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {d.invoicing ? [
-                { label: t('totalPaid') || 'مدفوع', value: fmt(d.invoicing.total_paid || 0), color: '#10b981' },
-                { label: t('totalUnpaid') || 'غير مدفوع', value: fmt(d.invoicing.total_unpaid || 0), color: '#f59e0b' },
-                { label: t('totalOverdue') || 'متأخر', value: fmt(d.invoicing.total_overdue || 0), color: '#ef4444' },
-                { label: t('totalInvoices') || 'إجمالي', value: d.invoicing.total_invoices || 0, color: '#3b82f6' },
+                { label: t('totalPaid'), value: fmt(d.invoicing.total_paid || 0), color: '#10b981' },
+                { label: t('dash_total_unpaid'), value: fmt(d.invoicing.total_unpaid || 0), color: '#f59e0b' },
+                { label: t('dash_total_overdue'), value: fmt(d.invoicing.total_overdue || 0), color: '#ef4444' },
+                { label: t('totalInvoices'), value: d.invoicing.total_invoices || 0, color: '#3b82f6' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0 ring-2 ring-white dark:ring-gray-800" style={{ backgroundColor: item.color }} />
@@ -791,10 +814,10 @@ export default function DashboardPage() {
       {/* ── Module Stats Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('totalInvoices') || 'إجمالي الفواتير', value: d.invoicing?.total_invoices || 0, color: 'rose', icon: Receipt },
-          { label: t('totalPayroll') || 'إجمالي الرواتب', value: d.payroll?.total_paid_this_month || 0, color: 'amber', icon: Wallet },
-          { label: t('pendingPayments') || 'مدفوعات معلقة', value: d.payments?.pending_transactions || 0, color: 'violet', icon: CreditCard },
-          { label: t('totalBalance') || 'إجمالي الرصيد', value: d.payments?.total_balance || 0, color: 'purple', icon: Landmark },
+          { label: t('totalInvoices'), value: d.invoicing?.total_invoices || 0, color: 'rose', icon: Receipt },
+          { label: t('totalPayroll'), value: d.payroll?.total_paid_this_month || 0, color: 'amber', icon: Wallet },
+          { label: t('pendingPayments'), value: d.payments?.pending_transactions || 0, color: 'violet', icon: CreditCard },
+          { label: t('totalBalance'), value: d.payments?.total_balance || 0, color: 'purple', icon: Landmark },
         ].map((item, i) => {
           const colorClasses = {
             purple: 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 border-purple-200/60 dark:border-purple-800/30',

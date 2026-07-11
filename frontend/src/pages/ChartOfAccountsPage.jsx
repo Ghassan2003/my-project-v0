@@ -4,7 +4,7 @@
  * Supports detail view, pagination, soft-delete, dark mode, and i18n (RTL Arabic/English).
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { accountsAPI, exportAPI } from '../api';
 import { downloadBlob } from '../utils/export';
 import toast from 'react-hot-toast';
@@ -63,30 +63,46 @@ export default function ChartOfAccountsPage() {
 
   // ──────────────────────── Data Fetching ────────────────────────
 
+  const abortRef = useRef(null);
+  const prevSearchRef = useRef(search);
+  const prevFilterRef = useRef(filterType);
+
   const fetchAccounts = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     try {
       const params = { page };
       if (search) params.search = search;
       if (filterType) params.account_type = filterType;
-      const res = await accountsAPI.list(params);
-      setAccounts(res.data.results || res.data);
-      setTotalCount(res.data.count || (res.data.results || res.data).length);
-    } catch {
-      toast.error(t('errorLoadingAccounts'));
+      const res = await accountsAPI.list({ ...params, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setAccounts(res.data.results || res.data);
+        setTotalCount(res.data.count || (res.data.results || res.data).length);
+      }
+    } catch (error) {
+      if (!error.name?.includes('Abort') && error.code !== 'ERR_CANCELED') {
+        toast.error(t('errorLoadingAccounts'));
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [search, filterType, page, t]);
+  }, [page, search, filterType, t]);
+
+  // Reset page when search or filter changes (debounced via ref comparison)
+  useEffect(() => {
+    if (prevSearchRef.current !== search || prevFilterRef.current !== filterType) {
+      prevSearchRef.current = search;
+      prevFilterRef.current = filterType;
+      if (page !== 1) setPage(1);
+    }
+  }, [search, filterType, page]);
 
   useEffect(() => {
     fetchAccounts();
+    return () => abortRef.current?.abort();
   }, [fetchAccounts]);
-
-  // Reset page when search or filter changes
-  useEffect(() => {
-    setPage(1);
-  }, [search, filterType]);
 
   // ──────────────────────── Helpers ────────────────────────
 

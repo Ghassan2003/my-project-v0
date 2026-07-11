@@ -66,65 +66,65 @@ function getDatePreset(preset) {
 }
 
 /* ── Mock Data (realistic Arabic business data) ── */
-const generateMockData = () => ({
+const generateMockData = (t) => ({
   sales: {
     monthlyComparison: [
-      { month: 'يناير', thisYear: 285000, lastYear: 245000 },
-      { month: 'فبراير', thisYear: 312000, lastYear: 267000 },
-      { month: 'مارس', thisYear: 298000, lastYear: 278000 },
-      { month: 'أبريل', thisYear: 356000, lastYear: 290000 },
-      { month: 'مايو', thisYear: 342000, lastYear: 315000 },
-      { month: 'يونيو', thisYear: 389000, lastYear: 332000 },
-      { month: 'يوليو', thisYear: 367000, lastYear: 348000 },
-      { month: 'أغسطس', thisYear: 401000, lastYear: 356000 },
-      { month: 'سبتمبر', thisYear: 378000, lastYear: 340000 },
-      { month: 'أكتوبر', thisYear: 425000, lastYear: 372000 },
-      { month: 'نوفمبر', thisYear: 412000, lastYear: 389000 },
-      { month: 'ديسمبر', thisYear: 468000, lastYear: 410000 },
+      { month: t('arpt_jan'), thisYear: 285000, lastYear: 245000 },
+      { month: t('arpt_feb'), thisYear: 312000, lastYear: 267000 },
+      { month: t('arpt_mar'), thisYear: 298000, lastYear: 278000 },
+      { month: t('arpt_apr'), thisYear: 356000, lastYear: 290000 },
+      { month: t('arpt_may'), thisYear: 342000, lastYear: 315000 },
+      { month: t('arpt_jun'), thisYear: 389000, lastYear: 332000 },
+      { month: t('arpt_jul'), thisYear: 367000, lastYear: 348000 },
+      { month: t('arpt_aug'), thisYear: 401000, lastYear: 356000 },
+      { month: t('arpt_sep'), thisYear: 378000, lastYear: 340000 },
+      { month: t('arpt_oct'), thisYear: 425000, lastYear: 372000 },
+      { month: t('arpt_nov'), thisYear: 412000, lastYear: 389000 },
+      { month: t('arpt_dec'), thisYear: 468000, lastYear: 410000 },
     ],
     customerCategories: [
-      { name: 'عملاء حكوميون', value: 35, amount: 1680000 },
-      { name: 'شركات خاصة', value: 28, amount: 1344000 },
-      { name: 'أفراد', value: 22, amount: 1056000 },
-      { name: 'مقاولون', value: 15, amount: 720000 },
+      { name: t('arpt_govCustomers'), value: 35, amount: 1680000 },
+      { name: t('arpt_privateCompanies'), value: 28, amount: 1344000 },
+      { name: t('arpt_individuals'), value: 22, amount: 1056000 },
+      { name: t('arpt_contractors'), value: 15, amount: 720000 },
     ],
     revenueTrend: [
-      { month: 'يناير', revenue: 285000, target: 260000 },
-      { month: 'فبراير', revenue: 312000, target: 275000 },
-      { month: 'مارس', revenue: 298000, target: 290000 },
-      { month: 'أبريل', revenue: 356000, target: 305000 },
-      { month: 'مايو', revenue: 342000, target: 320000 },
-      { month: 'يونيو', revenue: 389000, target: 335000 },
-      { month: 'يوليو', revenue: 367000, target: 350000 },
-      { month: 'أغسطس', revenue: 401000, target: 365000 },
-      { month: 'سبتمبر', revenue: 378000, target: 380000 },
-      { month: 'أكتوبر', revenue: 425000, target: 395000 },
-      { month: 'نوفمبر', revenue: 412000, target: 410000 },
-      { month: 'ديسمبر', revenue: 468000, target: 425000 },
+      { month: t('arpt_jan'), revenue: 285000, target: 260000 },
+      { month: t('arpt_feb'), revenue: 312000, target: 275000 },
+      { month: t('arpt_mar'), revenue: 298000, target: 290000 },
+      { month: t('arpt_apr'), revenue: 356000, target: 305000 },
+      { month: t('arpt_may'), revenue: 342000, target: 320000 },
+      { month: t('arpt_jun'), revenue: 389000, target: 335000 },
+      { month: t('arpt_jul'), revenue: 367000, target: 350000 },
+      { month: t('arpt_aug'), revenue: 401000, target: 365000 },
+      { month: t('arpt_sep'), revenue: 378000, target: 380000 },
+      { month: t('arpt_oct'), revenue: 425000, target: 395000 },
+      { month: t('arpt_nov'), revenue: 412000, target: 410000 },
+      { month: t('arpt_dec'), revenue: 468000, target: 425000 },
     ],
   },
   financial: {
     incomeExpenses: [
-      { month: 'يناير', income: 380000, expenses: 295000 },
-      { month: 'فبراير', income: 410000, expenses: 312000 },
-      { month: 'مارس', income: 395000, expenses: 305000 },
-      { month: 'أبريل', income: 456000, expenses: 340000 },
-      { month: 'مايو', income: 442000, expenses: 332000 },
-      { month: 'يونيو', income: 489000, expenses: 356000 },
-      { month: 'يوليو', income: 467000, expenses: 348000 },
-      { month: 'أغسطس', income: 501000, expenses: 372000 },
-      { month: 'سبتمبر', income: 478000, expenses: 365000 },
-      { month: 'أكتوبر', income: 525000, expenses: 395000 },
-      { month: 'نوفمبر', income: 512000, expenses: 389000 },
-      { month: 'ديسمبر', income: 568000, expenses: 420000 },
+      { month: t('arpt_jan'), income: 380000, expenses: 295000 },
+      { month: t('arpt_feb'), income: 410000, expenses: 312000 },
+      { month: t('arpt_mar'), income: 395000, expenses: 305000 },
+      { month: t('arpt_apr'), income: 456000, expenses: 340000 },
+      { month: t('arpt_may'), income: 442000, expenses: 332000 },
+      { month: t('arpt_jun'), income: 489000, expenses: 356000 },
+      { month: t('arpt_jul'), income: 467000, expenses: 348000 },
+      { month: t('arpt_aug'), income: 501000, expenses: 372000 },
+      { month: t('arpt_sep'), income: 478000, expenses: 365000 },
+      { month: t('arpt_oct'), income: 525000, expenses: 395000 },
+      { month: t('arpt_nov'), income: 512000, expenses: 389000 },
+      { month: t('arpt_dec'), income: 568000, expenses: 420000 },
     ],
     expenseCategories: [
-      { name: 'رواتب وأجور', value: 42, amount: 1680000 },
-      { name: 'مواد خام', value: 25, amount: 1000000 },
-      { name: 'إيجارات', value: 12, amount: 480000 },
-      { name: 'نقل وشحن', value: 9, amount: 360000 },
-      { name: 'صيانة', value: 6, amount: 240000 },
-      { name: 'أخرى', value: 6, amount: 240000 },
+      { name: t('arpt_salariesWages'), value: 42, amount: 1680000 },
+      { name: t('arpt_rawMaterials'), value: 25, amount: 1000000 },
+      { name: t('arpt_rent'), value: 12, amount: 480000 },
+      { name: t('arpt_transport'), value: 9, amount: 360000 },
+      { name: t('arpt_maintenance'), value: 6, amount: 240000 },
+      { name: t('arpt_otherExpenses'), value: 6, amount: 240000 },
     ],
     kpis: {
       grossMargin: 34.8,
@@ -136,22 +136,22 @@ const generateMockData = () => ({
   },
   hr: {
     attendanceByDept: [
-      { department: 'المبيعات', rate: 96.5 },
-      { department: 'المحاسبة', rate: 98.2 },
-      { department: 'الموارد البشرية', rate: 97.1 },
-      { department: 'المستودعات', rate: 94.8 },
-      { department: 'المشتريات', rate: 95.3 },
-      { department: 'المشاريع', rate: 93.7 },
-      { department: 'الإدارة', rate: 99.1 },
+      { department: t('arpt_deptSales'), rate: 96.5 },
+      { department: t('arpt_deptAccounting'), rate: 98.2 },
+      { department: t('arpt_deptHR'), rate: 97.1 },
+      { department: t('arpt_deptWarehouse'), rate: 94.8 },
+      { department: t('arpt_deptProcurement'), rate: 95.3 },
+      { department: t('arpt_deptProjects'), rate: 93.7 },
+      { department: t('arpt_deptManagement'), rate: 99.1 },
     ],
     employeeDistribution: [
-      { name: 'المبيعات', value: 28 },
-      { name: 'المستودعات', value: 22 },
-      { name: 'المحاسبة', value: 15 },
-      { name: 'المشتريات', value: 12 },
-      { name: 'الموارد البشرية', value: 8 },
-      { name: 'المشاريع', value: 10 },
-      { name: 'الإدارة', value: 5 },
+      { name: t('arpt_deptSales'), value: 28 },
+      { name: t('arpt_deptWarehouse'), value: 22 },
+      { name: t('arpt_deptAccounting'), value: 15 },
+      { name: t('arpt_deptProcurement'), value: 12 },
+      { name: t('arpt_deptHR'), value: 8 },
+      { name: t('arpt_deptProjects'), value: 10 },
+      { name: t('arpt_deptManagement'), value: 5 },
     ],
   },
 });
@@ -231,17 +231,17 @@ export default function AdvancedReportsPage() {
   const [presetOpen, setPresetOpen] = useState(false);
 
   const presets = [
-    { id: 'today', label: t('today') || 'اليوم' },
-    { id: 'week', label: t('thisWeek') || 'هذا الأسبوع' },
-    { id: 'month', label: t('thisMonth') || 'هذا الشهر' },
-    { id: 'quarter', label: t('thisQuarter') || 'هذا الربع' },
-    { id: 'year', label: t('thisYear') || 'هذا العام' },
+    { id: 'today', label: t('today') },
+    { id: 'week', label: t('thisWeek') },
+    { id: 'month', label: t('thisMonth') },
+    { id: 'quarter', label: t('thisQuarter') },
+    { id: 'year', label: t('thisYear') },
   ];
 
   const sections = [
-    { id: 'sales', label: t('salesAnalysis') || 'تحليل المبيعات', icon: ShoppingCart },
-    { id: 'financial', label: t('financialAnalysis') || 'التحليل المالي', icon: DollarSign },
-    { id: 'hr', label: t('hrAnalysis') || 'تحليل الموارد البشرية', icon: UserCog },
+    { id: 'sales', label: t('salesAnalysis'), icon: ShoppingCart },
+    { id: 'financial', label: t('financialAnalysis'), icon: DollarSign },
+    { id: 'hr', label: t('hrAnalysis'), icon: UserCog },
   ];
 
   // Fetch data from API, fall back to mock data on failure
@@ -252,7 +252,7 @@ export default function AdvancedReportsPage() {
       setLoading(true);
       setError(null);
 
-      const mock = generateMockData();
+      const mock = generateMockData(t);
 
       try {
         const params = {};
@@ -302,11 +302,11 @@ export default function AdvancedReportsPage() {
 
   const formatCurrency = useCallback((val) => {
     const num = typeof val === 'number' ? val : Number(val) || 0;
-    return num.toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US') + ' ' + (t('currency') || 'ر.س');
+    return num.toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US') + ' ' + t('currency');
   }, [locale, t]);
 
   const handleExportPDF = useCallback(() => {
-    toast.success(t('exporting') || 'جاري التصدير...');
+    toast.success(t('exporting'));
   }, [t]);
 
   const handlePrint = useCallback(() => {
@@ -335,10 +335,10 @@ export default function AdvancedReportsPage() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
-              {t('advancedReports') || 'التقارير المتقدمة'}
+              {t('advancedReports')}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {t('advancedReportsDesc') || 'لوحة تحليلات تفاعلية شاملة'}
+              {t('advancedReportsDesc')}
             </p>
           </div>
         </div>
@@ -346,12 +346,12 @@ export default function AdvancedReportsPage() {
           <button onClick={handleExportPDF}
             className="flex items-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-medium transition-colors">
             <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('exportPdf') || 'تصدير PDF'}</span>
+            <span className="hidden sm:inline">{t('exportPdf')}</span>
           </button>
           <button onClick={handlePrint}
             className="flex items-center gap-2 px-4 py-2.5 bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg text-sm font-medium transition-colors">
             <Printer className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('print') || 'طباعة'}</span>
+            <span className="hidden sm:inline">{t('print')}</span>
           </button>
         </div>
       </div>
@@ -361,15 +361,15 @@ export default function AdvancedReportsPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
             <Filter className="w-4 h-4" />
-            <span className="text-sm font-medium">{t('dateRange') || 'النطاق الزمني'}</span>
+            <span className="text-sm font-medium">{t('dateRange')}</span>
           </div>
           <div className="flex-1 min-w-[140px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('from') || 'من'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('from')}</label>
             <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none" />
           </div>
           <div className="flex-1 min-w-[140px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('to') || 'إلى'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('to')}</label>
             <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none" />
           </div>
@@ -378,7 +378,7 @@ export default function AdvancedReportsPage() {
             <button onClick={() => setPresetOpen(!presetOpen)}
               className="flex items-center gap-2 px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors">
               <CalendarDays className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('presets') || 'اختصارات'}</span>
+              <span className="hidden sm:inline">{t('presets')}</span>
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
             {presetOpen && (
@@ -396,7 +396,7 @@ export default function AdvancedReportsPage() {
             <button onClick={() => { setDateFrom(''); setDateTo(''); }}
               className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
               <RefreshCw className="w-3 h-3" />
-              {t('clearing') || 'مسح'}
+              {t('clearing')}
             </button>
           )}
         </div>
@@ -425,7 +425,7 @@ export default function AdvancedReportsPage() {
       {error && !loading && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-700 dark:text-amber-300">
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span>{t('usingCachedData') || 'يتم عرض بيانات مخزنة مؤقتاً – الخادم غير متاح'}</span>
+          <span>{t('usingCachedData')}</span>
         </div>
       )}
 
@@ -439,16 +439,16 @@ export default function AdvancedReportsPage() {
             <div className="space-y-6">
               {/* KPI Summary */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KPICard label={t('totalSales') || 'إجمالي المبيعات'} value={formatCurrency(4433000)} change={12.5} icon={ShoppingCart} color="primary" />
-                <KPICard label={t('avgOrderValue') || 'متوسط قيمة الطلب'} value={formatCurrency(8450)} change={5.2} icon={TrendingUp} color="accent" />
-                <KPICard label={t('totalOrders') || 'إجمالي الأوامر'} value="524" change={8.7} icon={BarChart3} color="blue" />
-                <KPICard label={t('newCustomers') || 'عملاء جدد'} value="38" change={-2.1} icon={Users} color="purple" />
+                <KPICard label={t('totalSales')} value={formatCurrency(4433000)} change={12.5} icon={ShoppingCart} color="primary" />
+                <KPICard label={t('avgOrderValue')} value={formatCurrency(8450)} change={5.2} icon={TrendingUp} color="accent" />
+                <KPICard label={t('totalOrders')} value="524" change={8.7} icon={BarChart3} color="blue" />
+                <KPICard label={t('newCustomers')} value="38" change={-2.1} icon={Users} color="purple" />
               </div>
 
               {/* Charts Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Monthly Sales Comparison Bar Chart */}
-                <ChartCard title={t('monthlySalesComparison') || 'مقارنة المبيعات الشهرية'} icon={BarChart3}>
+                <ChartCard title={t('monthlySalesComparison')} icon={BarChart3}>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.sales.monthlyComparison} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -457,15 +457,15 @@ export default function AdvancedReportsPage() {
                         <YAxis tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                         <Tooltip content={<CustomTooltip isDark={isDark} />} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Bar dataKey="thisYear" name={t('thisYear') || 'هذا العام'} fill={COLORS.primary} radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="lastYear" name={t('lastYear') || 'العام الماضي'} fill={COLORS.accent} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="thisYear" name={t('thisYear')} fill={COLORS.primary} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="lastYear" name={t('lastYear')} fill={COLORS.accent} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </ChartCard>
 
                 {/* Sales by Customer Category Pie */}
-                <ChartCard title={t('salesByCategory') || 'المبيعات حسب فئة العميل'} icon={Users}>
+                <ChartCard title={t('salesByCategory')} icon={Users}>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -481,7 +481,7 @@ export default function AdvancedReportsPage() {
                 </ChartCard>
 
                 {/* Revenue Trend Line Chart */}
-                <ChartCard title={t('revenueTrend') || 'اتجاه الإيرادات'} icon={TrendingUp} className="lg:col-span-2">
+                <ChartCard title={t('revenueTrend')} icon={TrendingUp} className="lg:col-span-2">
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={data.sales.revenueTrend} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -490,8 +490,8 @@ export default function AdvancedReportsPage() {
                         <YAxis tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                         <Tooltip content={<CustomTooltip isDark={isDark} />} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Line type="monotone" dataKey="revenue" name={t('revenue') || 'الإيرادات'} stroke={COLORS.primary} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                        <Line type="monotone" dataKey="target" name={t('target') || 'الهدف'} stroke={COLORS.accent} strokeWidth={2} strokeDasharray="5 5" dot={false} />
+                        <Line type="monotone" dataKey="revenue" name={t('revenue')} stroke={COLORS.primary} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                        <Line type="monotone" dataKey="target" name={t('target')} stroke={COLORS.accent} strokeWidth={2} strokeDasharray="5 5" dot={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -505,15 +505,15 @@ export default function AdvancedReportsPage() {
             <div className="space-y-6">
               {/* KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KPICard label={t('grossMargin') || 'هامش الربح الإجمالي'} value={`${data.financial.kpis.grossMargin}%`} change={2.3} icon={DollarSign} color="green" />
-                <KPICard label={t('netProfit') || 'صافي الربح'} value={formatCurrency(data.financial.kpis.netProfit)} change={15.6} icon={TrendingUp} color="primary" />
-                <KPICard label={t('arTurnover') || 'معدل دوران الذمم'} value={`${data.financial.kpis.arTurnover}x`} change={0.8} icon={Building2} color="blue" />
-                <KPICard label={t('currentRatio') || 'نسبة السيولة'} value={data.financial.kpis.currentRatio} change={0.15} icon={DollarSign} color="accent" />
+                <KPICard label={t('grossMargin')} value={`${data.financial.kpis.grossMargin}%`} change={2.3} icon={DollarSign} color="green" />
+                <KPICard label={t('netProfit')} value={formatCurrency(data.financial.kpis.netProfit)} change={15.6} icon={TrendingUp} color="primary" />
+                <KPICard label={t('arTurnover')} value={`${data.financial.kpis.arTurnover}x`} change={0.8} icon={Building2} color="blue" />
+                <KPICard label={t('currentRatio')} value={data.financial.kpis.currentRatio} change={0.15} icon={DollarSign} color="accent" />
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Income vs Expenses Area Chart */}
-                <ChartCard title={t('incomeVsExpenses') || 'الإيرادات مقابل المصروفات'} icon={TrendingUp} className="lg:col-span-2">
+                <ChartCard title={t('incomeVsExpenses')} icon={TrendingUp} className="lg:col-span-2">
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={data.financial.incomeExpenses} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -532,15 +532,15 @@ export default function AdvancedReportsPage() {
                         <YAxis tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                         <Tooltip content={<CustomTooltip isDark={isDark} />} />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Area type="monotone" dataKey="income" name={t('totalRevenue') || 'الإيرادات'} stroke={COLORS.primary} strokeWidth={2.5} fill="url(#incomeGrad)" />
-                        <Area type="monotone" dataKey="expenses" name={t('totalExpenses') || 'المصروفات'} stroke={COLORS.red} strokeWidth={2.5} fill="url(#expenseGrad)" />
+                        <Area type="monotone" dataKey="income" name={t('totalRevenue')} stroke={COLORS.primary} strokeWidth={2.5} fill="url(#incomeGrad)" />
+                        <Area type="monotone" dataKey="expenses" name={t('totalExpenses')} stroke={COLORS.red} strokeWidth={2.5} fill="url(#expenseGrad)" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
                 </ChartCard>
 
                 {/* Expense Categories Donut */}
-                <ChartCard title={t('expenseBreakdown') || 'تفصيل المصروفات'} icon={DollarSign}>
+                <ChartCard title={t('expenseBreakdown')} icon={DollarSign}>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -558,16 +558,16 @@ export default function AdvancedReportsPage() {
                 {/* Quick Financial Summary */}
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/80">
-                    <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('financialSummary') || 'ملخص مالي سريع'}</h3>
+                    <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('financialSummary')}</h3>
                   </div>
                   <div className="p-4 space-y-3">
                     {[
-                      { label: t('totalRevenue') || 'إجمالي الإيرادات', value: formatCurrency(5622000), color: 'text-green-600 dark:text-green-400' },
-                      { label: t('totalExpenses') || 'إجمالي المصروفات', value: formatCurrency(4327000), color: 'text-red-600 dark:text-red-400' },
-                      { label: t('netProfit') || 'صافي الربح', value: formatCurrency(1295000), color: 'text-green-600 dark:text-green-400' },
-                      { label: t('grossMargin') || 'هامش الربح', value: `${data.financial.kpis.grossMargin}%`, color: 'text-accent-600 dark:text-accent-400' },
-                      { label: t('arTurnover') || 'معدل دوران الذمم', value: `${data.financial.kpis.arTurnover}x`, color: 'text-accent-600 dark:text-accent-400' },
-                      { label: t('currentRatio') || 'نسبة السيولة', value: `${data.financial.kpis.currentRatio}`, color: 'text-amber-600 dark:text-amber-400' },
+                      { label: t('totalRevenue'), value: formatCurrency(5622000), color: 'text-green-600 dark:text-green-400' },
+                      { label: t('totalExpenses'), value: formatCurrency(4327000), color: 'text-red-600 dark:text-red-400' },
+                      { label: t('netProfit'), value: formatCurrency(1295000), color: 'text-green-600 dark:text-green-400' },
+                      { label: t('grossMargin'), value: `${data.financial.kpis.grossMargin}%`, color: 'text-accent-600 dark:text-accent-400' },
+                      { label: t('arTurnover'), value: `${data.financial.kpis.arTurnover}x`, color: 'text-accent-600 dark:text-accent-400' },
+                      { label: t('currentRatio'), value: `${data.financial.kpis.currentRatio}`, color: 'text-amber-600 dark:text-amber-400' },
                     ].map((row, i) => (
                       <div key={i} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-gray-700 last:border-0">
                         <span className="text-sm text-gray-600 dark:text-gray-400">{row.label}</span>
@@ -585,15 +585,15 @@ export default function AdvancedReportsPage() {
             <div className="space-y-6">
               {/* KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KPICard label={t('totalEmployees') || 'عدد الموظفين'} value="156" change={4.0} icon={Users} color="primary" />
-                <KPICard label={t('avgAttendance') || 'متوسط نسبة الحضور'} value="96.4%" change={1.2} icon={UserCog} color="green" />
-                <KPICard label={t('activeDepts') || 'الأقسام النشطة'} value="7" change={0} icon={Building2} color="blue" />
-                <KPICard label={t('newHires') || 'توظيفات جديدة'} value="12" change={20.0} icon={Users} color="accent" />
+                <KPICard label={t('totalEmployees')} value="156" change={4.0} icon={Users} color="primary" />
+                <KPICard label={t('avgAttendance')} value="96.4%" change={1.2} icon={UserCog} color="green" />
+                <KPICard label={t('activeDepts')} value="7" change={0} icon={Building2} color="blue" />
+                <KPICard label={t('newHires')} value="12" change={20.0} icon={Users} color="accent" />
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Attendance by Department Bar Chart */}
-                <ChartCard title={t('attendanceByDept') || 'نسبة الحضور حسب القسم'} icon={UserCog}>
+                <ChartCard title={t('attendanceByDept')} icon={UserCog}>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.hr.attendanceByDept} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -601,7 +601,7 @@ export default function AdvancedReportsPage() {
                         <XAxis dataKey="department" tick={{ fontSize: 9, fill: isDark ? '#9ca3af' : '#6b7280' }} />
                         <YAxis domain={[90, 100]} tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} tickFormatter={(v) => `${v}%`} />
                         <Tooltip content={<CustomTooltip isDark={isDark} />} formatter={(v) => `${v}%`} />
-                        <Bar dataKey="rate" name={t('attendance') || 'نسبة الحضور'} radius={[4, 4, 0, 0]}>
+                        <Bar dataKey="rate" name={t('attendance')} radius={[4, 4, 0, 0]}>
                           {data.hr.attendanceByDept.map((entry, i) => (
                             <Cell key={i} fill={entry.rate >= 96 ? COLORS.green : entry.rate >= 94 ? COLORS.amber : COLORS.red} />
                           ))}
@@ -612,7 +612,7 @@ export default function AdvancedReportsPage() {
                 </ChartCard>
 
                 {/* Employee Distribution Pie */}
-                <ChartCard title={t('employeeDistribution') || 'توزيع الموظفين'} icon={Users}>
+                <ChartCard title={t('employeeDistribution')} icon={Users}>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -628,15 +628,15 @@ export default function AdvancedReportsPage() {
                 </ChartCard>
 
                 {/* Department Details Table */}
-                <ChartCard title={t('deptDetails') || 'تفاصيل الأقسام'} icon={Building2} className="lg:col-span-2">
+                <ChartCard title={t('deptDetails')} icon={Building2} className="lg:col-span-2">
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="bg-gray-50 dark:bg-gray-700/80">
                         <tr className="text-gray-600 dark:text-gray-300">
-                          <th className="px-4 py-2.5 text-right font-medium">{t('department') || 'القسم'}</th>
-                          <th className="px-4 py-2.5 text-right font-medium">{t('totalEmployees') || 'عدد الموظفين'}</th>
-                          <th className="px-4 py-2.5 text-right font-medium">{t('attendance') || 'نسبة الحضور'}</th>
-                          <th className="px-4 py-2.5 text-right font-medium">{t('performance') || 'الأداء'}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{t('department')}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{t('totalEmployees')}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{t('attendance')}</th>
+                          <th className="px-4 py-2.5 text-right font-medium">{t('performance')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -656,7 +656,7 @@ export default function AdvancedReportsPage() {
                               </td>
                               <td className="px-4 py-2.5">
                                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${dept.rate >= 97 ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400' : dept.rate >= 95 ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400' : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'}`}>
-                                  {dept.rate >= 97 ? (t('excellent') || 'ممتاز') : dept.rate >= 95 ? (t('good') || 'جيد') : (t('needsImprovement') || 'يحتاج تحسين')}
+                                  {dept.rate >= 97 ? t('excellent') : dept.rate >= 95 ? t('good') : t('needsImprovement')}
                                 </span>
                               </td>
                             </tr>

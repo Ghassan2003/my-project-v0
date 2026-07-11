@@ -48,7 +48,6 @@ urlpatterns = [
 
     # Purchase Requisition operations
     path('requisitions/', PurchaseRequisitionListView.as_view(), name='purchase-requisition-list'),
-    path('requisitions/create/', PurchaseRequisitionListView.as_view(), name='purchase-requisition-create'),
     path('requisitions/<int:pk>/', PurchaseRequisitionDetailView.as_view(), name='purchase-requisition-detail'),
     path('requisitions/<int:pk>/approve/', PurchaseRequisitionApproveView.as_view(), name='purchase-requisition-approve'),
     path('requisitions/<int:pk>/convert/', PurchaseRequisitionConvertView.as_view(), name='purchase-requisition-convert'),

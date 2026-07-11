@@ -46,11 +46,11 @@ def run_daily_forecast(self):
         logger.info("Daily forecast completed: %s", results)
         return results
     except NON_RETRYABLE_ERRORS as e:
-        logger.error("Daily forecast failed (non-retryable): %s: %s", type(e).__name__, e)
+        logger.error("Daily forecast failed (non-retryable): %s: %s", type(e).__name__, e, exc_info=True)
         return {'status': 'error', 'error': str(e)}
     except Exception as e:
         if not _should_retry(e):
-            logger.error("Daily forecast failed (permanent): %s: %s", type(e).__name__, e)
+            logger.error("Daily forecast failed (permanent): %s: %s", type(e).__name__, e, exc_info=True)
             return {'status': 'error', 'error': str(e)}
         countdown = _backoff_countdown(self)
         logger.warning("Daily forecast failed (retry %d in %ds): %s", self.request.retries + 1, countdown, e)
@@ -71,11 +71,11 @@ def run_daily_anomaly_detection(self):
         logger.info("Daily anomaly detection completed: %s", results)
         return results
     except NON_RETRYABLE_ERRORS as e:
-        logger.error("Anomaly detection failed (non-retryable): %s: %s", type(e).__name__, e)
+        logger.error("Anomaly detection failed (non-retryable): %s: %s", type(e).__name__, e, exc_info=True)
         return {'status': 'error', 'error': str(e)}
     except Exception as e:
         if not _should_retry(e):
-            logger.error("Anomaly detection failed (permanent): %s: %s", type(e).__name__, e)
+            logger.error("Anomaly detection failed (permanent): %s: %s", type(e).__name__, e, exc_info=True)
             return {'status': 'error', 'error': str(e)}
         countdown = _backoff_countdown(self)
         logger.warning("Anomaly detection failed (retry %d in %ds): %s", self.request.retries + 1, countdown, e)
@@ -96,11 +96,11 @@ def run_weekly_clustering(self):
         logger.info("Weekly clustering completed: %s", results)
         return results
     except NON_RETRYABLE_ERRORS as e:
-        logger.error("Weekly clustering failed (non-retryable): %s: %s", type(e).__name__, e)
+        logger.error("Weekly clustering failed (non-retryable): %s: %s", type(e).__name__, e, exc_info=True)
         return {'status': 'error', 'error': str(e)}
     except Exception as e:
         if not _should_retry(e):
-            logger.error("Weekly clustering failed (permanent): %s: %s", type(e).__name__, e)
+            logger.error("Weekly clustering failed (permanent): %s: %s", type(e).__name__, e, exc_info=True)
             return {'status': 'error', 'error': str(e)}
         countdown = _backoff_countdown(self)
         logger.warning("Weekly clustering failed (retry %d in %ds): %s", self.request.retries + 1, countdown, e)

@@ -111,12 +111,18 @@ class SequentialCharsValidator:
     """Validate password doesn't have sequential or repeating characters."""
 
     def validate(self, password, user=None):
-        # Check for sequential chars (e.g., 123, abc, 321)
+        # Check for sequential chars — ascending (e.g., 123, abc) and descending (e.g., 321, cba)
         for i in range(len(password) - 2):
             if (ord(password[i + 1]) == ord(password[i]) + 1 and
                     ord(password[i + 2]) == ord(password[i]) + 2):
                 raise ValidationError(
                     'كلمة المرور لا يمكن أن تحتوي على أحرف أو أرقام متتالية (مثل: 123, abc)',
+                    code='password_sequential',
+                )
+            if (ord(password[i + 1]) == ord(password[i]) - 1 and
+                    ord(password[i + 2]) == ord(password[i]) - 2):
+                raise ValidationError(
+                    'كلمة المرور لا يمكن أن تحتوي على أحرف أو أرقام متتالية (مثل: 321, cba)',
                     code='password_sequential',
                 )
 
@@ -138,7 +144,7 @@ class SequentialCharsValidator:
 
 ALLOWED_EXTENSIONS = [
     '.pdf', '.doc', '.docx', '.xls', '.xlsx',
-    '.png', '.jpg', '.jpeg', '.gif', '.svg',
+    '.png', '.jpg', '.jpeg', '.gif',
     '.csv', '.txt', '.zip', '.rar',
 ]
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB

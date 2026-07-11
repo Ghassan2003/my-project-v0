@@ -173,7 +173,7 @@ export default function AuthLayout({ children }) {
           <div className="absolute bottom-10 w-full px-12 flex items-center justify-between">
             <div className="flex items-center gap-3 text-sm" style={{ color: 'rgba(255,255,255,0.45)' }}>
               <div className="w-2 h-2 rounded-full bg-emerald-400" style={{ animation: 'subtlePulse 3s ease-in-out infinite' }} />
-              {locale === 'ar' ? 'النظام متاح' : 'System Online'}
+              {t('authlayout_systemOnline')}
             </div>
             <div className="text-sm" style={{ color: 'rgba(255,255,255,0.25)' }}>
               v1.0.0
@@ -235,7 +235,7 @@ export default function AuthLayout({ children }) {
               aria-label="Toggle language"
             >
               <Globe className="w-4 h-4" />
-              {locale === 'ar' ? 'EN' : 'عربي'}
+              {locale === 'ar' ? 'EN' : t('authlayout_switchArabic')}
             </button>
 
             {/* Theme toggle */}
@@ -263,7 +263,7 @@ export default function AuthLayout({ children }) {
           <span>v1.0.0</span>
           <span className="text-gray-300 dark:text-gray-600">|</span>
           <a href="#" className="hover:text-[#FF6600] transition-colors">
-            {locale === 'ar' ? 'مساعدة' : 'Help'}
+            {t('authlayout_help')}
           </a>
         </div>
       </footer>

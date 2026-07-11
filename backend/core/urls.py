@@ -15,10 +15,13 @@ urlpatterns = [
     path('api/v1/', include('core.urls_api')),
     path('api/v1/', include('core.urls_reports')),
     path('api/v1/', include('core.urls_system')),
-
-    # DRF login/logout (optional, for browsable API)
-    path('api-auth/', include('rest_framework.urls')),
 ]
+
+if settings.DEBUG:
+    urlpatterns += [
+        # DRF login/logout (optional, for browsable API)
+        path('api-auth/', include('rest_framework.urls')),
+    ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

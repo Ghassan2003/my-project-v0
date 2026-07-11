@@ -1,12 +1,14 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.utils import timezone
 from django.db import transaction as db_transaction
 from django.db.models import Sum, Count, Q, F, DecimalField
 from django.db.models.functions import TruncHour
 from django.http import HttpResponse
-from rest_framework import status, generics, pagination
+from rest_framework import status, generics, pagination, filters
 from rest_framework.views import APIView
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
 from collections import Counter
 
 from .models import (
@@ -81,21 +83,32 @@ class StandardPagination(pagination.PageNumberPagination):
 # ─────────────────────────────────────────────
 # Shift Views
 # ─────────────────────────────────────────────
-class POSShiftListView(generics.ListAPIView):
+class POSShiftListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الورديات"""
-    queryset = POSShift.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
     serializer_class = POSShiftListSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['status', 'cashier']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['shift_number']
     ordering_fields = ['created_at', 'start_time', 'total_sales']
     ordering = ['-created_at']
 
+    def get_queryset(self):
+        queryset = POSShift.objects.select_related('cashier')
+        status = self.request.query_params.get('status')
+        if status:
+            queryset = queryset.filter(status=status)
+        cashier = self.request.query_params.get('cashier')
+        if cashier:
+            queryset = queryset.filter(cashier_id=cashier)
+        return queryset
 
-class POSShiftOpenView(APIView):
+
+class POSShiftOpenView(PermissionRequiredMixin, APIView):
     """فتح وردية جديدة"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = POSShiftCreateSerializer(
@@ -118,9 +131,10 @@ class POSShiftOpenView(APIView):
         return Response(detail_serializer.data, status=status.HTTP_201_CREATED)
 
 
-class POSShiftCloseView(APIView):
+class POSShiftCloseView(PermissionRequiredMixin, APIView):
     """إغلاق الوردية"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -158,44 +172,60 @@ class POSShiftCloseView(APIView):
         return Response(detail_serializer.data, status=status.HTTP_200_OK)
 
 
-class POSShiftDetailView(generics.RetrieveAPIView):
+class POSShiftDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل الوردية"""
+    permission_module = 'pos'
+    permission_action = 'view'
     queryset = POSShift.objects.all()
     serializer_class = POSShiftDetailSerializer
-    permission_classes = [IsAuthenticated]
 
 
 # ─────────────────────────────────────────────
 # Sale Views
 # ─────────────────────────────────────────────
-class POSSaleListView(generics.ListAPIView):
+class POSSaleListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة عمليات البيع"""
-    queryset = POSSale.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
     serializer_class = POSSaleListSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['shift', 'status', 'payment_method', 'customer']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['receipt_number', 'notes']
     ordering_fields = ['created_at', 'total_amount']
     ordering = ['-created_at']
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = POSSale.objects.select_related('shift', 'shift__cashier', 'customer')
+        # Filter by shift
+        shift = self.request.query_params.get('shift')
+        if shift:
+            queryset = queryset.filter(shift_id=shift)
+        # Filter by status
+        sale_status = self.request.query_params.get('status')
+        if sale_status:
+            queryset = queryset.filter(status=sale_status)
+        # Filter by payment method
+        payment_method = self.request.query_params.get('payment_method')
+        if payment_method:
+            queryset = queryset.filter(payment_method=payment_method)
+        # Filter by customer
+        customer = self.request.query_params.get('customer')
+        if customer:
+            queryset = queryset.filter(customer_id=customer)
         # Filter by date
         date_from = self.request.query_params.get('date_from')
         date_to = self.request.query_params.get('date_to')
-
         if date_from:
             queryset = queryset.filter(created_at__date__gte=date_from)
         if date_to:
             queryset = queryset.filter(created_at__date__lte=date_to)
-
         return queryset
 
 
-class POSSaleCreateView(APIView):
+class POSSaleCreateView(PermissionRequiredMixin, APIView):
     """إنشاء عملية بيع جديدة"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'create'
 
     def post(self, request):
         # TODO: integrate with product catalog for stock tracking
@@ -207,17 +237,20 @@ class POSSaleCreateView(APIView):
         serializer.is_valid(raise_exception=True)
 
         validated_data = serializer.validated_data
-        shift = validated_data['shift']
+        shift_id = validated_data['shift'].pk
         items = validated_data['items']
 
         with db_transaction.atomic():
+            # Lock the shift row to prevent concurrent total updates
+            shift = POSShift.objects.select_for_update().get(pk=shift_id)
+
             # TODO: integrate with product catalog for stock tracking
             item_details = []
             for item in items:
                 # Compute item totals
                 line_total = item['quantity'] * item['unit_price']
                 item_discount = item.get('discount', 0)
-                item_vat = round((line_total - item_discount) * 0.15, 2)
+                item_vat = float((Decimal(str(line_total - item_discount)) * Decimal('0.15')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
                 item_total = line_total - item_discount + item_vat
 
                 item_details.append({
@@ -259,10 +292,11 @@ class POSSaleCreateView(APIView):
 
             # TODO: integrate with product catalog for stock tracking
 
-            # Update shift totals
-            shift.total_sales = (shift.total_sales or 0) + sale.total_amount
-            shift.total_transactions = (shift.total_transactions or 0) + 1
-            shift.save(update_fields=['total_sales', 'total_transactions'])
+            # Update shift totals atomically using F() to avoid read-then-write race
+            POSShift.objects.filter(pk=shift.pk).update(
+                total_sales=F('total_sales') + sale.total_amount,
+                total_transactions=F('total_transactions') + 1,
+            )
 
         return Response({
             'id': sale.id,
@@ -275,20 +309,22 @@ class POSSaleCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class POSSaleDetailView(generics.RetrieveAPIView):
+class POSSaleDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل عملية البيع"""
-    queryset = POSSale.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
+    queryset = POSSale.objects.select_related('shift', 'customer')
     serializer_class = POSSaleListSerializer
-    permission_classes = [IsAuthenticated]
 
 
-class POSSaleVoidView(APIView):
+class POSSaleVoidView(PermissionRequiredMixin, APIView):
     """إلغاء عملية البيع"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
-            sale = POSSale.objects.get(pk=pk)
+            sale = POSSale.objects.select_for_update().get(pk=pk)
         except POSSale.DoesNotExist:
             return Response(
                 {'error': 'عملية البيع غير موجودة'},
@@ -312,16 +348,20 @@ class POSSaleVoidView(APIView):
 
         void_reason = serializer.validated_data['void_reason']
 
-        # TODO: integrate with product catalog for stock tracking
+        with db_transaction.atomic():
+            # Lock the shift row to prevent concurrent total updates
+            shift = POSShift.objects.select_for_update().get(pk=sale.shift_id)
 
-        # Void the sale
-        sale.void_sale(request.user, void_reason)
+            # TODO: integrate with product catalog for stock tracking
 
-        # Update shift totals
-        shift = sale.shift
-        shift.total_sales = max((shift.total_sales or 0) - sale.total_amount, 0)
-        shift.total_transactions = max((shift.total_transactions or 0) - 1, 0)
-        shift.save(update_fields=['total_sales', 'total_transactions'])
+            # Void the sale (idempotent — model checks status)
+            sale.void_sale(request.user, void_reason)
+
+            # Update shift totals atomically using F()
+            POSShift.objects.filter(pk=shift.pk).update(
+                total_sales=F('total_sales') - sale.total_amount,
+                total_transactions=F('total_transactions') - 1,
+            )
 
         return Response({
             'id': sale.id,
@@ -336,21 +376,38 @@ class POSSaleVoidView(APIView):
 # ─────────────────────────────────────────────
 # Refund Views
 # ─────────────────────────────────────────────
-class POSRefundListView(generics.ListAPIView):
+class POSRefundListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الإرجاعات"""
-    queryset = POSRefund.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
     serializer_class = POSRefundSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['sale', 'shift', 'refund_method', 'processed_by']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['refund_number', 'reason']
     ordering_fields = ['created_at', 'refund_amount']
     ordering = ['-created_at']
 
+    def get_queryset(self):
+        queryset = POSRefund.objects.select_related('sale__shift', 'shift', 'processed_by')
+        sale = self.request.query_params.get('sale')
+        if sale:
+            queryset = queryset.filter(sale_id=sale)
+        shift = self.request.query_params.get('shift')
+        if shift:
+            queryset = queryset.filter(shift_id=shift)
+        refund_method = self.request.query_params.get('refund_method')
+        if refund_method:
+            queryset = queryset.filter(refund_method=refund_method)
+        processed_by = self.request.query_params.get('processed_by')
+        if processed_by:
+            queryset = queryset.filter(processed_by_id=processed_by)
+        return queryset
 
-class POSRefundCreateView(APIView):
+
+class POSRefundCreateView(PermissionRequiredMixin, APIView):
     """إنشاء إرجاع جديد"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'create'
 
     def post(self, request):
         # TODO: integrate with product catalog for stock tracking
@@ -362,117 +419,161 @@ class POSRefundCreateView(APIView):
         serializer.is_valid(raise_exception=True)
 
         validated_data = serializer.validated_data
-        sale = validated_data['sale']
-        shift = validated_data['shift']
+        sale_id = validated_data['sale'].pk
+        shift_id = validated_data['shift'].pk
         items = validated_data['items']
         refund_method = validated_data.get('refund_method', 'original')
 
-        # If original, use the sale's payment method
-        if refund_method == 'original':
-            refund_method = sale.payment_method
+        with db_transaction.atomic():
+            # Lock sale and shift rows to prevent concurrent modifications
+            sale = POSSale.objects.select_for_update().get(pk=sale_id)
+            shift = POSShift.objects.select_for_update().get(pk=shift_id)
 
-        # TODO: integrate with product catalog for stock tracking
+            if sale.status == 'refunded':
+                return Response(
+                    {'error': 'تم إرجاع عملية البيع بالفعل'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if sale.status == 'voided':
+                return Response(
+                    {'error': 'عملية البيع ملغاة، لا يمكن إرجاعها'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-        # Create refund
-        refund = POSRefund.objects.create(
-            sale=sale,
-            shift=shift,
-            items=items,
-            refund_amount=validated_data['refund_amount'],
-            refund_method=refund_method,
-            reason=validated_data['reason'],
-            processed_by=validated_data.get('processed_by') or request.user,
-        )
+            # If original, use the sale's payment method
+            if refund_method == 'original':
+                refund_method = sale.payment_method
 
-        # Mark sale as refunded
-        sale.status = 'refunded'
-        sale.save(update_fields=['status'])
+            # TODO: integrate with product catalog for stock tracking
 
-        # Update shift totals
-        shift.total_refunds = (shift.total_refunds or 0) + refund.refund_amount
-        shift.save(update_fields=['total_refunds'])
+            # Create refund
+            refund = POSRefund.objects.create(
+                sale=sale,
+                shift=shift,
+                items=items,
+                refund_amount=validated_data['refund_amount'],
+                refund_method=refund_method,
+                reason=validated_data['reason'],
+                processed_by=validated_data.get('processed_by') or request.user,
+            )
+
+            # Mark sale as refunded
+            sale.status = 'refunded'
+            sale.save(update_fields=['status'])
+
+            # Update shift totals atomically using F()
+            POSShift.objects.filter(pk=shift.pk).update(
+                total_refunds=F('total_refunds') + refund.refund_amount,
+            )
 
         refund_serializer = POSRefundSerializer(refund)
         return Response(refund_serializer.data, status=status.HTTP_201_CREATED)
 
 
-class POSRefundDetailView(generics.RetrieveAPIView):
+class POSRefundDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل الإرجاع"""
-    queryset = POSRefund.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
+    queryset = POSRefund.objects.select_related('sale__shift', 'shift', 'processed_by')
     serializer_class = POSRefundSerializer
-    permission_classes = [IsAuthenticated]
 
 
 # ─────────────────────────────────────────────
 # Hold Order Views
 # ─────────────────────────────────────────────
-class POSHoldListView(generics.ListAPIView):
+class POSHoldListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الطلبات المعلقة"""
-    queryset = POSHoldOrder.objects.filter(is_recovered=False)
+    permission_module = 'pos'
+    permission_action = 'view'
     serializer_class = POSHoldOrderSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['shift']
+    filter_backends = [filters.OrderingFilter]
     ordering = ['-created_at']
 
+    def get_queryset(self):
+        queryset = POSHoldOrder.objects.filter(is_recovered=False)
+        shift = self.request.query_params.get('shift')
+        if shift:
+            queryset = queryset.filter(shift_id=shift)
+        return queryset
 
-class POSHoldCreateView(generics.CreateAPIView):
+
+class POSHoldCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء طلب معلق"""
+    permission_module = 'pos'
+    permission_action = 'create'
     queryset = POSHoldOrder.objects.all()
     serializer_class = POSHoldOrderSerializer
-    permission_classes = [IsAuthenticated]
 
 
-class POSHoldDeleteView(generics.DestroyAPIView):
+class POSHoldDeleteView(PermissionRequiredMixin, generics.DestroyAPIView):
     """حذف طلب معلق"""
+    permission_module = 'pos'
+    permission_action = 'delete'
     queryset = POSHoldOrder.objects.all()
-    permission_classes = [IsAuthenticated]
 
 
-class POSHoldDetailView(generics.RetrieveAPIView):
+class POSHoldDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل الطلب المعلق"""
+    permission_module = 'pos'
+    permission_action = 'view'
     queryset = POSHoldOrder.objects.all()
     serializer_class = POSHoldOrderSerializer
-    permission_classes = [IsAuthenticated]
 
 
 # ─────────────────────────────────────────────
 # Cash Drawer Views
 # ─────────────────────────────────────────────
-class CashDrawerTransactionListView(generics.ListAPIView):
+class CashDrawerTransactionListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة حركات الصندوق"""
-    queryset = CashDrawerTransaction.objects.all()
+    permission_module = 'pos'
+    permission_action = 'view'
     serializer_class = CashDrawerTransactionSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['shift', 'transaction_type', 'created_by']
+    filter_backends = [filters.OrderingFilter]
     ordering_fields = ['created_at']
     ordering = ['-created_at']
 
+    def get_queryset(self):
+        queryset = CashDrawerTransaction.objects.all()
+        shift = self.request.query_params.get('shift')
+        if shift:
+            queryset = queryset.filter(shift_id=shift)
+        transaction_type = self.request.query_params.get('transaction_type')
+        if transaction_type:
+            queryset = queryset.filter(transaction_type=transaction_type)
+        created_by = self.request.query_params.get('created_by')
+        if created_by:
+            queryset = queryset.filter(created_by_id=created_by)
+        return queryset
 
-class CashDrawerTransactionCreateView(generics.CreateAPIView):
+
+class CashDrawerTransactionCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء حركة صندوق (إيداع/سحب)"""
+    permission_module = 'pos'
+    permission_action = 'create'
     queryset = CashDrawerTransaction.objects.all()
     serializer_class = CashDrawerTransactionCreateSerializer
-    permission_classes = [IsAuthenticated]
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
 
-class CashDrawerTransactionDetailView(generics.RetrieveAPIView):
+class CashDrawerTransactionDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل حركة الصندوق"""
+    permission_module = 'pos'
+    permission_action = 'view'
     queryset = CashDrawerTransaction.objects.all()
     serializer_class = CashDrawerTransactionSerializer
-    permission_classes = [IsAuthenticated]
 
 
 # ─────────────────────────────────────────────
 # Stats & Export Views
 # ─────────────────────────────────────────────
-class POSStatsView(APIView):
+class POSStatsView(PermissionRequiredMixin, APIView):
     """إحصائيات نقطة البيع"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'view'
 
     def get(self, request):
         today = timezone.now().date()
@@ -580,9 +681,10 @@ class POSStatsView(APIView):
         })
 
 
-class POSExportView(APIView):
+class POSExportView(PermissionRequiredMixin, APIView):
     """تصدير بيانات نقطة البيع"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'export'
 
     def get(self, request):
         try:
@@ -745,12 +847,12 @@ class POSExportView(APIView):
 # ============================================================
 
 
-class PriceListListView(generics.ListCreateAPIView):
+class PriceListListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة قوائم الأسعار"""
-    queryset = PriceList.objects.all()
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['is_default', 'is_active']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'description']
     ordering_fields = ['created_at', 'name']
     ordering = ['-created_at']
@@ -760,11 +862,22 @@ class PriceListListView(generics.ListCreateAPIView):
             return PriceListCreateSerializer
         return PriceListListSerializer
 
+    def get_queryset(self):
+        queryset = PriceList.objects.all()
+        is_default = self.request.query_params.get('is_default')
+        if is_default is not None:
+            queryset = queryset.filter(is_default=is_default.lower() == 'true')
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        return queryset
 
-class PriceListDetailView(generics.RetrieveUpdateAPIView):
+
+class PriceListDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل قائمة الأسعار"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = PriceList.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -772,9 +885,10 @@ class PriceListDetailView(generics.RetrieveUpdateAPIView):
         return PriceListListSerializer
 
 
-class PriceListDeleteView(APIView):
+class PriceListDeleteView(PermissionRequiredMixin, APIView):
     """حذف قائمة أسعار"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -796,12 +910,12 @@ class PriceListDeleteView(APIView):
 # ============================================================
 
 
-class DiscountRuleListView(generics.ListCreateAPIView):
+class DiscountRuleListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة قواعد الخصم"""
-    queryset = DiscountRule.objects.all()
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['discount_type', 'applies_to', 'is_active']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'product_category']
     ordering_fields = ['created_at', 'priority', 'name']
     ordering = ['-priority', '-created_at']
@@ -811,11 +925,25 @@ class DiscountRuleListView(generics.ListCreateAPIView):
             return DiscountRuleCreateSerializer
         return DiscountRuleListSerializer
 
+    def get_queryset(self):
+        queryset = DiscountRule.objects.all()
+        discount_type = self.request.query_params.get('discount_type')
+        if discount_type:
+            queryset = queryset.filter(discount_type=discount_type)
+        applies_to = self.request.query_params.get('applies_to')
+        if applies_to:
+            queryset = queryset.filter(applies_to=applies_to)
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        return queryset
 
-class DiscountRuleDetailView(generics.RetrieveUpdateAPIView):
+
+class DiscountRuleDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل قاعدة الخصم"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = DiscountRule.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -823,9 +951,10 @@ class DiscountRuleDetailView(generics.RetrieveUpdateAPIView):
         return DiscountRuleListSerializer
 
 
-class DiscountRuleDeleteView(APIView):
+class DiscountRuleDeleteView(PermissionRequiredMixin, APIView):
     """حذف قاعدة خصم"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -842,9 +971,10 @@ class DiscountRuleDeleteView(APIView):
         )
 
 
-class DiscountRuleApplyView(APIView):
+class DiscountRuleApplyView(PermissionRequiredMixin, APIView):
     """البحث عن قواعد الخصم المطبقة على سلة المشتريات"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'view'
 
     def get(self, request):
         serializer = DiscountRuleApplySerializer(data=request.query_params)
@@ -896,7 +1026,7 @@ class DiscountRuleApplyView(APIView):
                 'discount_type': rule.discount_type,
                 'discount_type_display': rule.get_discount_type_display(),
                 'discount_value': str(rule.discount_value),
-                'calculated_discount': str(round(discount_amount, 2)),
+                'calculated_discount': str(Decimal(str(discount_amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
                 'priority': rule.priority,
             })
 
@@ -905,7 +1035,7 @@ class DiscountRuleApplyView(APIView):
             'quantity': quantity,
             'amount': str(amount),
             'applicable_rules': results,
-            'total_discount': str(round(sum(float(r['calculated_discount']) for r in results), 2)),
+            'total_discount': str(sum(Decimal(r['calculated_discount']) for r in results).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
         })
 
 
@@ -914,15 +1044,25 @@ class DiscountRuleApplyView(APIView):
 # ============================================================
 
 
-class PromoCodeListView(generics.ListCreateAPIView):
+class PromoCodeListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة الأكواد الترويجية"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = PromoCode.objects.all()
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['discount_type', 'is_active']
     search_fields = ['code', 'description']
     ordering_fields = ['created_at', 'code']
     ordering = ['-created_at']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        discount_type = self.request.query_params.get('discount_type')
+        if discount_type:
+            qs = qs.filter(discount_type=discount_type)
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            qs = qs.filter(is_active=is_active.lower() in ('true', '1', 'yes'))
+        return qs
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -930,10 +1070,11 @@ class PromoCodeListView(generics.ListCreateAPIView):
         return PromoCodeListSerializer
 
 
-class PromoCodeDetailView(generics.RetrieveUpdateAPIView):
+class PromoCodeDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل الكود الترويجي"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = PromoCode.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -941,9 +1082,10 @@ class PromoCodeDetailView(generics.RetrieveUpdateAPIView):
         return PromoCodeListSerializer
 
 
-class PromoCodeDeleteView(APIView):
+class PromoCodeDeleteView(PermissionRequiredMixin, APIView):
     """حذف كود ترويجي"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -960,9 +1102,10 @@ class PromoCodeDeleteView(APIView):
         )
 
 
-class PromoCodeValidateView(APIView):
+class PromoCodeValidateView(PermissionRequiredMixin, APIView):
     """التحقق من صلاحية الكود الترويجي"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'view'
 
     def post(self, request):
         serializer = PromoCodeValidateSerializer(data=request.data)
@@ -1032,8 +1175,8 @@ class PromoCodeValidateView(APIView):
             'discount_type': promo.discount_type,
             'discount_type_display': promo.get_discount_type_display(),
             'discount_value': str(promo.discount_value),
-            'calculated_discount': str(round(discount_amount, 2)),
-            'final_amount': str(round(order_amount - discount_amount, 2)),
+            'calculated_discount': str(Decimal(str(discount_amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
+            'final_amount': str(Decimal(str(order_amount - discount_amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
         }, status=status.HTTP_200_OK)
 
 
@@ -1042,15 +1185,22 @@ class PromoCodeValidateView(APIView):
 # ============================================================
 
 
-class LoyaltyProgramListView(generics.ListCreateAPIView):
+class LoyaltyProgramListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة برامج الولاء"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = LoyaltyProgram.objects.all()
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['is_active']
     search_fields = ['name', 'description']
     ordering_fields = ['created_at', 'name']
     ordering = ['-created_at']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            qs = qs.filter(is_active=is_active.lower() in ('true', '1', 'yes'))
+        return qs
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -1058,10 +1208,11 @@ class LoyaltyProgramListView(generics.ListCreateAPIView):
         return LoyaltyProgramListSerializer
 
 
-class LoyaltyProgramDetailView(generics.RetrieveUpdateAPIView):
+class LoyaltyProgramDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل برنامج الولاء"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = LoyaltyProgram.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -1069,9 +1220,10 @@ class LoyaltyProgramDetailView(generics.RetrieveUpdateAPIView):
         return LoyaltyProgramListSerializer
 
 
-class LoyaltyProgramDeleteView(APIView):
+class LoyaltyProgramDeleteView(PermissionRequiredMixin, APIView):
     """حذف برنامج ولاء"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -1088,21 +1240,35 @@ class LoyaltyProgramDeleteView(APIView):
         )
 
 
-class LoyaltyTransactionListView(generics.ListAPIView):
+class LoyaltyTransactionListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة معاملات الولاء"""
+    permission_module = 'pos'
+    permission_action = 'view'
     queryset = LoyaltyTransaction.objects.all()
     serializer_class = LoyaltyTransactionListSerializer
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['loyalty_program', 'customer', 'transaction_type']
     search_fields = ['description']
     ordering_fields = ['created_at']
     ordering = ['-created_at']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        loyalty_program = self.request.query_params.get('loyalty_program')
+        if loyalty_program:
+            qs = qs.filter(loyalty_program=loyalty_program)
+        customer = self.request.query_params.get('customer')
+        if customer:
+            qs = qs.filter(customer=customer)
+        transaction_type = self.request.query_params.get('transaction_type')
+        if transaction_type:
+            qs = qs.filter(transaction_type=transaction_type)
+        return qs
 
-class LoyaltyBalanceView(APIView):
+
+class LoyaltyBalanceView(PermissionRequiredMixin, APIView):
     """رصيد الولاء للعميل"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'view'
 
     def get(self, request):
         customer_id = request.query_params.get('customer_id')
@@ -1152,7 +1318,7 @@ class LoyaltyBalanceView(APIView):
                 'total_earned': earned,
                 'total_redeemed': abs(redeemed),
                 'points_value': str(program.points_value),
-                'redeemable_amount': str(round(balance * float(program.points_value), 2)),
+                'redeemable_amount': str((Decimal(str(balance)) * Decimal(str(program.points_value))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
                 'transaction_count': tx_count,
             })
 
@@ -1163,9 +1329,10 @@ class LoyaltyBalanceView(APIView):
         })
 
 
-class LoyaltyRedeemView(APIView):
+class LoyaltyRedeemView(PermissionRequiredMixin, APIView):
     """استبدال نقاط الولاء"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'edit'
 
     def post(self, request):
         serializer = LoyaltyRedeemSerializer(data=request.data)
@@ -1222,7 +1389,7 @@ class LoyaltyRedeemView(APIView):
         return Response({
             'message': 'تم استبدال النقاط بنجاح',
             'points_redeemed': points,
-            'redeemed_amount': str(round(redeemed_amount, 2)),
+            'redeemed_amount': str(Decimal(str(redeemed_amount)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)),
             'remaining_balance': new_balance,
         }, status=status.HTTP_200_OK)
 
@@ -1232,15 +1399,25 @@ class LoyaltyRedeemView(APIView):
 # ============================================================
 
 
-class RestaurantTableListView(generics.ListCreateAPIView):
+class RestaurantTableListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة الطاولات"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = RestaurantTable.objects.all()
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['status', 'area']
     search_fields = ['table_number', 'area']
     ordering_fields = ['created_at', 'table_number']
     ordering = ['table_number']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        status = self.request.query_params.get('status')
+        if status:
+            qs = qs.filter(status=status)
+        area = self.request.query_params.get('area')
+        if area:
+            qs = qs.filter(area=area)
+        return qs
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -1248,10 +1425,11 @@ class RestaurantTableListView(generics.ListCreateAPIView):
         return RestaurantTableListSerializer
 
 
-class RestaurantTableDetailView(generics.RetrieveUpdateAPIView):
+class RestaurantTableDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل الطاولة"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = RestaurantTable.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -1259,9 +1437,10 @@ class RestaurantTableDetailView(generics.RetrieveUpdateAPIView):
         return RestaurantTableListSerializer
 
 
-class RestaurantTableStatusView(APIView):
+class RestaurantTableStatusView(PermissionRequiredMixin, APIView):
     """تحديث حالة الطاولة"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -1296,15 +1475,28 @@ class RestaurantTableStatusView(APIView):
 # ============================================================
 
 
-class InstallmentPlanListView(generics.ListCreateAPIView):
+class InstallmentPlanListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة خطط الأقساط"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = InstallmentPlan.objects.all()
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['status', 'customer', 'pos_sale']
     search_fields = ['notes']
     ordering_fields = ['created_at', 'next_due_date', 'total_amount']
     ordering = ['-created_at']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        status = self.request.query_params.get('status')
+        if status:
+            qs = qs.filter(status=status)
+        customer = self.request.query_params.get('customer')
+        if customer:
+            qs = qs.filter(customer=customer)
+        pos_sale = self.request.query_params.get('pos_sale')
+        if pos_sale:
+            qs = qs.filter(pos_sale=pos_sale)
+        return qs
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -1312,10 +1504,11 @@ class InstallmentPlanListView(generics.ListCreateAPIView):
         return InstallmentPlanListSerializer
 
 
-class InstallmentPlanDetailView(generics.RetrieveUpdateAPIView):
+class InstallmentPlanDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل خطة الأقساط"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = InstallmentPlan.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
@@ -1323,9 +1516,10 @@ class InstallmentPlanDetailView(generics.RetrieveUpdateAPIView):
         return InstallmentPlanListSerializer
 
 
-class InstallmentStatsView(APIView):
+class InstallmentStatsView(PermissionRequiredMixin, APIView):
     """إحصائيات خطط الأقساط النشطة"""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'pos'
+    permission_action = 'view'
 
     def get(self, request):
         plans = InstallmentPlan.objects.filter(status='active')
@@ -1373,14 +1567,27 @@ class InstallmentStatsView(APIView):
         })
 
 
-class InstallmentPaymentListView(generics.ListCreateAPIView):
+class InstallmentPaymentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة دفعات الأقساط"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = InstallmentPayment.objects.all()
     pagination_class = StandardPagination
-    permission_classes = [IsAuthenticated]
-    filterset_fields = ['installment_plan', 'status', 'payment_method']
     ordering_fields = ['created_at', 'due_date', 'installment_number']
     ordering = ['installment_number']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        installment_plan = self.request.query_params.get('installment_plan')
+        if installment_plan:
+            qs = qs.filter(installment_plan=installment_plan)
+        status = self.request.query_params.get('status')
+        if status:
+            qs = qs.filter(status=status)
+        payment_method = self.request.query_params.get('payment_method')
+        if payment_method:
+            qs = qs.filter(payment_method=payment_method)
+        return qs
 
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -1388,10 +1595,11 @@ class InstallmentPaymentListView(generics.ListCreateAPIView):
         return InstallmentPaymentListSerializer
 
 
-class InstallmentPaymentDetailView(generics.RetrieveUpdateAPIView):
+class InstallmentPaymentDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل دفعة القسط"""
+    permission_module = 'pos'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     queryset = InstallmentPayment.objects.all()
-    permission_classes = [IsAuthenticated]
 
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:

@@ -1,6 +1,6 @@
 /**
- * StatusBadge - شارة حالة قابلة لإعادة الاستخدام.
- * يدعم: خريطة حالات مخصصة، الوضع الداكن، ألوان متعددة، مؤشر نقطي.
+ * StatusBadge - Reusable status badge component.
+ * Supports: custom status map, dark mode, multiple colors, dot indicator.
  */
 
 import React, { memo } from 'react';
@@ -27,20 +27,20 @@ const dotColorStyles = {
 };
 
 const defaultStatusMap = {
-  active:     { label: 'نشط',         color: 'green' },
-  inactive:   { label: 'غير نشط',     color: 'gray' },
-  pending:    { label: 'معلق',        color: 'yellow' },
-  approved:   { label: 'موافق عليه',   color: 'green' },
-  rejected:   { label: 'مرفوض',       color: 'red' },
-  completed:  { label: 'مكتمل',       color: 'blue' },
-  cancelled:  { label: 'ملغي',        color: 'red' },
-  processing: { label: 'قيد التنفيذ',  color: 'orange' },
-  draft:      { label: 'مسودة',       color: 'gray' },
-  shipped:    { label: 'مُرسل',       color: 'blue' },
-  posted:     { label: 'مرحّل',       color: 'green' },
-  on_hold:    { label: 'معلق',        color: 'yellow' },
-  not_started:{ label: 'لم يبدأ',     color: 'gray' },
-  in_progress:{ label: 'قيد التنفيذ',  color: 'blue' },
+  active:      { labelKey: 'status_active',      color: 'green' },
+  inactive:    { labelKey: 'status_inactive',    color: 'gray' },
+  pending:     { labelKey: 'status_pending',     color: 'yellow' },
+  approved:    { labelKey: 'status_approved',    color: 'green' },
+  rejected:    { labelKey: 'status_rejected',    color: 'red' },
+  completed:   { labelKey: 'status_completed',   color: 'blue' },
+  cancelled:   { labelKey: 'status_cancelled',   color: 'red' },
+  processing:  { labelKey: 'status_processing',  color: 'orange' },
+  draft:       { labelKey: 'status_draft',       color: 'gray' },
+  shipped:     { labelKey: 'status_shipped',     color: 'blue' },
+  posted:      { labelKey: 'status_posted',      color: 'green' },
+  on_hold:     { labelKey: 'status_on_hold',     color: 'yellow' },
+  not_started: { labelKey: 'status_not_started', color: 'gray' },
+  in_progress: { labelKey: 'status_in_progress', color: 'blue' },
 };
 
 export default memo(function StatusBadge({ status, statusMap, dot = true }) {
@@ -63,6 +63,7 @@ export default memo(function StatusBadge({ status, statusMap, dot = true }) {
 
   const colorClass = colorStyles[statusInfo.color] || colorStyles.gray;
   const dotClass = dotColorStyles[statusInfo.color] || dotColorStyles.gray;
+  const label = typeof statusInfo.labelKey === 'string' ? t(statusInfo.labelKey) : (statusInfo.label || status);
 
   return (
     <span className={`
@@ -71,7 +72,7 @@ export default memo(function StatusBadge({ status, statusMap, dot = true }) {
       ${colorClass}
     `}>
       {dot && <span className={`w-1.5 h-1.5 rounded-full animate-status-dot ${dotClass}`} />}
-      {statusInfo.label}
+      {label}
     </span>
   );
 });

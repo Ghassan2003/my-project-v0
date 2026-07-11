@@ -18,7 +18,7 @@ from .models import Supplier, PurchaseOrder, PurchaseOrderItem, PurchaseRequisit
 class SupplierListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for listing suppliers."""
 
-    orders_count = serializers.SerializerMethodField()
+    orders_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Supplier
@@ -27,9 +27,6 @@ class SupplierListSerializer(serializers.ModelSerializer):
             'orders_count', 'created_at',
         )
         read_only_fields = ('id', 'orders_count', 'created_at')
-
-    def get_orders_count(self, obj):
-        return obj.orders.filter(status__in=('draft', 'confirmed', 'partial', 'received')).count()
 
 
 class SupplierCreateSerializer(serializers.ModelSerializer):
@@ -51,8 +48,8 @@ class SupplierUpdateSerializer(serializers.ModelSerializer):
 class SupplierDetailSerializer(serializers.ModelSerializer):
     """Detailed supplier serializer with stats."""
 
-    orders_count = serializers.SerializerMethodField()
-    total_purchases = serializers.SerializerMethodField()
+    orders_count = serializers.IntegerField(read_only=True, default=0)
+    total_purchases = serializers.DecimalField(read_only=True, max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         model = Supplier
@@ -62,17 +59,6 @@ class SupplierDetailSerializer(serializers.ModelSerializer):
             'orders_count', 'total_purchases', 'created_at', 'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
-
-    def get_orders_count(self, obj):
-        return obj.orders.filter(status__in=('draft', 'confirmed', 'partial', 'received')).count()
-
-    def get_total_purchases(self, obj):
-        total = obj.orders.filter(
-            status__in=('confirmed', 'partial', 'received')
-        ).aggregate(
-            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2))
-        ).get('total')
-        return total
 
 
 # =============================================
@@ -113,7 +99,7 @@ class PurchaseOrderListSerializer(serializers.ModelSerializer):
 
     supplier_name = serializers.CharField(source='supplier.name', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    items_count = serializers.SerializerMethodField()
+    items_count = serializers.IntegerField(read_only=True, default=0)
     created_by_name = serializers.CharField(source='created_by.username', read_only=True, default='')
 
     class Meta:
@@ -124,9 +110,6 @@ class PurchaseOrderListSerializer(serializers.ModelSerializer):
             'total_amount', 'items_count', 'created_by_name', 'created_at',
         )
         read_only_fields = ('id', 'order_number', 'total_amount', 'created_at')
-
-    def get_items_count(self, obj):
-        return obj.items.count()
 
 
 class PurchaseOrderDetailSerializer(serializers.ModelSerializer):
@@ -225,7 +208,7 @@ class PurchaseStatsSerializer(serializers.Serializer):
 # =============================================
 
 class PurchaseRequisitionItemSerializer(serializers.ModelSerializer):
-    """مسلسل لبنود طلب الشراء."""
+    """مسلسل لعرض بنود طلب الشراء (read-only لـ product_name)."""
 
     class Meta:
         model = PurchaseRequisitionItem
@@ -234,6 +217,18 @@ class PurchaseRequisitionItemSerializer(serializers.ModelSerializer):
             'quantity', 'unit_price', 'subtotal', 'notes',
         )
         read_only_fields = ('id', 'subtotal', 'product_name')
+
+
+class PurchaseRequisitionItemCreateSerializer(serializers.ModelSerializer):
+    """مسلسل لإنشاء بنود طلب الشراء (product_name قابل للكتابة)."""
+
+    class Meta:
+        model = PurchaseRequisitionItem
+        fields = (
+            'product_name',
+            'quantity', 'unit_price', 'notes',
+        )
+        read_only_fields = ('id', 'subtotal')
 
 
 # =============================================
@@ -247,8 +242,8 @@ class PurchaseRequisitionListSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     requested_by_name = serializers.CharField(source='requested_by.username', read_only=True, default='')
     department_name = serializers.CharField(source='department.name', read_only=True, default=None)
-    items_count = serializers.SerializerMethodField()
-    total_value = serializers.SerializerMethodField()
+    items_count = serializers.IntegerField(read_only=True, default=0)
+    total_value = serializers.DecimalField(read_only=True, max_digits=14, decimal_places=2, default=0)
 
     class Meta:
         model = PurchaseRequisition
@@ -260,20 +255,11 @@ class PurchaseRequisitionListSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('id', 'requisition_number', 'created_at')
 
-    def get_items_count(self, obj):
-        return obj.items.count()
-
-    def get_total_value(self, obj):
-        total = obj.items.aggregate(
-            total=Coalesce(Sum('subtotal'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2))
-        ).get('total')
-        return total
-
 
 class PurchaseRequisitionCreateSerializer(serializers.ModelSerializer):
     """مسلسل لإنشاء طلب شراء مع البندود."""
 
-    items = PurchaseRequisitionItemSerializer(many=True)
+    items = PurchaseRequisitionItemCreateSerializer(many=True)
 
     class Meta:
         model = PurchaseRequisition

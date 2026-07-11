@@ -1,6 +1,6 @@
 /**
  * Project Phases page - manage project phases with table view.
- * Features: list phases, create phase modal, delete phase.
+ * Features: list phases, create/edit phase modal, delete phase.
  * Supports dark mode and i18n.
  */
 
@@ -8,7 +8,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { projectPhasesAPI, projectsAPI } from '../api';
 import { useI18n } from '../i18n/I18nContext';
 import {
-  Layers, Plus, Search, Trash2, X, Save, Loader2,
+  Layers, Plus, Search, Trash2, X, Save, Loader2, Edit2,
   AlertTriangle, Filter, CalendarDays, Target, FolderKanban,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -27,11 +27,11 @@ export default function ProjectPhasesPage() {
   const { t, locale } = useI18n();
 
   const STATUS_CONFIG = {
-    planning:  { label: t('planning') || 'تخطيط',      color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',     barColor: 'bg-gray-400' },
-    active:    { label: t('active') || 'نشط',          color: 'bg-riadah-100 text-riadah-700 dark:bg-riadah-900/30 dark:text-accent-300',   barColor: 'bg-riadah-500' },
-    completed: { label: t('completed') || 'مكتمل',     color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300', barColor: 'bg-green-500' },
-    on_hold:   { label: t('onHold') || 'متوقف مؤقتاً', color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300', barColor: 'bg-yellow-500' },
-    cancelled: { label: t('cancelled') || 'ملغى',      color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',       barColor: 'bg-red-500' },
+    planning:  { label: t('planning'),      color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',     barColor: 'bg-gray-400' },
+    active:    { label: t('active'),          color: 'bg-riadah-100 text-riadah-700 dark:bg-riadah-900/30 dark:text-accent-300',   barColor: 'bg-riadah-500' },
+    completed: { label: t('completed'),     color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300', barColor: 'bg-green-500' },
+    on_hold:   { label: t('onHold'), color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300', barColor: 'bg-yellow-500' },
+    cancelled: { label: t('cancelled'),      color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',       barColor: 'bg-red-500' },
   };
 
   const numLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
@@ -45,6 +45,7 @@ export default function ProjectPhasesPage() {
 
   // Modal state
   const [showModal, setShowModal] = useState(false);
+  const [editingPhase, setEditingPhase] = useState(null);
   const [formData, setFormData] = useState(emptyPhaseForm);
   const [formErrors, setFormErrors] = useState({});
   const [formLoading, setFormLoading] = useState(false);
@@ -71,7 +72,7 @@ export default function ProjectPhasesPage() {
       const data = response.data;
       setPhases(data.results || (Array.isArray(data) ? data : []));
     } catch {
-      toast.error(t('failedLoadingPhases') || 'فشل تحميل المراحل');
+      toast.error(t('failedLoadingPhases'));
     } finally {
       setLoading(false);
     }
@@ -94,21 +95,38 @@ export default function ProjectPhasesPage() {
   });
 
   const openCreateModal = () => {
+    setEditingPhase(null);
     setFormData(emptyPhaseForm);
+    setFormErrors({});
+    setShowModal(true);
+  };
+
+  const openEditModal = (phase) => {
+    setEditingPhase(phase);
+    setFormData({
+      project: phase.project || '',
+      name: phase.name || '',
+      description: phase.description || '',
+      status: phase.status || 'planning',
+      start_date: phase.start_date || '',
+      end_date: phase.end_date || '',
+      progress: phase.progress ?? 0,
+    });
     setFormErrors({});
     setShowModal(true);
   };
 
   const closeModal = () => {
     setShowModal(false);
+    setEditingPhase(null);
     setFormData(emptyPhaseForm);
     setFormErrors({});
   };
 
   const validateForm = () => {
     const errors = {};
-    if (!formData.name.trim()) errors.name = t('phaseNameRequired') || 'اسم المرحلة مطلوب';
-    if (!formData.project) errors.project = t('projectRequired') || 'المشروع مطلوب';
+    if (!formData.name.trim()) errors.name = t('phaseNameRequired');
+    if (!formData.project) errors.project = t('projectRequired');
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -120,8 +138,13 @@ export default function ProjectPhasesPage() {
     try {
       const payload = { ...formData };
       if (payload.progress) payload.progress = parseFloat(payload.progress);
-      await projectPhasesAPI.create(payload);
-      toast.success(t('phaseCreated') || 'تم إنشاء المرحلة بنجاح');
+      if (editingPhase) {
+        await projectPhasesAPI.update(editingPhase.id, payload);
+        toast.success(t('phaseUpdated'));
+      } else {
+        await projectPhasesAPI.create(payload);
+        toast.success(t('phaseCreated'));
+      }
       closeModal();
       fetchPhases();
     } catch (error) {
@@ -134,9 +157,9 @@ export default function ProjectPhasesPage() {
           }
         });
         if (Object.keys(fieldErrors).length > 0) setFormErrors(fieldErrors);
-        else toast.error(data.message || data.error || t('operationFailed') || 'فشلت العملية');
+        else toast.error(data.message || data.error || t('operationFailed'));
       } else {
-        toast.error(t('operationFailed') || 'فشلت العملية');
+        toast.error(t('operationFailed'));
       }
     } finally {
       setFormLoading(false);
@@ -148,11 +171,11 @@ export default function ProjectPhasesPage() {
     setDeleteLoading(true);
     try {
       await projectPhasesAPI.delete(deleteConfirm.id);
-      toast.success(t('phaseDeleted') || 'تم حذف المرحلة');
+      toast.success(t('phaseDeleted'));
       setDeleteConfirm(null);
       fetchPhases();
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedDeletingPhase') || 'فشل حذف المرحلة');
+      toast.error(error.response?.data?.error || t('failedDeletingPhase'));
     } finally {
       setDeleteLoading(false);
     }
@@ -169,10 +192,10 @@ export default function ProjectPhasesPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {t('manageProjectPhases') || 'إدارة مراحل المشروع'}
+            {t('manageProjectPhases')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            {t('manageProjectPhasesDesc') || 'إنشاء وإدارة مراحل المشاريع وتتبع التقدم'}
+            {t('manageProjectPhasesDesc')}
           </p>
         </div>
         <button
@@ -180,7 +203,7 @@ export default function ProjectPhasesPage() {
           className="flex items-center gap-2 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 text-white font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          {t('addNewPhase') || 'إضافة مرحلة'}
+          {t('addNewPhase')}
         </button>
       </div>
 
@@ -192,7 +215,7 @@ export default function ProjectPhasesPage() {
             type="text"
             value={searchTerm}
             onChange={handleSearch}
-            placeholder={t('searchPhases') || 'بحث في المراحل...'}
+            placeholder={t('searchPhases')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white"
           />
         </div>
@@ -203,7 +226,7 @@ export default function ProjectPhasesPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
           >
-            <option value="">{t('allStatuses') || 'جميع الحالات'}</option>
+            <option value="">{t('allStatuses')}</option>
             {Object.entries(STATUS_CONFIG).map(([key, val]) => (
               <option key={key} value={key}>{val.label}</option>
             ))}
@@ -214,7 +237,7 @@ export default function ProjectPhasesPage() {
           onChange={(e) => setProjectFilter(e.target.value)}
           className="appearance-none px-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
         >
-          <option value="">{t('allProjects') || 'جميع المشاريع'}</option>
+          <option value="">{t('allProjects')}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
@@ -230,21 +253,21 @@ export default function ProjectPhasesPage() {
         ) : filteredPhases.length === 0 ? (
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <Layers className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
-            <p className="text-lg font-medium">{t('noPhases') || 'لا توجد مراحل'}</p>
-            <p className="text-sm mt-1">{searchTerm ? t('noResults') || 'لا توجد نتائج' : (t('createFirstPhase') || 'أنشئ أول مرحلة')}</p>
+            <p className="text-lg font-medium">{t('noPhases')}</p>
+            <p className="text-sm mt-1">{searchTerm ? t('noResults') : (t('createFirstPhase'))}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('project') || 'المشروع'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('phaseName') || 'اسم المرحلة'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status') || 'الحالة'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('startDate') || 'تاريخ البداية'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('endDate') || 'تاريخ النهاية'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('progress') || 'التقدم'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions') || 'الإجراءات'}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('project')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('phaseName')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('startDate')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('endDate')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('progress')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -285,13 +308,22 @@ export default function ProjectPhasesPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          onClick={() => setDeleteConfirm(phase)}
-                          className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                          title={t('delete') || 'حذف'}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => openEditModal(phase)}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                            title={t('edit')}
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteConfirm(phase)}
+                            className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                            title={t('delete')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -302,14 +334,14 @@ export default function ProjectPhasesPage() {
         )}
       </div>
 
-      {/* Create Phase Modal */}
+      {/* Create/Edit Phase Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={closeModal} />
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-gray-900/50 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {t('addNewPhase') || 'إضافة مرحلة جديدة'}
+                {editingPhase ? t('editPhase') : t('addNewPhase')}
               </h3>
               <button onClick={closeModal} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
@@ -318,7 +350,7 @@ export default function ProjectPhasesPage() {
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t('project') || 'المشروع'} <span className="text-red-500">*</span>
+                  {t('project')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={formData.project}
@@ -327,7 +359,7 @@ export default function ProjectPhasesPage() {
                     formErrors.project ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-300 dark:border-gray-600'
                   }`}
                 >
-                  <option value="">{t('selectProject') || 'اختر المشروع'}</option>
+                  <option value="">{t('selectProject')}</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
@@ -336,7 +368,7 @@ export default function ProjectPhasesPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t('phaseName') || 'اسم المرحلة'} <span className="text-red-500">*</span>
+                  {t('phaseName')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -345,23 +377,23 @@ export default function ProjectPhasesPage() {
                   className={`w-full px-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 ${
                     formErrors.name ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-300 dark:border-gray-600'
                   }`}
-                  placeholder={t('phaseNamePlaceholder') || 'أدخل اسم المرحلة'}
+                  placeholder={t('phaseNamePlaceholder')}
                 />
                 {formErrors.name && <p className="text-red-500 text-xs mt-1">{formErrors.name}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('description') || 'الوصف'}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('description')}</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   rows={2}
                   className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 resize-none"
-                  placeholder={t('phaseDescriptionPlaceholder') || 'وصف المرحلة'}
+                  placeholder={t('phaseDescriptionPlaceholder')}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('phaseStatus') || 'حالة المرحلة'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('phaseStatus')}</label>
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
@@ -373,7 +405,7 @@ export default function ProjectPhasesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('progress') || 'التقدم'} (%)</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('progress')} (%)</label>
                   <input
                     type="number"
                     min="0"
@@ -388,7 +420,7 @@ export default function ProjectPhasesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('startDate') || 'تاريخ البداية'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('startDate')}</label>
                   <input
                     type="date"
                     value={formData.start_date}
@@ -397,7 +429,7 @@ export default function ProjectPhasesPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('endDate') || 'تاريخ النهاية'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('endDate')}</label>
                   <input
                     type="date"
                     value={formData.end_date}
@@ -413,9 +445,9 @@ export default function ProjectPhasesPage() {
                   className="flex-1 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {formLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving') || 'جاري الحفظ'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving')}...</>
                   ) : (
-                    <><Save className="w-4 h-4" /> {t('createPhase') || 'إنشاء مرحلة'}</>
+                    <><Save className="w-4 h-4" /> {editingPhase ? t('updatePhase') : t('createPhase')}</>
                   )}
                 </button>
                 <button
@@ -423,7 +455,7 @@ export default function ProjectPhasesPage() {
                   onClick={closeModal}
                   className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -440,9 +472,9 @@ export default function ProjectPhasesPage() {
               <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
                 <AlertTriangle className="w-8 h-8 text-red-600 dark:text-red-400" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm') || 'تأكيد'}</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm')}</h3>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                {t('confirmDeletePhase') || 'هل أنت متأكد من حذف المرحلة'} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.name}"</span>?
+                {t('confirmDeletePhase')} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.name}"</span>?
               </p>
               <div className="flex items-center gap-3">
                 <button
@@ -451,16 +483,16 @@ export default function ProjectPhasesPage() {
                   className="flex-1 bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-800 disabled:bg-red-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {deleteLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting') || 'جاري الحذف'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting')}...</>
                   ) : (
-                    <><Trash2 className="w-4 h-4" /> {t('delete') || 'حذف'}</>
+                    <><Trash2 className="w-4 h-4" /> {t('delete')}</>
                   )}
                 </button>
                 <button
                   onClick={() => setDeleteConfirm(null)}
                   className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </div>

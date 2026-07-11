@@ -134,7 +134,7 @@ export default function AccountantDashboard() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -200,9 +200,9 @@ export default function AccountantDashboard() {
 
   const invoiceStatusData = useMemo(() => {
     const items = [
-      { name: t('paid') || 'مدفوعة', value: d.invoicing?.total_paid || 0 },
-      { name: t('unpaid') || 'غير مدفوعة', value: d.invoicing?.total_unpaid || 0 },
-      { name: t('overdue') || 'متأخرة', value: d.invoicing?.total_overdue || 0 },
+      { name: t('paid'), value: d.invoicing?.total_paid || 0 },
+      { name: t('unpaid'), value: d.invoicing?.total_unpaid || 0 },
+      { name: t('overdue'), value: d.invoicing?.total_overdue || 0 },
     ].filter(s => s.value > 0);
     return items;
   }, [d, t]);
@@ -212,9 +212,9 @@ export default function AccountantDashboard() {
     const received = parseFloat(d.payments?.monthly_receipts_total || 0);
     const paid = parseFloat(d.payments?.monthly_payments_total || 0);
     return [
-      { name: t('totalBalance') || 'الرصيد', value: balance },
-      { name: t('receipts') || 'المقبوضات', value: received },
-      { name: t('payments') || 'المدفوعات', value: paid },
+      { name: t('totalBalance'), value: balance },
+      { name: t('receipts'), value: received },
+      { name: t('payments'), value: paid },
     ].filter(s => s.value > 0);
   }, [d, t]);
 
@@ -236,19 +236,19 @@ export default function AccountantDashboard() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalRevenue') || 'إجمالي الإيرادات', value: `${fmt(d.accounting?.total_income)} ${cur}`, icon: TrendingUp, color: 'green', sub: `${t('activeAccounts') || 'حسابات نشطة'}: ${d.accounting?.active_accounts ?? 0}`, path: '/accounts' },
-    { title: t('totalExpenses') || 'إجمالي المصروفات', value: `${fmt(d.accounting?.total_expenses)} ${cur}`, icon: TrendingDown, color: 'red', sub: `${d.accounting?.posted_entries ?? 0} ${t('postedEntries') || 'قيود مرحلة'}`, path: '/reports' },
-    { title: t('netProfit') || 'صافي الربح', value: `${fmt(d.accounting?.net_profit)} ${cur}`, icon: DollarSign, color: d.accounting?.net_profit >= 0 ? 'blue' : 'red', sub: d.accounting?.net_profit >= 0 ? '↑' : '↓', path: '/reports' },
-    { title: t('totalPaid') || 'إجمالي المدفوع', value: `${fmt(d.invoicing?.total_paid)} ${cur}`, icon: Check, color: 'teal', sub: `${d.invoicing?.total_invoices ?? 0} ${t('totalInvoices') || 'فواتير'}`, path: '/invoices' },
-    { title: t('payrollThisMonth') || 'رواتب الشهر', value: `${fmt(d.payroll?.total_paid_this_month)} ${cur}`, icon: Wallet, color: 'indigo', sub: `${d.payroll?.total_pending_records ?? 0} ${t('pending') || 'معلقة'}`, path: '/payroll' },
+    { title: t('totalRevenue'), value: `${fmt(d.accounting?.total_income)} ${cur}`, icon: TrendingUp, color: 'green', sub: `${t('activeAccounts')}: ${d.accounting?.active_accounts ?? 0}`, path: '/accounts' },
+    { title: t('totalExpenses'), value: `${fmt(d.accounting?.total_expenses)} ${cur}`, icon: TrendingDown, color: 'red', sub: `${d.accounting?.posted_entries ?? 0} ${t('postedEntries')}`, path: '/reports' },
+    { title: t('netProfit'), value: `${fmt(d.accounting?.net_profit)} ${cur}`, icon: DollarSign, color: d.accounting?.net_profit >= 0 ? 'blue' : 'red', sub: d.accounting?.net_profit >= 0 ? '↑' : '↓', path: '/reports' },
+    { title: t('totalPaid'), value: `${fmt(d.invoicing?.total_paid)} ${cur}`, icon: Check, color: 'teal', sub: `${d.invoicing?.total_invoices ?? 0} ${t('totalInvoices')}`, path: '/invoices' },
+    { title: t('payrollThisMonth'), value: `${fmt(d.payroll?.total_paid_this_month)} ${cur}`, icon: Wallet, color: 'indigo', sub: `${d.payroll?.total_pending_records ?? 0} ${t('pending')}`, path: '/payroll' },
   ];
 
   const quickActions = [
-    { title: t('chartOfAccounts') || 'الدليل المحاسبي', icon: BookOpen, path: '/accounts' },
-    { title: t('journalEntries') || 'القيود اليومية', icon: FileText, path: '/journal-entries' },
-    { title: t('financialReports') || 'التقارير المالية', icon: BarChart3, path: '/reports' },
-    { title: t('payments') || 'المدفوعات', icon: CreditCard, path: '/payments' },
-    { title: t('invoicing') || 'الفوترة', icon: Receipt, path: '/invoices' },
+    { title: t('chartOfAccounts'), icon: BookOpen, path: '/accounts' },
+    { title: t('journalEntries'), icon: FileText, path: '/journal-entries' },
+    { title: t('financialReports'), icon: BarChart3, path: '/reports' },
+    { title: t('payments'), icon: CreditCard, path: '/payments' },
+    { title: t('invoicing'), icon: Receipt, path: '/invoices' },
   ];
 
   return (
@@ -258,7 +258,7 @@ export default function AccountantDashboard() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-              {t('accountingDashboard') || 'لوحة تحكم المحاسبة'}
+              {t('accountingDashboard')}
               {/* Live indicator */}
               <span className="relative flex items-center justify-center" title={`${t('liveStats')} - ${t('lastUpdated')}: ${formatLastUpdated()}`}>
                 <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-green-400 opacity-75 animate-ping" />
@@ -266,7 +266,7 @@ export default function AccountantDashboard() {
               </span>
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('accountingOverview') || 'نظرة عامة على المحاسبة والمالية'}
+              {t('accountingOverview')}
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
               <span className="text-xs">{t('lastUpdated')}: {formatLastUpdated()}</span>
             </p>
@@ -296,7 +296,7 @@ export default function AccountantDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
-            title: t('revenueThisMonth') || 'إيرادات الشهر',
+            title: t('revenueThisMonth'),
             value: `${fmt(ld.revenue_this_month ?? d.accounting?.total_income ?? 0)} ${cur}`,
             icon: TrendingUp,
             color: '#10b981',
@@ -305,7 +305,7 @@ export default function AccountantDashboard() {
             path: '/reports',
           },
           {
-            title: t('totalExpenses') || 'إجمالي المصروفات',
+            title: t('totalExpenses'),
             value: `${fmt(d.accounting?.total_expenses ?? 0)} ${cur}`,
             icon: TrendingDown,
             color: '#ef4444',
@@ -314,7 +314,7 @@ export default function AccountantDashboard() {
             path: '/reports',
           },
           {
-            title: t('unpaidInvoices') || 'فواتير غير مدفوعة',
+            title: t('unpaidInvoices'),
             value: d.invoicing?.total_unpaid ?? 0,
             icon: AlertTriangle,
             color: '#f59e0b',
@@ -323,7 +323,7 @@ export default function AccountantDashboard() {
             path: '/invoices',
           },
           {
-            title: t('pendingTransactions') || 'معاملات معلقة',
+            title: t('pendingTransactions'),
             value: d.payments?.pending_transactions ?? 0,
             icon: Clock,
             color: '#3b82f6',
@@ -393,7 +393,7 @@ export default function AccountantDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Income vs Expenses Area Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('incomeVsExpenses') || 'الإيرادات مقابل المصروفات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('incomeVsExpenses')}</h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               {incomeExpenseData.length > 0 ? (
@@ -425,7 +425,7 @@ export default function AccountantDashboard() {
 
         {/* Revenue Distribution Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('revenueDistribution') || 'توزيع الإيرادات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('revenueDistribution')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -466,7 +466,7 @@ export default function AccountantDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Invoice Status Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('invoiceStatusDist') || 'توزيع حالة الفواتير'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('invoiceStatusDist')}</h3>
           <div className="h-52 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               {invoiceStatusData.length > 0 ? (
@@ -490,7 +490,7 @@ export default function AccountantDashboard() {
 
         {/* Payment Distribution Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('paymentDistribution') || 'توزيع المدفوعات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('paymentDistribution')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -510,9 +510,9 @@ export default function AccountantDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {[
-                { label: t('totalBalance') || 'إجمالي الرصيد', value: fmt(d.payments?.total_balance || 0), color: '#3b82f6' },
-                { label: t('monthlyReceipts') || 'إيصالات الشهر', value: fmt(d.payments?.monthly_receipts_total || 0), color: '#10b981' },
-                { label: t('monthlyPayments') || 'مدفوعات الشهر', value: fmt(d.payments?.monthly_payments_total || 0), color: '#f59e0b' },
+                { label: t('totalBalance'), value: fmt(d.payments?.total_balance || 0), color: '#3b82f6' },
+                { label: t('monthlyReceipts'), value: fmt(d.payments?.monthly_receipts_total || 0), color: '#10b981' },
+                { label: t('monthlyPayments'), value: fmt(d.payments?.monthly_payments_total || 0), color: '#f59e0b' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -528,10 +528,10 @@ export default function AccountantDashboard() {
       {/* ── Quick Summary Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('totalBalance') || 'إجمالي الرصيد', value: d.payments?.total_balance || 0, color: 'purple', icon: CreditCard },
-          { label: t('monthlyReceipts') || 'إيصالات الشهر', value: d.payments?.monthly_receipts_total || 0, color: 'green', icon: TrendingUp },
-          { label: t('monthlyPayments') || 'مدفوعات الشهر', value: d.payments?.monthly_payments_total || 0, color: 'red', icon: TrendingDown },
-          { label: t('totalInvoices') || 'إجمالي الفواتير', value: d.invoicing?.total_invoices || 0, color: 'blue', icon: Receipt },
+          { label: t('totalBalance'), value: d.payments?.total_balance || 0, color: 'purple', icon: CreditCard },
+          { label: t('monthlyReceipts'), value: d.payments?.monthly_receipts_total || 0, color: 'green', icon: TrendingUp },
+          { label: t('monthlyPayments'), value: d.payments?.monthly_payments_total || 0, color: 'red', icon: TrendingDown },
+          { label: t('totalInvoices'), value: d.invoicing?.total_invoices || 0, color: 'blue', icon: Receipt },
         ].map((item, i) => {
           const colorClasses = {
             purple: 'bg-accent-50 dark:bg-accent-900/20 text-accent-700 dark:text-accent-300',
@@ -556,7 +556,7 @@ export default function AccountantDashboard() {
         {/* Pending Journal Entries */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('pendingEntries') || 'قيود يومية معلقة'}</h3>
+            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('pendingEntries')}</h3>
             <span className="bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-medium px-2 py-0.5 rounded-full">
               {d.accounting?.pending_entries ?? 0}
             </span>
@@ -568,12 +568,12 @@ export default function AccountantDashboard() {
               </div>
               <div className="text-left">
                 <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{d.accounting?.pending_entries ?? 0}</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{t('pending') || 'معلقة'}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{t('pending')}</p>
               </div>
             </div>
             <div className="flex items-center justify-center gap-4 text-xs text-gray-500 dark:text-gray-400 mb-3">
-              <span>{t('postedEntries') || 'مرحلة'}: <strong className="text-gray-700 dark:text-gray-300">{d.accounting?.posted_entries ?? 0}</strong></span>
-              <span>{t('totalEntries') || 'إجمالي'}: <strong className="text-gray-700 dark:text-gray-300">{d.accounting?.total_journal_entries ?? 0}</strong></span>
+              <span>{t('postedEntries')}: <strong className="text-gray-700 dark:text-gray-300">{d.accounting?.posted_entries ?? 0}</strong></span>
+              <span>{t('totalEntries')}: <strong className="text-gray-700 dark:text-gray-300">{d.accounting?.total_journal_entries ?? 0}</strong></span>
             </div>
             <button onClick={() => navigate('/journal-entries')}
               className="text-xs text-accent-500 dark:text-accent-400 hover:text-accent-600 font-medium flex items-center gap-1 mx-auto">

@@ -1,3 +1,5 @@
+import logging
+
 """Neural forecasting helpers for analytics.
 
 Uses scikit-learn's MLPRegressor to train lightweight neural networks on
@@ -7,6 +9,8 @@ univariate time series data.
 import numpy as np
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
+
+logger = logging.getLogger(__name__)
 
 
 def _build_supervised(series, n_lags):
@@ -105,7 +109,8 @@ def safe_train_and_forecast(series, horizon=6, n_lags=12):
 
     try:
         predictions = predict_future(model_bundle, series, horizon=horizon)
-    except Exception:
+    except Exception as e:
+        logger.debug('Neural prediction failed: %s', e, exc_info=True)
         return None
 
     if not _is_stable_prediction(predictions, series):

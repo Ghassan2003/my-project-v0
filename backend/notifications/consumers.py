@@ -8,8 +8,30 @@ import json
 import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from django.contrib.auth import get_user_model
 
+User = get_user_model()
 logger = logging.getLogger(__name__)
+
+
+@database_sync_to_async
+def _validate_jwt_token(token_key):
+    """Validate a JWT token string and return the user, or None."""
+    if not token_key:
+        return None
+    try:
+        validated_token = JWTAuthentication().get_validated_token(token_key)
+        user_id = validated_token.get('user_id')
+        if not user_id:
+            return None
+        return User.objects.filter(id=user_id, is_active=True).first()
+    except (InvalidToken, TokenError):
+        return None
+    except Exception:
+        logger.exception("Unexpected error validating JWT token in notification consumer")
+        return None
 
 
 class NotificationConsumer(AsyncWebsocketConsumer):
@@ -23,29 +45,64 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         """Accept the WebSocket connection for authenticated users only."""
-        # Reject anonymous users immediately
-        if self.scope["user"].is_anonymous:
+        self.user = None
+        self._authenticated = False
+
+        if self.scope.get('ws_auth_pending'):
+            # No token in URL — accept and wait for first-message auth
+            await self.accept()
+            logger.info("WebSocket connected (awaiting first-message auth)")
+            return
+
+        # Legacy URL-based auth path
+        user = self.scope.get('user')
+        if not user or user.is_anonymous:
             await self.close(code=4001)
             return
 
-        self.user = self.scope["user"]
-        self.group_name = f'notifications_{self.user.id}'
+        self.user = user
+        self._authenticated = True
+        await self._join_and_confirm()
 
-        # Join the user's personal notification group
+    async def receive(self, text_data):
+        """Handle incoming messages, including first-message JWT auth."""
+        if self._authenticated:
+            return  # No further text messages expected for notifications
+
+        try:
+            data = json.loads(text_data)
+        except json.JSONDecodeError:
+            await self.close(code=4002)
+            return
+
+        if data.get('type') == 'auth' and data.get('token'):
+            user = await _validate_jwt_token(data['token'])
+            if user:
+                self.user = user
+                self._authenticated = True
+                await self._join_and_confirm()
+            else:
+                await self.send(text_data=json.dumps({
+                    'type': 'auth_failed',
+                    'message': 'Invalid or expired token',
+                }))
+                await self.close(code=4001)
+        else:
+            await self.close(code=4002)
+
+    async def _join_and_confirm(self):
+        """Join the user's notification group and send initial data."""
+        self.group_name = f'notifications_{self.user.id}'
         await self.channel_layer.group_add(
             self.group_name,
             self.channel_name
         )
-
-        # Accept the connection
-        await self.accept()
 
         logger.info(
             "WebSocket connected for user %s (id=%s)",
             self.user.username, self.user.id
         )
 
-        # Send unread count on connect so the client can sync immediately
         unread_count = await self._get_unread_count()
         await self.send(text_data=json.dumps({
             'type': 'connection_established',

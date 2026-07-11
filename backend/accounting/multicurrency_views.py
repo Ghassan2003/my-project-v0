@@ -5,7 +5,7 @@ and Branch CRUD operations.
 """
 
 from rest_framework import (
-    generics, serializers, status, permissions, filters, views
+    generics, serializers, status, filters, views
 )
 from rest_framework.response import Response
 from decimal import Decimal
@@ -15,7 +15,8 @@ from .multicurrency import (
     convert_currency, get_exchange_rate,
     update_exchange_rate, get_branch_accounts,
 )
-from users.permissions import IsAccountantOrAdmin, IsAdmin
+
+from core.decorators import PermissionRequiredMixin
 
 
 # =============================================
@@ -94,7 +95,7 @@ class BranchListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for listing branches."""
 
     manager_name = serializers.CharField(
-        source='manager.full_name', read_only=True, default=None,
+        source='manager.get_full_name', read_only=True, default=None,
     )
     default_currency_name = serializers.CharField(
         source='default_currency.name', read_only=True, default=None,
@@ -141,7 +142,7 @@ class BranchDetailSerializer(serializers.ModelSerializer):
     """Detailed branch serializer with associated accounts."""
 
     manager_name = serializers.CharField(
-        source='manager.full_name', read_only=True, default=None,
+        source='manager.get_full_name', read_only=True, default=None,
     )
     default_currency_name = serializers.CharField(
         source='default_currency.name', read_only=True, default=None,
@@ -211,11 +212,12 @@ class CurrencyConversionSerializer(serializers.Serializer):
 # Currency Views
 # =============================================
 
-class CurrencyListView(generics.ListAPIView):
+class CurrencyListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List all currencies."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
     serializer_class = CurrencyListSerializer
-    permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['code', 'name', 'name_en']
     ordering_fields = ['code', 'name', 'exchange_rate', 'is_default', 'is_active']
@@ -229,11 +231,12 @@ class CurrencyListView(generics.ListAPIView):
         return queryset
 
 
-class CurrencyCreateView(generics.CreateAPIView):
+class CurrencyCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a new currency (admin only)."""
+    permission_module = 'accounting'
+    permission_action = 'create'
 
     serializer_class = CurrencyCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -245,21 +248,23 @@ class CurrencyCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class CurrencyDetailView(generics.RetrieveAPIView):
+class CurrencyDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Detailed view of a single currency with recent exchange rates."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
     serializer_class = CurrencyDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return Currency.objects.all()
 
 
-class CurrencyUpdateView(generics.UpdateAPIView):
+class CurrencyUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PATCH: Update currency info (admin only)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
     serializer_class = CurrencyUpdateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return Currency.objects.all()
@@ -276,10 +281,11 @@ class CurrencyUpdateView(generics.UpdateAPIView):
         })
 
 
-class CurrencyRateUpdateView(views.APIView):
+class CurrencyRateUpdateView(PermissionRequiredMixin, views.APIView):
     """POST: Update exchange rate for a currency (accountant/admin only)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request, pk):
         try:
@@ -322,11 +328,12 @@ class CurrencyRateUpdateView(views.APIView):
         })
 
 
-class ExchangeRateListView(generics.ListAPIView):
+class ExchangeRateListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List exchange rate history for a currency."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
     serializer_class = ExchangeRateSerializer
-    permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ['date', 'rate', 'created_at']
     ordering = ['-date', '-created_at']
@@ -346,10 +353,11 @@ class ExchangeRateListView(generics.ListAPIView):
         return queryset
 
 
-class CurrencyConvertView(views.APIView):
+class CurrencyConvertView(PermissionRequiredMixin, views.APIView):
     """POST: Convert amount between two currencies."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         serializer = CurrencyConversionSerializer(data=request.data)
@@ -388,11 +396,12 @@ class CurrencyConvertView(views.APIView):
 # Branch Views
 # =============================================
 
-class BranchListView(generics.ListAPIView):
+class BranchListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List all branches."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
     serializer_class = BranchListSerializer
-    permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['code', 'name', 'name_en', 'city']
     ordering_fields = ['code', 'name', 'city', 'is_active']
@@ -406,11 +415,12 @@ class BranchListView(generics.ListAPIView):
         return queryset
 
 
-class BranchCreateView(generics.CreateAPIView):
+class BranchCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a new branch (admin only)."""
+    permission_module = 'accounting'
+    permission_action = 'create'
 
     serializer_class = BranchCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -422,11 +432,12 @@ class BranchCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class BranchDetailView(generics.RetrieveAPIView):
+class BranchDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Detailed view of a single branch with associated accounts."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
     serializer_class = BranchDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return Branch.objects.select_related(
@@ -434,11 +445,12 @@ class BranchDetailView(generics.RetrieveAPIView):
         )
 
 
-class BranchUpdateView(generics.UpdateAPIView):
+class BranchUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PATCH: Update branch info (admin only)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
     serializer_class = BranchUpdateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return Branch.objects.select_related('manager', 'default_currency')
@@ -453,6 +465,5 @@ class BranchUpdateView(generics.UpdateAPIView):
             'message': 'تم تحديث الفرع بنجاح',
             'branch': BranchDetailSerializer(branch).data,
         })
-
 
 

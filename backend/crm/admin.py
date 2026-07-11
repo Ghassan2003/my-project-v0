@@ -11,6 +11,12 @@ from .models import (
     CustomerSegment,
     Campaign,
     CampaignActivity,
+    SLAPolicy,
+    Ticket,
+    TicketComment,
+    Quotation,
+    QuotationItem,
+    Commission,
 )
 
 
@@ -117,3 +123,64 @@ class CampaignActivityAdmin(admin.ModelAdmin):
     list_display = ('campaign', 'activity_type', 'contact', 'activity_date', 'created_at')
     list_filter = ('activity_type',)
     search_fields = ('description', 'campaign__name', 'contact__first_name', 'contact__last_name')
+
+
+class QuotationItemInline(admin.TabularInline):
+    model = QuotationItem
+    extra = 0
+    readonly_fields = ('subtotal',)
+    fields = ('item_name', 'quantity', 'unit_price', 'subtotal')
+
+
+@admin.register(Quotation)
+class QuotationAdmin(admin.ModelAdmin):
+    list_display = ('quote_number', 'company', 'contact', 'status', 'total_amount', 'valid_until', 'converted_to_order', 'created_at')
+    list_filter = ('status', 'converted_to_order')
+    search_fields = ('quote_number', 'company__name', 'contact__first_name', 'contact__last_name')
+    readonly_fields = ('quote_number', 'total_amount', 'created_at', 'updated_at')
+    inlines = [QuotationItemInline]
+
+
+@admin.register(QuotationItem)
+class QuotationItemAdmin(admin.ModelAdmin):
+    list_display = ('quotation', 'item_name', 'quantity', 'unit_price', 'subtotal')
+    search_fields = ('quotation__quote_number', 'item_name')
+
+
+@admin.register(SLAPolicy)
+class SLAPolicyAdmin(admin.ModelAdmin):
+    list_display = ('name', 'priority', 'first_response_time', 'resolution_time', 'is_active', 'created_at')
+    list_filter = ('priority', 'is_active')
+    search_fields = ('name', 'description')
+
+
+class TicketCommentInline(admin.TabularInline):
+    model = TicketComment
+    extra = 0
+    readonly_fields = ('created_at',)
+    fields = ('body', 'is_internal', 'created_by', 'created_at')
+    can_delete = False
+
+
+@admin.register(Ticket)
+class TicketAdmin(admin.ModelAdmin):
+    list_display = ('ticket_number', 'subject', 'contact', 'company', 'status', 'priority', 'category', 'assigned_to', 'created_at')
+    list_filter = ('status', 'priority', 'category')
+    search_fields = ('ticket_number', 'subject', 'contact__first_name', 'contact__last_name')
+    readonly_fields = ('ticket_number', 'created_at', 'updated_at', 'resolved_at')
+    inlines = [TicketCommentInline]
+
+
+@admin.register(TicketComment)
+class TicketCommentAdmin(admin.ModelAdmin):
+    list_display = ('ticket', 'created_by', 'is_internal', 'created_at')
+    list_filter = ('is_internal',)
+    search_fields = ('body', 'ticket__ticket_number')
+
+
+@admin.register(Commission)
+class CommissionAdmin(admin.ModelAdmin):
+    list_display = ('reference_number', 'salesperson', 'sale_type', 'commission_amount', 'status', 'period_year', 'period_month', 'created_at')
+    list_filter = ('sale_type', 'status')
+    search_fields = ('reference_number', 'salesperson__username', 'salesperson__first_name')
+    readonly_fields = ('created_at', 'updated_at')

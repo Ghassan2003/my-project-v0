@@ -67,8 +67,6 @@ export default function Modal({
     };
   }, [isOpen, handleKeyDown]);
 
-  if (!isVisible) return null;
-
   const modalContent = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -143,5 +141,5 @@ export default function Modal({
     </div>
   );
 
-  return createPortal(modalContent, document.body);
+  return isVisible ? createPortal(modalContent, document.body) : null;
 }

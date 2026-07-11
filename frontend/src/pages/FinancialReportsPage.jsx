@@ -18,18 +18,18 @@ import {
 /*  Months helper for VAT Return filter                               */
 /* ------------------------------------------------------------------ */
 const MONTH_OPTIONS = [
-  { value: 1, label: 'january', ar: 'يناير' },
-  { value: 2, label: 'february', ar: 'فبراير' },
-  { value: 3, label: 'march', ar: 'مارس' },
-  { value: 4, label: 'april', ar: 'أبريل' },
-  { value: 5, label: 'may', ar: 'مايو' },
-  { value: 6, label: 'june', ar: 'يونيو' },
-  { value: 7, label: 'july', ar: 'يوليو' },
-  { value: 8, label: 'august', ar: 'أغسطس' },
-  { value: 9, label: 'september', ar: 'سبتمبر' },
-  { value: 10, label: 'october', ar: 'أكتوبر' },
-  { value: 11, label: 'november', ar: 'نوفمبر' },
-  { value: 12, label: 'december', ar: 'ديسمبر' },
+  { value: 1, label: 'january' },
+  { value: 2, label: 'february' },
+  { value: 3, label: 'march' },
+  { value: 4, label: 'april' },
+  { value: 5, label: 'may' },
+  { value: 6, label: 'june' },
+  { value: 7, label: 'july' },
+  { value: 8, label: 'august' },
+  { value: 9, label: 'september' },
+  { value: 10, label: 'october' },
+  { value: 11, label: 'november' },
+  { value: 12, label: 'december' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -40,7 +40,8 @@ export default function FinancialReportsPage() {
 
   /* ---- shared state ---- */
   const [activeTab, setActiveTab] = useState('income');
-  const [loading, setLoading] = useState(false);
+  const [loadingTabs, setLoadingTabs] = useState(new Set());
+  const loading = loadingTabs.has(activeTab);
 
   /* ---- date filters ---- */
   const [dateFrom, setDateFrom] = useState('');
@@ -84,7 +85,7 @@ export default function FinancialReportsPage() {
   /* ================================================================ */
 
   const fetchIncomeStatement = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('income'));
     try {
       const params = {};
       if (dateFrom) params.date_from = dateFrom;
@@ -92,35 +93,35 @@ export default function FinancialReportsPage() {
       const res = await reportsAPI.incomeStatement(params);
       setIncomeReport(res.data);
     } catch {
-      toast.error(t('errorLoadingIncomeReport') || 'خطأ في تحميل تقرير الأرباح والخسائر');
+      toast.error(t('errorLoadingIncomeReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('income'); return n; });
     }
   };
 
   const fetchBalanceSheet = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('balance'));
     try {
       const res = await reportsAPI.balanceSheet();
       setBalanceSheet(res.data);
     } catch {
-      toast.error(t('errorLoadingBalanceSheet') || 'خطأ في تحميل الميزانية العمومية');
+      toast.error(t('errorLoadingBalanceSheet'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('balance'); return n; });
     }
   };
 
   const fetchTrialBalance = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('trial'));
     try {
       const params = {};
       if (trialDateTo) params.date_to = trialDateTo;
       const res = await reportsAPI.trialBalance(params);
       setTrialBalance(res.data);
     } catch {
-      toast.error(t('errorLoadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorLoadingReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('trial'); return n; });
     }
   };
 
@@ -134,7 +135,7 @@ export default function FinancialReportsPage() {
   };
 
   const fetchGeneralLedger = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('ledger'));
     try {
       const params = {};
       if (selectedAccount) params.account = selectedAccount;
@@ -143,14 +144,14 @@ export default function FinancialReportsPage() {
       const res = await reportsAPI.generalLedger(params);
       setLedgerData(res.data);
     } catch {
-      toast.error(t('errorLoadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorLoadingReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('ledger'); return n; });
     }
   };
 
   const fetchCashFlow = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('cashflow'));
     try {
       const params = {};
       if (cashflowFrom) params.date_from = cashflowFrom;
@@ -158,26 +159,26 @@ export default function FinancialReportsPage() {
       const res = await reportsAPI.cashFlowStatement(params);
       setCashFlow(res.data);
     } catch {
-      toast.error(t('errorLoadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorLoadingReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('cashflow'); return n; });
     }
   };
 
   const fetchVatReturn = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('vat'));
     try {
       const res = await reportsAPI.vatReturn({ month: vatMonth, year: vatYear });
       setVatReturn(res.data);
     } catch {
-      toast.error(t('errorLoadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorLoadingReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('vat'); return n; });
     }
   };
 
   const fetchAging = async () => {
-    setLoading(true);
+    setLoadingTabs(prev => new Set(prev).add('aging'));
     try {
       const [arRes, apRes] = await Promise.all([
         reportsAPI.arAging(),
@@ -186,9 +187,9 @@ export default function FinancialReportsPage() {
       setArAging(arRes.data);
       setApAging(apRes.data);
     } catch {
-      toast.error(t('errorLoadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorLoadingReport'));
     } finally {
-      setLoading(false);
+      setLoadingTabs(prev => { const n = new Set(prev); n.delete('aging'); return n; });
     }
   };
 
@@ -233,14 +234,24 @@ export default function FinancialReportsPage() {
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `${type === 'incomeStatement' ? t('incomeStatement') : t('balanceSheet')}.pdf`);
+      const reportFilenameMap = {
+        incomeStatement: t('incomeStatement'),
+        balanceSheet: t('balanceSheet'),
+        trialBalance: t('trialBalance'),
+        generalLedger: t('generalLedger'),
+        cashFlowStatement: t('cashFlowStatement'),
+        vatReturn: t('vatReturn'),
+        arAging: t('arApAging'),
+      };
+      const filename = reportFilenameMap[type] || t('financialReports');
+      link.setAttribute('download', `${filename}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      toast.success(t('reportDownloaded') || 'تم تحميل التقرير بنجاح');
+      toast.success(t('reportDownloaded'));
     } catch {
-      toast.error(t('errorDownloadingReport') || 'خطأ في تحميل التقرير');
+      toast.error(t('errorDownloadingReport'));
     } finally {
       setPdfLoading('');
     }
@@ -929,7 +940,7 @@ export default function FinancialReportsPage() {
                     <tr key={i} className="border-t border-gray-50 dark:border-gray-700">
                       <td className="px-4 py-2.5 text-gray-900 dark:text-gray-100">{item.description}</td>
                       <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{formatAmount(item.amount)}</td>
-                      <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{item.vat_rate || '15%'}</td>
+                      <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{item.vat_rate}</td>
                       <td className="px-4 py-2.5 text-green-600 dark:text-green-400 font-medium">{formatAmount(item.vat_amount)}</td>
                     </tr>
                   ))}
@@ -966,7 +977,7 @@ export default function FinancialReportsPage() {
                     <tr key={i} className="border-t border-gray-50 dark:border-gray-700">
                       <td className="px-4 py-2.5 text-gray-900 dark:text-gray-100">{item.description}</td>
                       <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{formatAmount(item.amount)}</td>
-                      <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{item.vat_rate || '15%'}</td>
+                      <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">{item.vat_rate}</td>
                       <td className="px-4 py-2.5 text-red-600 dark:text-red-400 font-medium">{formatAmount(item.vat_amount)}</td>
                     </tr>
                   ))}
@@ -1198,7 +1209,7 @@ export default function FinancialReportsPage() {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('month')}</label>
                 <select value={vatMonth} onChange={(e) => setVatMonth(Number(e.target.value))} className={inputClass + ' min-w-[140px]'}>
                   {MONTH_OPTIONS.map((m) => (
-                    <option key={m.value} value={m.value}>{locale === 'ar' ? m.ar : t(m.label)}</option>
+                    <option key={m.value} value={m.value}>{t(m.label)}</option>
                   ))}
                 </select>
               </div>

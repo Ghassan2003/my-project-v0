@@ -79,7 +79,7 @@ export default function ProfilePage() {
       try {
         const res = await passwordPolicyAPI.info();
         setPasswordPolicy(res.data);
-      } catch (error) { console.error('Error:', error); }
+      } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
     };
     fetchPolicy();
   }, []);
@@ -131,7 +131,7 @@ export default function ProfilePage() {
   const handle2FASetup = async () => {
     setTwoFALoading(true);
     try {
-      const res = await twoFactorAPI.setup({ password: disablePassword || user?.username === 'admin' ? 'admin123' : '' });
+      const res = await twoFactorAPI.setup({ password: disablePassword || '' });
       toast.error(t('currentPassword'));
       setTwoFAStep('setup_password');
     } catch (error) {

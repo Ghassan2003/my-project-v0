@@ -4,7 +4,7 @@
  * Requires authenticated admin session (admin has sales role = isSales).
  */
 
-const { test, expect } = require('@playwright/test');
+import { test, expect } from '@playwright/test';
 
 const VALID_USERNAME = 'admin';
 const VALID_PASSWORD = 'admin123';
@@ -43,8 +43,8 @@ test.describe('Sales Orders', () => {
     await page.goto('/orders');
     await page.waitForLoadState('networkidle');
 
-    // Wait for loading to complete
-    await page.waitForTimeout(3000);
+    // Wait for table or empty state to be visible
+    await expect(page.locator('table').or(page.getByText('لا توجد أوامر'))).toBeVisible({ timeout: 10000 });
 
     // Either a table with orders or empty state should be visible
     const hasTable = await page.locator('table').isVisible().catch(() => false);
@@ -88,14 +88,13 @@ test.describe('Sales Orders', () => {
   test('should filter orders by search term', async ({ page }) => {
     await page.goto('/orders');
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(3000);
+    await expect(page.locator('table').or(page.getByText('لا توجد أوامر'))).toBeVisible({ timeout: 10000 });
 
     const searchInput = page.locator('input[placeholder*="بحث"]');
     await expect(searchInput).toBeVisible({ timeout: 5000 });
 
     // Type a search term
     await searchInput.fill('test');
-    await page.waitForTimeout(2000);
 
     // Should show filtered results or empty state
     const hasTable = await page.locator('table tbody tr').isVisible().catch(() => false);
@@ -142,9 +141,6 @@ test.describe('Create Order Flow', () => {
     await expect(page.getByText('اختر العميل')).toBeVisible({ timeout: 5000 });
 
     // Verify customer search input
-    const customerSearch = page.locator('input').filter({
-      has: page.locator('..').locator('text=اختر العميل'),
-    });
     await expect(page.getByPlaceholder(/العملاء/)).toBeVisible({ timeout: 5000 });
   });
 
@@ -161,7 +157,7 @@ test.describe('Create Order Flow', () => {
     await expect(page.getByRole('button', { name: /إنشاء أمر بيع/ })).toBeVisible();
 
     // Verify cancel button
-    await expect(page.getByRole('button', { name: 'إلغاء' }).toBeVisible();
+    await expect(page.getByRole('button', { name: 'إلغاء' })).toBeVisible();
   });
 
   test('should show validation when submitting without customer', async ({ page }) => {
@@ -170,7 +166,7 @@ test.describe('Create Order Flow', () => {
     await createBtn.click();
 
     // Should show error toast about selecting customer
-    await page.waitForTimeout(2000);
+    await expect(page.locator('[data-sonner-toast], .toast, [role="alert"]').first()).toBeVisible({ timeout: 5000 }).catch(() => {});
 
     // Should NOT have navigated away
     await expect(page).toHaveURL(/\/orders\/create/);
@@ -179,14 +175,18 @@ test.describe('Create Order Flow', () => {
   // ─── Select Customer ───────────────────────────────────────────────
 
   test('should display customer list after loading', async ({ page }) => {
-    await page.waitForTimeout(3000);
+    // Wait for customer list or no-customers message to appear
+    await expect(
+      page.locator('button', { hasText: /@|^\+|-\d/ }).first()
+        .or(page.getByText('لا يوجد عملاء'))
+    ).toBeVisible({ timeout: 10000 });
 
     // Either customer list should be visible or no customers message
     const hasCustomerList = await page.locator('button', { hasText: /@|^\+|-\d/ }).first().isVisible().catch(() => false);
     const hasNoCustomers = await page.getByText('لا يوجد عملاء').isVisible().catch(() => false);
 
     // The customer dropdown should appear after the search box
-    expect(hasCustomerList || hasNoCustomers || true).toBeTruthy(); // true for grace
+    expect(hasCustomerList || hasNoCustomers).toBeTruthy();
   });
 
   // ─── Add Items to Order ────────────────────────────────────────────
@@ -226,7 +226,8 @@ test.describe('Create Order Flow', () => {
   // ─── Full Create Order Attempt ─────────────────────────────────────
 
   test('should attempt to create an order with customer and items', async ({ page }) => {
-    await page.waitForTimeout(3000);
+    // Wait for customer list to potentially load from API
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 
     // Try to select a customer from the list
     const customerButtons = page.locator('button').filter({
@@ -238,12 +239,10 @@ test.describe('Create Order Flow', () => {
     if (customerCount > 0) {
       // Select the first customer
       await customerButtons.first().click();
-      await page.waitForTimeout(1000);
 
       // Verify customer is selected (highlighted area appears)
       const selectedCustomer = page.locator('.bg-riadah-50');
-      const hasSelected = await selectedCustomer.isVisible().catch(() => false);
-      expect(hasSelected).toBeTruthy();
+      await expect(selectedCustomer).toBeVisible({ timeout: 5000 });
     }
 
     // Try to add a product
@@ -256,7 +255,7 @@ test.describe('Create Order Flow', () => {
     if (addBtnCount > 0) {
       // Click the first "add" button for a product
       await addButtons.first().click();
-      await page.waitForTimeout(1000);
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     }
 
     // Verify order summary section reflects the state

@@ -4,7 +4,7 @@
  * Requires authenticated admin session.
  */
 
-const { test, expect } = require('@playwright/test');
+import { test, expect } from '@playwright/test';
 
 // ─── Authenticated Project Config ─────────────────────────────────────
 // These tests require authentication. We login at the start of each test.
@@ -54,7 +54,7 @@ test.describe('Dashboard', () => {
 
     for (const label of expectedLabels) {
       // At least one stat card should contain this label
-      const card = page.locator('text=' + label).first();
+      const card = page.getByText(label).first();
       await expect(card).toBeVisible({ timeout: 10000 });
     }
   });
@@ -82,7 +82,7 @@ test.describe('Dashboard', () => {
 
     // Verify some quick action buttons exist
     // Quick actions include products, orders, customers, etc.
-    const quickActions = page.locator('text=وصول سريع').locator('..');
+    const quickActions = page.getByText('وصول سريع').first().locator('..');
     await expect(quickActions.locator('button').first()).toBeVisible();
   });
 
@@ -120,7 +120,7 @@ test.describe('Dashboard', () => {
 
     // Verify main navigation sections visible to admin
     const expectedNavItems = [
-      'لوحة التحكم',       // Dashboard
+      'الرئيسية',           // Dashboard (sidebar uses t('main') not t('dashboard'))
       'أوامر البيع',       // Sales Orders
       'العملاء',            // Customers
       'إدارة المنتجات',    // Products

@@ -2,10 +2,12 @@
 Core views - System info, Dashboard API, Reports API, Backup.
 """
 
+import logging
+
 from rest_framework import views, status, permissions
 from rest_framework.response import Response
 from django.http import HttpResponse
-from django.db.models import Sum, Count, Q, F, DecimalField, Value, Case, When
+from django.db.models import Sum, Count, Q, Avg, F, DecimalField, Value, Case, When
 from django.db.models.functions import Coalesce, TruncMonth, TruncDate
 from django.utils import timezone
 from django.views.decorators.cache import cache_page
@@ -13,6 +15,10 @@ from django.utils.decorators import method_decorator
 from datetime import timedelta
 
 from users.permissions import IsAdmin
+
+from core.utils import sanitize_filename
+
+logger = logging.getLogger(__name__)
 
 
 class HealthCheckView(views.APIView):
@@ -28,33 +34,32 @@ class HealthCheckView(views.APIView):
 
 
 class SystemInfoView(views.APIView):
-    """GET: System information."""
+    """GET: System information. Admin-only."""
     permission_classes = [permissions.IsAuthenticated, IsAdmin]
 
     def get(self, request):
+        if not request.user.is_staff:
+            return Response({'error': 'غير مسموح'}, status=403)
         from django.contrib.auth import get_user_model
-        import django
-        import sys
         User = get_user_model()
-        from django.conf import settings
-        info = {
-            'version': '2.0.0',
-            'python_version': f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}',
-            'django_version': django.__version__,
-            'total_users': User.objects.count(),
-            'active_users': User.objects.filter(is_active=True).count(),
-            'database': settings.DATABASES['default']['ENGINE'],
-            'installed_apps': [
-                app for app in settings.INSTALLED_APPS
-                if not app.startswith('django.') and not app.startswith('rest_framework')
-            ],
-        }
-        return Response(info)
+        try:
+            info = {
+                'version': '2.0.0',
+                'total_users': User.objects.count(),
+                'active_users': User.objects.filter(is_active=True).count(),
+            }
+            return Response(info)
+        except Exception as e:
+            logger.error('SystemInfoView error: %s', e, exc_info=True)
+            return Response({'error': 'حدث خطأ في الخادم'}, status=500)
 
 
 class SystemBackupView(views.APIView):
     """POST: Create database backup."""
     permission_classes = [IsAdmin]
+
+    SKIP_PREFIXES = ('django.', 'rest_framework', 'corsheaders', 'channels',
+                     'daphne', 'whitenoise', 'django_celery_beat', 'rest_framework_simplejwt')
 
     def post(self, request):
         import zipfile
@@ -68,31 +73,34 @@ class SystemBackupView(views.APIView):
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         filename = f'erp_backup_{timestamp}.zip'
 
-        local_apps = [
-            'users', 'sales', 'accounting',
-            'hr', 'purchases', 'documents', 'projects',
-            'notifications', 'auditlog',
-        ]
-        models_to_dump = []
-        for app_label in local_apps:
-            try:
-                app_config = django_apps.get_app_config(app_label)
-                for model in app_config.get_models():
-                    models_to_dump.append(f'{app_label}.{model.__name__}')
-            except LookupError:
-                pass
+        try:
+            local_apps = [
+                app for app in settings.INSTALLED_APPS
+                if not app.startswith(self.SKIP_PREFIXES)
+            ]
+            models_to_dump = []
+            for app_label in local_apps:
+                try:
+                    app_config = django_apps.get_app_config(app_label)
+                    for model in app_config.get_models():
+                        models_to_dump.append(f'{app_label}.{model.__name__}')
+                except LookupError:
+                    pass
 
-        buffer = BytesIO()
-        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
-            out = BytesIO()
-            call_command('dumpdata', *models_to_dump, '--indent=2', stdout=out)
-            out.seek(0)
-            zf.writestr(f'erp_backup_{timestamp}.json', out.read().decode('utf-8'))
+            buffer = BytesIO()
+            with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+                out = BytesIO()
+                call_command('dumpdata', *models_to_dump, '--indent=2', stdout=out)
+                out.seek(0)
+                zf.writestr(f'erp_backup_{timestamp}.json', out.read().decode('utf-8'))
 
-        buffer.seek(0)
-        response = HttpResponse(buffer, content_type='application/zip')
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        return response
+            buffer.seek(0)
+            response = HttpResponse(buffer, content_type='application/zip')
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+            return response
+        except Exception as e:
+            logger.error('Backup failed: %s', e, exc_info=True)
+            return Response({'error': 'فشل إنشاء النسخة الاحتياطية. يرجى المحاولة لاحقاً.'}, status=500)
 
 
 @method_decorator(cache_page(300), name='get')
@@ -221,8 +229,6 @@ class DashboardLiveStatsView(views.APIView):
         pending_orders = SalesOrder.objects.filter(status='draft').count()
 
         # Revenue this month (confirmed orders this month)
-        from django.db.models import Sum, DecimalField, Value
-        from django.db.models.functions import Coalesce
         revenue_this_month = SalesOrder.objects.filter(
             order_date__year=today.year,
             order_date__month=today.month,
@@ -477,8 +483,6 @@ class CashFlowAPIView(views.APIView):
 
     def get(self, request):
         from accounting.models import Account, JournalEntry, AccountType, Transaction
-        from django.db.models import Sum, DecimalField, Value
-        from django.db.models.functions import Coalesce
 
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
@@ -503,19 +507,19 @@ class CashFlowAPIView(views.APIView):
 
         # Bulk queries by account type (4 queries instead of N*2 per account)
         operating_in = max(0.0, calc_balance(Transaction.objects.filter(
-            journal_entry__in=entries, account__account_type='income', account__is_active=True
+            journal_entry__in=entries, account__account_type=AccountType.INCOME, account__is_active=True
         )))
 
         operating_out = max(0.0, -calc_balance(Transaction.objects.filter(
-            journal_entry__in=entries, account__account_type='expense', account__is_active=True
+            journal_entry__in=entries, account__account_type=AccountType.EXPENSE, account__is_active=True
         )))
 
         investing = -calc_balance(Transaction.objects.filter(
-            journal_entry__in=entries, account__account_type='asset', account__is_active=True
+            journal_entry__in=entries, account__account_type=AccountType.ASSET, account__is_active=True
         ))
 
         financing = calc_balance(Transaction.objects.filter(
-            journal_entry__in=entries, account__account_type__in=['liability', 'equity'], account__is_active=True
+            journal_entry__in=entries, account__account_type__in=[AccountType.LIABILITY, AccountType.EQUITY], account__is_active=True
         ))
 
         return Response({
@@ -536,108 +540,111 @@ class SalesAnalyticsView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        date_from = request.query_params.get('date_from')
-        date_to = request.query_params.get('date_to')
+        try:
+            date_from = request.query_params.get('date_from')
+            date_to = request.query_params.get('date_to')
 
-        from sales.models import SalesOrder, SalesOrderItem
-        from django.db.models import Count
+            from sales.models import SalesOrder, SalesOrderItem
 
-        # Monthly sales comparison (this year vs last year) - 2 bulk TruncMonth queries
-        now = timezone.now()
-        current_year = now.year
+            # Monthly sales comparison (this year vs last year) - 2 bulk TruncMonth queries
+            now = timezone.now()
+            current_year = now.year
 
-        this_year_sales = SalesOrder.objects.filter(
-            status='confirmed',
-            order_date__year=current_year
-        ).annotate(month=TruncMonth('order_date')).values('month').annotate(
-            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        ).order_by('month')
+            this_year_sales = SalesOrder.objects.filter(
+                status='confirmed',
+                order_date__year=current_year
+            ).annotate(month=TruncMonth('order_date')).values('month').annotate(
+                total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            ).order_by('month')
 
-        last_year_sales = SalesOrder.objects.filter(
-            status='confirmed',
-            order_date__year=current_year - 1
-        ).annotate(month=TruncMonth('order_date')).values('month').annotate(
-            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        ).order_by('month')
+            last_year_sales = SalesOrder.objects.filter(
+                status='confirmed',
+                order_date__year=current_year - 1
+            ).annotate(month=TruncMonth('order_date')).values('month').annotate(
+                total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            ).order_by('month')
 
-        # Build comparison from the two querysets
-        this_year_map = {m['month'].strftime('%Y-%m'): float(m['total']) for m in this_year_sales}
-        last_year_map = {m['month'].strftime('%Y-%m'): float(m['total']) for m in last_year_sales}
+            # Build comparison from the two querysets
+            this_year_map = {m['month'].strftime('%Y-%m'): float(m['total']) for m in this_year_sales}
+            last_year_map = {m['month'].strftime('%Y-%m'): float(m['total']) for m in last_year_sales}
 
-        # Count orders per month (confirmed)
-        this_year_orders_qs = SalesOrder.objects.filter(
-            status='confirmed',
-            order_date__year=current_year
-        ).annotate(month=TruncMonth('order_date')).values('month').annotate(
-            orders=Count('id')
-        ).order_by('month')
-        this_year_orders_map = {m['month'].strftime('%Y-%m'): int(m['orders']) for m in this_year_orders_qs}
+            # Count orders per month (confirmed)
+            this_year_orders_qs = SalesOrder.objects.filter(
+                status='confirmed',
+                order_date__year=current_year
+            ).annotate(month=TruncMonth('order_date')).values('month').annotate(
+                orders=Count('id')
+            ).order_by('month')
+            this_year_orders_map = {m['month'].strftime('%Y-%m'): int(m['orders']) for m in this_year_orders_qs}
 
-        monthly_comparison = []
-        prev_sales = 0.0
-        for i in range(11, -1, -1):
-            month_date = now - timedelta(days=i * 30)
-            month_start = month_date.replace(day=1)
-            month_label = month_start.strftime('%Y-%m')
-            this_year_val = this_year_map.get(month_label, 0.0)
-            orders_count = this_year_orders_map.get(month_label, 0)
+            monthly_comparison = []
+            prev_sales = 0.0
+            for i in range(11, -1, -1):
+                month_date = now - timedelta(days=i * 30)
+                month_start = month_date.replace(day=1)
+                month_label = month_start.strftime('%Y-%m')
+                this_year_val = this_year_map.get(month_label, 0.0)
+                orders_count = this_year_orders_map.get(month_label, 0)
 
-            # Determine trend based on previous month
-            trend = 'neutral'
-            if prev_sales > 0:
-                if this_year_val > prev_sales:
-                    trend = 'up'
-                elif this_year_val < prev_sales:
+                # Determine trend based on previous month
+                trend = 'neutral'
+                if prev_sales > 0:
+                    if this_year_val > prev_sales:
+                        trend = 'up'
+                    elif this_year_val < prev_sales:
+                        trend = 'down'
+
+                monthly_comparison.append({
+                    'month': month_label,
+                    'sales': this_year_val,
+                    'orders': orders_count,
+                    'lastYear': last_year_map.get(f'{month_start.year - 1}-{month_start.strftime("%m")}', 0.0),
+                })
+                prev_sales = this_year_val
+
+            # Top products by sales volume — with fields expected by AnalyticsPage
+            top_products_qs = SalesOrderItem.objects.filter(
+                order__status='confirmed'
+            ).values(
+                'product_name',
+            ).annotate(
+                units=Coalesce(Sum('quantity'), Value(0)),
+                revenue=Coalesce(Sum(F('quantity') * F('unit_price')), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2)),
+            ).order_by('-units')[:10]
+
+            top_products_data = []
+            for idx, p in enumerate(top_products_qs):
+                # Determine trend: compare with next product (lower ranked)
+                trend = 'neutral'
+                if idx > 0 and top_products_qs[idx - 1]['revenue'] != p['revenue']:
                     trend = 'down'
+                top_products_data.append({
+                    'id': idx + 1,
+                    'name': p['product_name'] or f'منتج {idx + 1}',
+                    'category': '',
+                    'units': int(p['units']),
+                    'revenue': float(p['revenue']),
+                    'trend': trend,
+                })
 
-            monthly_comparison.append({
-                'month': month_label,
-                'sales': this_year_val,
-                'orders': orders_count,
-                'lastYear': last_year_map.get(f'{month_start.year - 1}-{month_start.strftime("%m")}', 0.0),
+            # Customer order distribution (top customers by order count)
+            customer_dist = SalesOrder.objects.filter(status='confirmed').values(
+                'customer__name'
+            ).annotate(count=Count('id')).order_by('-count')[:5]
+
+            customer_categories = [
+                {'name': c['customer__name'] or 'غير محدد', 'value': c['count']}
+                for c in customer_dist
+            ]
+
+            return Response({
+                'monthly_comparison': monthly_comparison,
+                'top_products': top_products_data,
+                'customer_categories': customer_categories,
             })
-            prev_sales = this_year_val
-
-        # Top products by sales volume — with fields expected by AnalyticsPage
-        top_products_qs = SalesOrderItem.objects.filter(
-            order__status='confirmed'
-        ).values(
-            'product_name',
-        ).annotate(
-            units=Coalesce(Sum('quantity'), Value(0)),
-            revenue=Coalesce(Sum(F('quantity') * F('unit_price')), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2)),
-        ).order_by('-units')[:10]
-
-        top_products_data = []
-        for idx, p in enumerate(top_products_qs):
-            # Determine trend: compare with next product (lower ranked)
-            trend = 'neutral'
-            if idx > 0 and top_products_qs[idx - 1]['revenue'] != p['revenue']:
-                trend = 'down'
-            top_products_data.append({
-                'id': idx + 1,
-                'name': p['product_name'] or f'منتج {idx + 1}',
-                'category': '',
-                'units': int(p['units']),
-                'revenue': float(p['revenue']),
-                'trend': trend,
-            })
-
-        # Customer order distribution (top customers by order count)
-        customer_dist = SalesOrder.objects.filter(status='confirmed').values(
-            'customer__name'
-        ).annotate(count=Count('id')).order_by('-count')[:5]
-
-        customer_categories = [
-            {'name': c['customer__name'] or 'غير محدد', 'value': c['count']}
-            for c in customer_dist
-        ]
-
-        return Response({
-            'monthly_comparison': monthly_comparison,
-            'top_products': top_products_data,
-            'customer_categories': customer_categories,
-        })
+        except Exception as e:
+            logger.exception('SalesAnalyticsView.get failed')
+            return Response({'error': 'حدث خطأ في الخادم'}, status=500)
 
 
 @method_decorator(cache_page(900), name='get')
@@ -646,69 +653,73 @@ class FinancialAnalyticsView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        from accounting.models import Account, AccountType, Transaction
-        date_from = request.query_params.get('date_from')
-        date_to = request.query_params.get('date_to')
+        try:
+            from accounting.models import Account, AccountType, Transaction
+            date_from = request.query_params.get('date_from')
+            date_to = request.query_params.get('date_to')
 
-        # Total revenue and expenses
-        total_revenue = Account.objects.filter(account_type=AccountType.INCOME, is_active=True).aggregate(
-            t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        )['t']
-        total_expenses = Account.objects.filter(account_type=AccountType.EXPENSE, is_active=True).aggregate(
-            t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        )['t']
+            # Total revenue and expenses
+            total_revenue = Account.objects.filter(account_type=AccountType.INCOME, is_active=True).aggregate(
+                t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            )['t']
+            total_expenses = Account.objects.filter(account_type=AccountType.EXPENSE, is_active=True).aggregate(
+                t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            )['t']
 
-        total_assets = Account.objects.filter(account_type=AccountType.ASSET, is_active=True).aggregate(
-            t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        )['t']
-        total_liabilities = Account.objects.filter(account_type=AccountType.LIABILITY, is_active=True).aggregate(
-            t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        )['t']
+            total_assets = Account.objects.filter(account_type=AccountType.ASSET, is_active=True).aggregate(
+                t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            )['t']
+            total_liabilities = Account.objects.filter(account_type=AccountType.LIABILITY, is_active=True).aggregate(
+                t=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            )['t']
 
-        net_profit = float(total_revenue) - float(total_expenses)
-        gross_margin = (net_profit / float(total_revenue) * 100) if float(total_revenue) > 0 else 0
-        current_ratio = float(total_assets) / float(total_liabilities) if float(total_liabilities) > 0 else 0
+            net_profit = float(total_revenue) - float(total_expenses)
+            gross_margin = (net_profit / float(total_revenue) * 100) if float(total_revenue) > 0 else 0
+            current_ratio = float(total_assets) / float(total_liabilities) if float(total_liabilities) > 0 else 0
 
-        # Monthly income/expenses for chart - single TruncMonth query on Transaction
-        twelve_months_ago = timezone.now() - timedelta(days=365)
-        monthly_data = Transaction.objects.filter(
-            journal_entry__is_posted=True,
-            journal_entry__entry_date__gte=twelve_months_ago
-        ).annotate(month=TruncMonth('journal_entry__entry_date')).values('month', 'account__account_type').annotate(
-            total=Coalesce(Sum('amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
-        ).order_by('month')
+            # Monthly income/expenses for chart - single TruncMonth query on Transaction
+            twelve_months_ago = timezone.now() - timedelta(days=365)
+            monthly_data = Transaction.objects.filter(
+                journal_entry__is_posted=True,
+                journal_entry__entry_date__gte=twelve_months_ago
+            ).annotate(month=TruncMonth('journal_entry__entry_date')).values('month', 'account__account_type').annotate(
+                total=Coalesce(Sum('amount'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+            ).order_by('month')
 
-        income_expenses_map = {}
-        for record in monthly_data:
-            month_key = record['month'].strftime('%Y-%m')
-            if month_key not in income_expenses_map:
-                income_expenses_map[month_key] = {'income': 0.0, 'expenses': 0.0}
-            if record['account__account_type'] == 'income':
-                income_expenses_map[month_key]['income'] += float(record['total'])
-            elif record['account__account_type'] == 'expense':
-                income_expenses_map[month_key]['expenses'] += float(record['total'])
+            income_expenses_map = {}
+            for record in monthly_data:
+                month_key = record['month'].strftime('%Y-%m')
+                if month_key not in income_expenses_map:
+                    income_expenses_map[month_key] = {'income': 0.0, 'expenses': 0.0}
+                if record['account__account_type'] == AccountType.INCOME:
+                    income_expenses_map[month_key]['income'] += float(record['total'])
+                elif record['account__account_type'] == AccountType.EXPENSE:
+                    income_expenses_map[month_key]['expenses'] += float(record['total'])
 
-        income_expenses = [{'month': k, 'income': v['income'], 'expenses': v['expenses']} for k, v in sorted(income_expenses_map.items())]
+            income_expenses = [{'month': k, 'income': v['income'], 'expenses': v['expenses']} for k, v in sorted(income_expenses_map.items())]
 
-        # Expense category breakdown
-        expense_accounts = Account.objects.filter(
-            account_type=AccountType.EXPENSE, is_active=True
-        ).order_by('-current_balance')[:10]
+            # Expense category breakdown
+            expense_accounts = Account.objects.filter(
+                account_type=AccountType.EXPENSE, is_active=True
+            ).order_by('-current_balance')[:10]
 
-        expense_categories = [{
-            'name': acc.name,
-            'amount': float(acc.current_balance or 0),
-        } for acc in expense_accounts]
+            expense_categories = [{
+                'name': acc.name,
+                'amount': float(acc.current_balance or 0),
+            } for acc in expense_accounts]
 
-        return Response({
-            'total_revenue': float(total_revenue),
-            'total_expenses': float(total_expenses),
-            'net_profit': net_profit,
-            'gross_margin': round(gross_margin, 1),
-            'current_ratio': round(current_ratio, 2),
-            'income_expenses': income_expenses,
-            'expense_categories': expense_categories,
-        })
+            return Response({
+                'total_revenue': float(total_revenue),
+                'total_expenses': float(total_expenses),
+                'net_profit': net_profit,
+                'gross_margin': round(gross_margin, 1),
+                'current_ratio': round(current_ratio, 2),
+                'income_expenses': income_expenses,
+                'expense_categories': expense_categories,
+            })
+        except Exception as e:
+            logger.exception('FinancialAnalyticsView.get failed')
+            return Response({'error': 'حدث خطأ في الخادم'}, status=500)
 
 
 @method_decorator(cache_page(300), name='get')
@@ -717,55 +728,58 @@ class HRAnalyticsView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        from hr.models import Employee, Attendance, Department
-        from django.db.models import Avg, Count, Q
+        try:
+            from hr.models import Employee, Attendance, Department
 
-        # Attendance by department - single annotated query
-        today = timezone.now().date()
-        dept_stats = Department.objects.filter(is_active=True).annotate(
-            emp_count=Count('employees', filter=Q(employees__status='active')),
-            present_days=Count(
-                'employees__attendance_records',
-                filter=Q(
-                    employees__attendance_records__date__year=today.year,
-                    employees__attendance_records__date__month=today.month,
-                    employees__attendance_records__status='present'
+            # Attendance by department - single annotated query
+            today = timezone.now().date()
+            dept_stats = Department.objects.filter(is_active=True).annotate(
+                emp_count=Count('employees', filter=Q(employees__status='active')),
+                present_days=Count(
+                    'employees__attendance_records',
+                    filter=Q(
+                        employees__attendance_records__date__year=today.year,
+                        employees__attendance_records__date__month=today.month,
+                        employees__attendance_records__status='present'
+                    )
+                ),
+                today_present=Count(
+                    'employees__attendance_records',
+                    filter=Q(
+                        employees__attendance_records__date=today,
+                        employees__attendance_records__status='present'
+                    )
                 )
-            ),
-            today_present=Count(
-                'employees__attendance_records',
-                filter=Q(
-                    employees__attendance_records__date=today,
-                    employees__attendance_records__status='present'
-                )
-            )
-        ).values('id', 'name', 'emp_count', 'present_days', 'today_present')
+            ).values('id', 'name', 'emp_count', 'present_days', 'today_present')
 
-        attendance_by_dept = []
-        for dept in dept_stats:
-            if dept['emp_count'] == 0:
-                continue
-            rate = min(round((dept['today_present'] / dept['emp_count']) * 100, 1), 100.0) if dept['emp_count'] > 0 else 0.0
-            attendance_by_dept.append({
-                'department': dept['name'],
-                'rate': rate,
-                'employee_count': dept['emp_count'],
+            attendance_by_dept = []
+            for dept in dept_stats:
+                if dept['emp_count'] == 0:
+                    continue
+                rate = min(round((dept['today_present'] / dept['emp_count']) * 100, 1), 100.0) if dept['emp_count'] > 0 else 0.0
+                attendance_by_dept.append({
+                    'department': dept['name'],
+                    'rate': rate,
+                    'employee_count': dept['emp_count'],
+                })
+
+            # Employee distribution
+            emp_dist = Employee.objects.filter(is_active=True).values(
+                'department__name'
+            ).annotate(count=Count('id')).order_by('-count')
+
+            employee_distribution = [
+                {'name': str(e['department__name'] or 'غير محدد'), 'value': e['count']}
+                for e in emp_dist
+            ]
+
+            total_employees = Employee.objects.filter(is_active=True).count()
+
+            return Response({
+                'attendance_by_dept': attendance_by_dept,
+                'employee_distribution': employee_distribution,
+                'total_employees': total_employees,
             })
-
-        # Employee distribution
-        emp_dist = Employee.objects.filter(is_active=True).values(
-            'department__name'
-        ).annotate(count=Count('id')).order_by('-count')
-
-        employee_distribution = [
-            {'name': str(e['department__name'] or 'غير محدد'), 'value': e['count']}
-            for e in emp_dist
-        ]
-
-        total_employees = Employee.objects.filter(is_active=True).count()
-
-        return Response({
-            'attendance_by_dept': attendance_by_dept,
-            'employee_distribution': employee_distribution,
-            'total_employees': total_employees,
-        })
+        except Exception as e:
+            logger.exception('HRAnalyticsView.get failed')
+            return Response({'error': 'حدث خطأ في الخادم'}, status=500)

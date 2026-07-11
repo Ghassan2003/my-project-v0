@@ -8,6 +8,14 @@ import zipfile
 
 from django.core.management.base import BaseCommand
 
+EXTRACT_DIR = '/tmp/erp_restore/'
+
+
+def _is_safe_path(name, extract_to):
+    """Check that a zip member path resolves to within the target directory (zip-slip prevention)."""
+    target = os.path.realpath(os.path.join(extract_to, name))
+    return target.startswith(os.path.realpath(extract_to) + os.sep) or target == os.path.realpath(extract_to)
+
 
 class Command(BaseCommand):
     help = 'Restore database from a backup ZIP file'
@@ -25,12 +33,15 @@ class Command(BaseCommand):
         # Extract ZIP
         extracted = False
         json_file = None
-        os.makedirs('/tmp/erp_restore/', exist_ok=True)
+        os.makedirs(EXTRACT_DIR, exist_ok=True)
         with zipfile.ZipFile(backup_file, 'r') as zf:
             for name in zf.namelist():
                 if name.endswith('.json'):
-                    zf.extract(name, '/tmp/erp_restore/')
-                    json_file = f'/tmp/erp_restore/{name}'
+                    if not _is_safe_path(name, EXTRACT_DIR):
+                        self.stderr.write(self.style.ERROR(f'Unsafe zip member path: {name}'))
+                        return
+                    zf.extract(name, EXTRACT_DIR)
+                    json_file = os.path.join(EXTRACT_DIR, os.path.basename(name))
                     extracted = True
                     break
 
@@ -50,9 +61,9 @@ class Command(BaseCommand):
         # Clean up
         if os.path.exists(json_file):
             os.remove(json_file)
-        if os.path.exists('/tmp/erp_restore/'):
+        if os.path.exists(EXTRACT_DIR):
             try:
-                os.rmdir('/tmp/erp_restore/')
+                os.rmdir(EXTRACT_DIR)
             except OSError:
                 pass
 

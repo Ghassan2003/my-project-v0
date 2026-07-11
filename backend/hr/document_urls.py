@@ -5,8 +5,8 @@ from .enhanced_views import (
 )
 
 urlpatterns = [
-    path('documents/', EmployeeDocumentListView.as_view(), name='document-list'),
-    path('documents/create/', EmployeeDocumentCreateView.as_view(), name='document-create'),
+    path('', EmployeeDocumentListView.as_view(), name='document-list'),
+    path('create/', EmployeeDocumentCreateView.as_view(), name='document-create'),
     path('templates/', DocumentTemplateListView.as_view(), name='template-list'),
     path('templates/<int:pk>/', DocumentTemplateDetailView.as_view(), name='template-detail'),
 ]

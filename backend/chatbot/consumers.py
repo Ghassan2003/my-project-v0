@@ -8,8 +8,37 @@ import logging
 
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
+from django.contrib.auth import get_user_model
 
+from .translations import (
+    CHATBOT_WELCOME,
+    CHATBOT_INVALID_JSON,
+    CHATBOT_EMPTY_MESSAGE,
+    CHATBOT_PROCESSING_ERROR,
+)
+
+User = get_user_model()
 logger = logging.getLogger(__name__)
+
+
+@database_sync_to_async
+def _validate_jwt_token(token_key):
+    """Validate a JWT token string and return the user, or None."""
+    if not token_key:
+        return None
+    try:
+        from rest_framework_simplejwt.authentication import JWTAuthentication
+        from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+        validated_token = JWTAuthentication().get_validated_token(token_key)
+        user_id = validated_token.get('user_id')
+        if not user_id:
+            return None
+        return User.objects.filter(id=user_id, is_active=True).first()
+    except (InvalidToken, TokenError):
+        return None
+    except Exception:
+        logger.exception("Unexpected error validating JWT token in chatbot consumer")
+        return None
 
 
 class ChatbotConsumer(AsyncWebsocketConsumer):
@@ -27,23 +56,34 @@ class ChatbotConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         """Accept the WebSocket connection if the user is authenticated."""
-        user = self.scope.get('user')
+        self.user = None
+        self._authenticated = False
 
+        if self.scope.get('ws_auth_pending'):
+            # No token in URL — accept and wait for first-message auth
+            await self.accept()
+            logger.info('WebSocket connected (awaiting first-message auth)')
+            return
+
+        # Legacy URL-based auth path
+        user = self.scope.get('user')
         if not user or not user.is_authenticated:
             logger.warning('Rejected anonymous WebSocket connection.')
             await self.close(code=4001)
             return
 
         self.user = user
+        self._authenticated = True
+        await self._join_and_welcome()
+
+    async def _join_and_welcome(self):
+        """Join the user's personal chat group and send welcome."""
         self.group_name = f'chatbot_user_{self.user.id}'
 
-        # Join the user's personal chat group
         await self.channel_layer.group_add(
             self.group_name,
             self.channel_name,
         )
-
-        await self.accept()
 
         logger.info(
             'WebSocket connected for user %s (group: %s)',
@@ -51,10 +91,9 @@ class ChatbotConsumer(AsyncWebsocketConsumer):
             self.group_name,
         )
 
-        # Send welcome message
         await self.send(text_data=json.dumps({
             'type': 'system',
-            'message': 'مرحباً بك في المساعد الذكي لنظام ريادة ERP. كيف يمكنني مساعدتك؟',
+            'message': CHATBOT_WELCOME,
         }, ensure_ascii=False))
 
     async def disconnect(self, close_code):
@@ -76,25 +115,45 @@ class ChatbotConsumer(AsyncWebsocketConsumer):
         Handle incoming messages from the client.
 
         Expected JSON format:
-        {
-            "message": "user message text",
-            "conversation_id": 123  (optional)
-        }
+        {"type": "auth", "token": "..."}  — first-message authentication
+        {"message": "...", "conversation_id": 123}  — chat message
         """
         try:
             data = json.loads(text_data)
         except json.JSONDecodeError:
-            await self.send(text_data=json.dumps({
-                'type': 'error',
-                'message': 'صيغة الرسالة غير صالحة. يرجى إرسال JSON صحيح.',
-            }, ensure_ascii=False))
+            if self._authenticated:
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': CHATBOT_INVALID_JSON,
+                }, ensure_ascii=False))
+            else:
+                await self.close(code=4002)
             return
 
+        # Handle first-message JWT auth
+        if not self._authenticated:
+            if data.get('type') == 'auth' and data.get('token'):
+                user = await _validate_jwt_token(data['token'])
+                if user:
+                    self.user = user
+                    self._authenticated = True
+                    await self._join_and_welcome()
+                else:
+                    await self.send(text_data=json.dumps({
+                        'type': 'auth_failed',
+                        'message': 'Invalid or expired token',
+                    }, ensure_ascii=False))
+                    await self.close(code=4001)
+            else:
+                await self.close(code=4002)
+            return
+
+        # Authenticated — process chat message
         message_text = data.get('message', '').strip()
         if not message_text:
             await self.send(text_data=json.dumps({
                 'type': 'error',
-                'message': 'لا يمكن إرسال رسالة فارغة.',
+                'message': CHATBOT_EMPTY_MESSAGE,
             }, ensure_ascii=False))
             return
 
@@ -121,7 +180,7 @@ class ChatbotConsumer(AsyncWebsocketConsumer):
             )
             await self.send(text_data=json.dumps({
                 'type': 'error',
-                'message': 'حدث خطأ أثناء معالجة رسالتك. يرجى المحاولة لاحقاً.',
+                'message': CHATBOT_PROCESSING_ERROR,
             }, ensure_ascii=False))
 
     @database_sync_to_async

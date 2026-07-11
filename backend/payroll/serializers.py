@@ -4,6 +4,8 @@ Handles PayrollPeriod, PayrollRecord, SalaryAdvance, EmployeeLoan, and EndOfServ
 data transformation.
 """
 
+from decimal import Decimal
+
 from rest_framework import serializers
 from .models import (
     PayrollPeriod,
@@ -95,7 +97,8 @@ class PayrollRecordListSerializer(serializers.ModelSerializer):
         model = PayrollRecord
         fields = (
             'id', 'period', 'period_name', 'employee', 'employee_name',
-            'employee_number', 'department_name', 'basic_salary',
+            'employee_number', 'department_name', 'status_display',
+            'basic_salary',
             'housing_allowance', 'transport_allowance', 'food_allowance',
             'overtime_hours', 'overtime_amount', 'bonus', 'commission',
             'deductions_gosi', 'deductions_tax', 'deductions_absence',
@@ -147,6 +150,11 @@ class PayrollRecordCreateSerializer(serializers.ModelSerializer):
             )
         return attrs
 
+    def create(self, validated_data):
+        instance = super().create(validated_data)
+        instance.recalculate()
+        return instance
+
 
 class PayrollRecordUpdateSerializer(serializers.ModelSerializer):
     """Serializer for updating a payroll record."""
@@ -161,6 +169,11 @@ class PayrollRecordUpdateSerializer(serializers.ModelSerializer):
             'deductions_other_description', 'payment_method',
             'payment_date', 'bank_reference', 'notes',
         )
+
+    def update(self, instance, validated_data):
+        instance = super().update(instance, validated_data)
+        instance.recalculate()
+        return instance
 
 
 # =============================================
@@ -241,17 +254,22 @@ class EmployeeLoanListSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source='employee.department.name', read_only=True, default=None)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     approved_by_name = serializers.CharField(source='approved_by.username', read_only=True, default=None)
+    remaining_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = EmployeeLoan
         fields = (
             'id', 'employee', 'employee_name', 'employee_number',
             'department_name', 'amount', 'monthly_installment', 'months',
-            'months_remaining', 'purpose', 'status', 'status_display',
+            'months_remaining', 'remaining_amount', 'purpose', 'status', 'status_display',
             'approved_by', 'approved_by_name', 'approved_at',
             'start_date', 'end_date', 'notes', 'created_at', 'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
+
+    def get_remaining_amount(self, obj):
+        months_paid = (obj.months or 0) - (obj.months_remaining or 0)
+        return obj.amount - (months_paid * obj.monthly_installment)
 
 
 class EmployeeLoanCreateSerializer(serializers.ModelSerializer):
@@ -318,6 +336,14 @@ class EndOfServiceBenefitListSerializer(serializers.ModelSerializer):
 class EndOfServiceBenefitCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating an end of service benefit."""
 
+    years_of_service = serializers.DecimalField(max_digits=6, decimal_places=2, required=False, default=Decimal('0'))
+    total_service_days = serializers.IntegerField(required=False, default=0)
+    last_salary = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, default=Decimal('0'))
+    total_benefit = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, default=Decimal('0'))
+    deduction_amount = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, default=Decimal('0'))
+    net_benefit = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, default=Decimal('0'))
+    calculation_date = serializers.DateField(required=False, default=None)
+
     class Meta:
         model = EndOfServiceBenefit
         fields = (
@@ -327,12 +353,15 @@ class EndOfServiceBenefitCreateSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, attrs):
-        if attrs['years_of_service'] <= 0:
-            raise serializers.ValidationError('سنوات الخدمة يجب أن تكون أكبر من صفر')
-        if attrs['total_service_days'] <= 0:
-            raise serializers.ValidationError('أيام الخدمة يجب أن تكون أكبر من صفر')
-        if attrs['total_benefit'] < 0:
-            raise serializers.ValidationError('إجمالي المكافأة يجب أن يكون صفر أو أكبر')
+        if attrs.get('years_of_service', 0) <= 0:
+            attrs['years_of_service'] = Decimal('0')
+        if attrs.get('total_service_days', 0) <= 0:
+            attrs['total_service_days'] = 0
+        if attrs.get('total_benefit', 0) < 0:
+            attrs['total_benefit'] = Decimal('0')
+        if attrs.get('calculation_date') is None:
+            from datetime import date
+            attrs['calculation_date'] = date.today()
         return attrs
 
 

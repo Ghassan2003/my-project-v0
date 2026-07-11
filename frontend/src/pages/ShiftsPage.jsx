@@ -30,24 +30,9 @@ const DAY_KEYS = {
   sun: 'sunday',
 };
 
-const DAY_AR = {
-  mon: 'الاثنين',
-  tue: 'الثلاثاء',
-  wed: 'الأربعاء',
-  thu: 'الخميس',
-  fri: 'الجمعة',
-  sat: 'السبت',
-  sun: 'الأحد',
-};
-
-const DAY_EN = {
-  mon: 'Mon',
-  tue: 'Tue',
-  wed: 'Wed',
-  thu: 'Thu',
-  fri: 'Fri',
-  sat: 'Sat',
-  sun: 'Sun',
+const DAY_KEY_MAP = {
+  mon: 'shift_mon', tue: 'shift_tue', wed: 'shift_wed', thu: 'shift_thu',
+  fri: 'shift_fri', sat: 'shift_sat', sun: 'shift_sun',
 };
 
 const emptyShiftForm = {
@@ -69,7 +54,7 @@ const emptyAssignmentForm = {
 };
 
 export default function ShiftsPage() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { isHR } = useAuth();
   const canManage = isHR;
 
@@ -128,7 +113,7 @@ export default function ShiftsPage() {
     try {
       const res = await employeesAPI.list({ page_size: 500 });
       setEmployees(res.data.results || res.data || []);
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   // ── Effects ──────────────────────────────────────────────────────────────
@@ -142,10 +127,7 @@ export default function ShiftsPage() {
   }, [activeTab, search, filterStatus]);
 
   // ── Day helpers ──────────────────────────────────────────────────────────
-  const getDayLabel = (dayKey) => {
-    if (locale === 'ar') return DAY_AR[dayKey] || dayKey;
-    return DAY_EN[dayKey] || dayKey;
-  };
+  const getDayLabel = (dayKey) => t(DAY_KEY_MAP[dayKey]) || dayKey;
 
   const toggleDay = (dayKey) => {
     setShiftForm((prev) => {
@@ -270,11 +252,11 @@ export default function ShiftsPage() {
   const activeShifts = shifts.filter((s) => s.is_active !== false);
   const getEmployeeName = (empId) => {
     const emp = employees.find((e) => e.id === empId);
-    return emp ? emp.full_name : (locale === 'ar' ? 'غير معروف' : 'Unknown');
+    return emp ? emp.full_name : t('shift_unknown');
   };
   const getShiftName = (shiftId) => {
     const shift = shifts.find((s) => s.id === shiftId);
-    return shift ? shift.name : (locale === 'ar' ? 'غير معروف' : 'Unknown');
+    return shift ? shift.name : t('shift_unknown');
   };
 
   // ── Tabs config ─────────────────────────────────────────────────────────
@@ -294,8 +276,8 @@ export default function ShiftsPage() {
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
             {activeTab === 'shifts'
-              ? (locale === 'ar' ? 'إدارة الورديات وأنواعها' : 'Manage work shifts and schedules')
-              : (locale === 'ar' ? 'توزيع الموظفين على الورديات' : 'Assign employees to shifts')}
+              ? t('shift_subtitle')
+              : t('shift_assignSubtitle')}
           </p>
         </div>
         <div className="flex gap-2">
@@ -436,12 +418,12 @@ export default function ShiftsPage() {
                         {shift.is_night ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
                             <Moon className="w-3 h-3" />
-                            {locale === 'ar' ? 'ليلي' : 'Night'}
+                            {t('shift_night')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
                             <Sun className="w-3 h-3" />
-                            {locale === 'ar' ? 'صباحي' : 'Day'}
+                            {t('shift_day')}
                           </span>
                         )}
                       </td>
@@ -551,7 +533,7 @@ export default function ShiftsPage() {
                       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
                         {assignment.end_date || (
                           <span className="text-xs text-gray-400 dark:text-gray-500">
-                            {locale === 'ar' ? 'مستمر' : 'Ongoing'}
+                            {t('shift_ongoing')}
                           </span>
                         )}
                       </td>
@@ -641,7 +623,7 @@ export default function ShiftsPage() {
                     setShiftForm({ ...shiftForm, name: e.target.value })
                   }
                   required
-                  placeholder={locale === 'ar' ? 'مثال: وردية الصباح' : 'e.g. Morning Shift'}
+                  placeholder={t('shift_namePlaceholder')}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                 />
               </div>
@@ -861,8 +843,8 @@ export default function ShiftsPage() {
                     <option key={shift.id} value={shift.id}>
                       {shift.name}
                       {shift.is_night
-                        ? ` (${locale === 'ar' ? 'ليلي' : 'Night'})`
-                        : ` (${locale === 'ar' ? 'صباحي' : 'Day'})`}
+                        ? ` (${t('shift_night')})`
+                        : ` (${t('shift_day')})`}
                       {' – '}
                       {shift.start_time} - {shift.end_time}
                     </option>
@@ -906,9 +888,7 @@ export default function ShiftsPage() {
                     className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                   />
                   <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                    {locale === 'ar'
-                      ? 'اتركه فارغاً للتكوين المستمر'
-                      : 'Leave empty for ongoing assignment'}
+                    {t('shift_endDateHint')}
                   </p>
                 </div>
               </div>

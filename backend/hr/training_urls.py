@@ -1,4 +1,5 @@
 from django.urls import path
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -11,9 +12,10 @@ from .enhanced_views import (
 )
 
 
-class TrainingOverviewView(APIView):
+class TrainingOverviewView(PermissionRequiredMixin, APIView):
     """Returns available training sub-endpoints."""
-    permission_classes = [IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'view'
 
     def get(self, request):
         return Response({

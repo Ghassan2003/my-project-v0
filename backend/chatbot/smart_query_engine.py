@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 
 from django.db import connection
 
+from .translations import QUERY_ENGINE_UNSUPPORTED, QUERY_ENGINE_SQL_ERROR
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,23 +37,23 @@ class SmartQueryEngine:
         """Process a natural language query and return a formatted Arabic response."""
         try:
             if intent == 'sales_query':
-                return self._handle_sales_query(query_text)
+                return self._handle_sales_query(query_text, company_context)
             elif intent == 'hr_query':
-                return self._handle_hr_query(query_text)
+                return self._handle_hr_query(query_text, company_context)
             elif intent == 'financial_query':
-                return self._handle_financial_query(query_text)
+                return self._handle_financial_query(query_text, company_context)
             elif intent == 'purchases_query':
-                return self._handle_purchases_query(query_text)
+                return self._handle_purchases_query(query_text, company_context)
             elif intent == 'crm_query':
-                return self._handle_crm_query(query_text)
+                return self._handle_crm_query(query_text, company_context)
             elif intent == 'projects_query':
-                return self._handle_projects_query(query_text)
+                return self._handle_projects_query(query_text, company_context)
             elif intent == 'pos_query':
-                return self._handle_pos_query(query_text)
+                return self._handle_pos_query(query_text, company_context)
             elif intent == 'payroll_query':
-                return self._handle_payroll_query(query_text)
+                return self._handle_payroll_query(query_text, company_context)
             else:
-                return 'عذراً، لم أتمكن من معالجة هذا الاستعلام. يرجى التواصل مع المسؤول.'
+                return QUERY_ENGINE_UNSUPPORTED
 
         except Exception as exc:
             logger.error(
@@ -61,34 +63,73 @@ class SmartQueryEngine:
                 str(exc),
                 exc_info=True,
             )
-            return 'عذراً، حدث خطأ أثناء تنفيذ الاستعلام. يرجى المحاولة لاحقاً.'
+            return QUERY_ENGINE_SQL_ERROR
+
+    # ── Company Filtering Infrastructure ────────────────────────────────────
+    # When multi-company support is implemented, each _query_* method should
+    # call self._company_where_clause() and append the result to its SQL.
+    # Example:
+    #     WHERE DATE(created_at) = CURRENT_DATE {self._company_where_clause(company_context)}
+    #
+    # The company_context dict is expected to contain:
+    #     {'company_id': int, 'company_name': str}
+    #
+    # Tables that will need company_id filtering (when the column exists):
+    #     sales_salesorder, purchases_purchaseorder, hr_employee,
+    #     pos_possale, payroll_payrollrecord, crm_lead, projects_project
+
+    @staticmethod
+    def _company_where_clause(company_context, has_where=False):
+        """
+        Return a SQL WHERE/AND fragment for company filtering.
+
+        Args:
+            company_context: Dict with optional 'company_id' key.
+            has_where: If True, the query already has a WHERE clause so
+                return 'AND company_id = <id>'. If False, return
+                'WHERE company_id = <id>' (for queries without WHERE).
+
+        Returns:
+            str: 'AND/WHERE company_id = <id>' if company_context has company_id,
+                 otherwise an empty string.
+
+        Usage in queries:
+            WHERE some_condition {self._company_where_clause(ctx, has_where=True)}
+            FROM table {self._company_where_clause(ctx, has_where=False)}
+        """
+        company_id = company_context.get('company_id') if company_context else None
+        if company_id:
+            prefix = 'AND' if has_where else 'WHERE'
+            return f'{prefix} company_id = {int(company_id)}'
+        return ''
 
     # ── Sales Queries ──────────────────────────────────────────────────
 
-    def _handle_sales_query(self, query_text):
+    def _handle_sales_query(self, query_text, company_context=None):
         """Handle sales-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['اليوم', 'يوم']):
-            return self._query_sales_today()
+            return self._query_sales_today(company_context)
         elif any(kw in query_text_lower for kw in ['الشهر', 'شهري']):
-            return self._query_sales_this_month()
+            return self._query_sales_this_month(company_context)
         elif any(kw in query_text_lower for kw in ['أفضل', 'أكثر', 'المنتجات']):
-            return self._query_top_products()
+            return self._query_top_products(company_context)
         elif any(kw in query_text_lower for kw in ['فواتير', 'عدد الفواتير']):
-            return self._query_invoice_count()
+            return self._query_invoice_count(company_context)
         elif any(kw in query_text_lower for kw in ['عميل', 'عملاء']):
-            return self._query_customers_count()
+            return self._query_customers_count(company_context)
         else:
-            return self._query_sales_summary()
+            return self._query_sales_summary(company_context)
 
-    def _query_sales_today(self):
+    def _query_sales_today(self, company_context=None):
         """Get total sales for today."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total
                 FROM sales_salesorder
-                WHERE DATE(created_at) = CURRENT_DATE
+                WHERE DATE(created_at) = CURRENT_DATE {company_clause}
             """)
             row = cursor.fetchone()
             count, total = (row[0], float(row[1])) if row else (0, 0)
@@ -99,13 +140,14 @@ class SmartQueryEngine:
             f'• إجمالي المبيعات: {total:,.2f} ريال'
         )
 
-    def _query_sales_this_month(self):
+    def _query_sales_this_month(self, company_context=None):
         """Get total sales for the current month."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as total
                 FROM sales_salesorder
-                WHERE strftime('%%Y-%%m', created_at) = strftime('%%Y-%%m', CURRENT_DATE)
+                WHERE TO_CHAR(created_at, 'YYYY-MM') = TO_CHAR(CURRENT_DATE, 'YYYY-MM') {company_clause}
             """)
             row = cursor.fetchone()
             count, total = (row[0], float(row[1])) if row else (0, 0)
@@ -116,7 +158,7 @@ class SmartQueryEngine:
             f'• إجمالي المبيعات: {total:,.2f} ريال'
         )
 
-    def _query_top_products(self):
+    def _query_top_products(self, company_context=None):
         """Get the top 5 best-selling products."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -137,16 +179,17 @@ class SmartQueryEngine:
 
         return '\n'.join(lines)
 
-    def _query_invoice_count(self):
+    def _query_invoice_count(self, company_context=None):
         """Get total number of invoices."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) FROM sales_salesorder")
+            cursor.execute(f"SELECT COUNT(*) FROM sales_salesorder {company_clause}")
             row = cursor.fetchone()
             count = row[0] if row else 0
 
         return f'📄 إجمالي عدد أوامر البيع في النظام: **{count}** أمر.'
 
-    def _query_customers_count(self):
+    def _query_customers_count(self, company_context=None):
         """Get total number of customers."""
         with connection.cursor() as cursor:
             cursor.execute("SELECT COUNT(*) FROM sales_customer")
@@ -155,15 +198,17 @@ class SmartQueryEngine:
 
         return f'👥 إجمالي عدد العملاء في النظام: **{count}** عميل.'
 
-    def _query_sales_summary(self):
+    def _query_sales_summary(self, company_context=None):
         """Get general sales summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as total_invoices,
                     COALESCE(SUM(total_amount), 0) as total_amount,
                     COALESCE(AVG(total_amount), 0) as avg_amount
                 FROM sales_salesorder
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -180,34 +225,35 @@ class SmartQueryEngine:
 
     # ── HR Queries ─────────────────────────────────────────────────────
 
-    def _handle_hr_query(self, query_text):
+    def _handle_hr_query(self, query_text, company_context=None):
         """Handle HR-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['عدد', 'كم موظف', 'موظفين']):
-            return self._query_employee_count()
-        elif any(kw in query_text_lower for kw in ['إجازة', 'إجازات', 'غياب', 'غيابات']):
-            return self._query_leave_summary()
-        elif any(kw in query_text_lower for kw in ['حضور', 'تأخير', 'حاضر']):
-            return self._query_attendance_summary()
+            return self._query_employee_count(company_context)
+        elif any(kw in query_text_lower for kw in ['إجازة', 'إجازات']):
+            return self._query_leave_summary(company_context)
+        elif any(kw in query_text_lower for kw in ['حضور', 'تأخير', 'حاضر', 'غياب', 'غيابات']):
+            return self._query_attendance_summary(company_context)
         elif any(kw in query_text_lower for kw in ['قسم', 'أقسام', 'هيكل']):
-            return self._query_departments_summary()
+            return self._query_departments_summary(company_context)
         else:
-            return self._query_hr_summary()
+            return self._query_hr_summary(company_context)
 
-    def _query_employee_count(self):
+    def _query_employee_count(self, company_context=None):
         """Get total number of employees."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*) FROM hr_employee
-                WHERE is_active = true
+                WHERE is_active = true {company_clause}
             """)
             row = cursor.fetchone()
             count = row[0] if row else 0
 
         return f'👥 إجمالي عدد الموظفين النشطين في النظام: **{count}** موظف.'
 
-    def _query_leave_summary(self):
+    def _query_leave_summary(self, company_context=None):
         """Get leave/absence summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -230,7 +276,7 @@ class SmartQueryEngine:
             f'• مرفوضة: {rejected}'
         )
 
-    def _query_attendance_summary(self):
+    def _query_attendance_summary(self, company_context=None):
         """Get attendance summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -255,7 +301,7 @@ class SmartQueryEngine:
             f'• متأخر: {late}'
         )
 
-    def _query_departments_summary(self):
+    def _query_departments_summary(self, company_context=None):
         """Get departments summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -277,12 +323,11 @@ class SmartQueryEngine:
 
         return '\n'.join(lines)
 
-    def _query_hr_summary(self):
+    def _query_hr_summary(self, company_context=None):
         """Get general HR summary."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT COUNT(*) FROM hr_employee WHERE is_active = true
-            """)
+            cursor.execute(f"SELECT COUNT(*) FROM hr_employee WHERE is_active = true {company_clause}")
             row = cursor.fetchone()
             total = row[0] if row else 0
 
@@ -294,22 +339,22 @@ class SmartQueryEngine:
 
     # ── Financial Queries ──────────────────────────────────────────────
 
-    def _handle_financial_query(self, query_text):
+    def _handle_financial_query(self, query_text, company_context=None):
         """Handle financial-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['ربح', 'أرباح', 'صافي']):
-            return self._query_profit_summary()
+            return self._query_profit_summary(company_context)
         elif any(kw in query_text_lower for kw in ['مصروف', 'مصاريف', 'مصروفات', 'تكلفة', 'تكاليف']):
-            return self._query_expenses_summary()
+            return self._query_expenses_summary(company_context)
         elif any(kw in query_text_lower for kw in ['إيراد', 'إيرادات', 'دخل']):
-            return self._query_revenue_summary()
+            return self._query_revenue_summary(company_context)
         elif any(kw in query_text_lower for kw in ['ميزانية', 'ميزان', 'الميزانية العمومية']):
-            return self._query_balance_sheet_summary()
+            return self._query_balance_sheet_summary(company_context)
         else:
-            return self._query_financial_summary()
+            return self._query_financial_summary(company_context)
 
-    def _query_profit_summary(self):
+    def _query_profit_summary(self, company_context=None):
         """Get profit summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -335,7 +380,7 @@ class SmartQueryEngine:
             f'• صافي الربح: {profit:,.2f} ريال'
         )
 
-    def _query_expenses_summary(self):
+    def _query_expenses_summary(self, company_context=None):
         """Get expenses summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -361,13 +406,14 @@ class SmartQueryEngine:
 
         return '\n'.join(lines)
 
-    def _query_revenue_summary(self):
+    def _query_revenue_summary(self, company_context=None):
         """Get revenue summary."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COALESCE(SUM(total_amount), 0)
                 FROM sales_salesorder
-                WHERE strftime('%%Y-%%m', created_at) = strftime('%%Y-%%m', CURRENT_DATE)
+                WHERE TO_CHAR(created_at, 'YYYY-MM') = TO_CHAR(CURRENT_DATE, 'YYYY-MM') {company_clause}
             """)
             row = cursor.fetchone()
             revenue = float(row[0]) if row else 0
@@ -378,7 +424,7 @@ class SmartQueryEngine:
             f'لمزيد من التفاصيل، راجع وحدة المحاسبة في النظام.'
         )
 
-    def _query_balance_sheet_summary(self):
+    def _query_balance_sheet_summary(self, company_context=None):
         """Get balance sheet summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -412,12 +458,11 @@ class SmartQueryEngine:
 
         return '\n'.join(lines)
 
-    def _query_financial_summary(self):
+    def _query_financial_summary(self, company_context=None):
         """Get general financial summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT COALESCE(SUM(total_amount), 0) FROM sales_salesorder
-            """)
+            cursor.execute(f"SELECT COALESCE(SUM(total_amount), 0) FROM sales_salesorder {company_clause}")
             row = cursor.fetchone()
             total_sales = float(row[0]) if row else 0
 
@@ -430,27 +475,29 @@ class SmartQueryEngine:
 
     # ── Purchases Queries ──────────────────────────────────────────────
 
-    def _handle_purchases_query(self, query_text):
+    def _handle_purchases_query(self, query_text, company_context=None):
         """Handle purchases-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['مورد', 'موردين', 'الموردين']):
-            return self._query_suppliers_summary()
+            return self._query_suppliers_summary(company_context)
         elif any(kw in query_text_lower for kw in ['معلقة', 'معلق', 'قيد الانتظار']):
-            return self._query_pending_purchase_orders()
+            return self._query_pending_purchase_orders(company_context)
         elif any(kw in query_text_lower for kw in ['مستلمة', 'مستلم', 'تم الاستلام']):
-            return self._query_received_purchase_orders()
+            return self._query_received_purchase_orders(company_context)
         else:
-            return self._query_purchases_summary()
+            return self._query_purchases_summary(company_context)
 
-    def _query_purchases_summary(self):
+    def _query_purchases_summary(self, company_context=None):
         """Get general purchases summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as total_orders,
                     COALESCE(SUM(total_amount), 0) as total_amount
                 FROM purchases_purchaseorder
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -465,7 +512,7 @@ class SmartQueryEngine:
             f'• راجع وحدة المشتريات والاستيراد والتصدير لمزيد من التفاصيل.'
         )
 
-    def _query_suppliers_summary(self):
+    def _query_suppliers_summary(self, company_context=None):
         """Get suppliers summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -480,13 +527,14 @@ class SmartQueryEngine:
             f'• يمكنك الاطلاع على التقييمات في وحدة التحليلات الذكية.'
         )
 
-    def _query_pending_purchase_orders(self):
-        """Get pending purchase orders."""
+    def _query_pending_purchase_orders(self, company_context=None):
+        """Get pending (draft) purchase orders."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
                 FROM purchases_purchaseorder
-                WHERE status = 'pending'
+                WHERE status = 'draft' {company_clause}
             """)
             row = cursor.fetchone()
             count, amount = (row[0], float(row[1])) if row else (0, 0)
@@ -497,13 +545,14 @@ class SmartQueryEngine:
             f'• إجمالي القيمة: {amount:,.2f} ريال'
         )
 
-    def _query_received_purchase_orders(self):
+    def _query_received_purchase_orders(self, company_context=None):
         """Get received purchase orders."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
                 FROM purchases_purchaseorder
-                WHERE status IN ('received', 'partial')
+                WHERE status IN ('received', 'partial') {company_clause}
             """)
             row = cursor.fetchone()
             count, amount = (row[0], float(row[1])) if row else (0, 0)
@@ -516,31 +565,30 @@ class SmartQueryEngine:
 
     # ── CRM Queries ───────────────────────────────────────────────────
 
-    def _handle_crm_query(self, query_text):
+    def _handle_crm_query(self, query_text, company_context=None):
         """Handle CRM-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['فرص', 'فرصة', 'خط أنبوب']):
-            return self._query_crm_pipeline()
+            return self._query_crm_pipeline(company_context)
         elif any(kw in query_text_lower for kw in ['تذك', 'دعم', 'شكوى', 'مشكلة']):
-            return self._query_crm_tickets()
+            return self._query_crm_tickets(company_context)
         elif any(kw in query_text_lower for kw in ['عميل', 'عملاء', 'محتمل', 'segment']):
-            return self._query_crm_leads()
+            return self._query_crm_leads(company_context)
         else:
-            return self._query_crm_summary()
+            return self._query_crm_summary(company_context)
 
-    def _query_crm_pipeline(self):
+    def _query_crm_pipeline(self, company_context=None):
         """Get CRM sales pipeline summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT
-                    COALESCE(stage, 'غير محدد') as stage,
+                    COALESCE(pipeline_stage, 'غير محدد') as stage,
                     COUNT(*) as count,
-                    COALESCE(SUM(estimated_value), 0) as value
+                    COALESCE(SUM(value), 0) as total_value
                 FROM crm_lead
-                WHERE is_active = true
-                GROUP BY stage
-                ORDER BY value DESC
+                GROUP BY pipeline_stage
+                ORDER BY total_value DESC
             """)
             rows = cursor.fetchall()
 
@@ -548,13 +596,12 @@ class SmartQueryEngine:
             return 'لا تتوفر بيانات عن خط أنبوب المبيعات حالياً.'
 
         stage_labels = {
-            'new': 'جديد',
-            'contacted': 'تم التواصل',
+            'lead': 'عميل محتمل',
             'qualified': 'مؤهل',
             'proposal': 'عرض سعر',
             'negotiation': 'تفاوض',
-            'won': 'مكتسب',
-            'lost': 'مفقود',
+            'closed_won': 'مكتسب',
+            'closed_lost': 'مفقود',
         }
 
         lines = ['🎯 **خط أنبوب المبيعات:**']
@@ -567,12 +614,12 @@ class SmartQueryEngine:
         lines.append(f'\n💰 **إجمالي قيمة الفرص: {total_value:,.2f} ريال**')
         return '\n'.join(lines)
 
-    def _query_crm_tickets(self):
+    def _query_crm_tickets(self, company_context=None):
         """Get CRM support tickets summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT
-                    COALESCE(status, 'open') as status,
+                    COALESCE(status, 'new') as status,
                     COUNT(*) as count
                 FROM crm_ticket
                 GROUP BY status
@@ -583,10 +630,12 @@ class SmartQueryEngine:
             return 'لا تتوفر تذاكر دعم حالياً.'
 
         status_labels = {
-            'open': 'مفتوحة',
+            'new': 'جديدة',
             'in_progress': 'قيد التنفيذ',
+            'pending_customer': 'بانتظار العميل',
             'resolved': 'محلولة',
             'closed': 'مغلقة',
+            'reopened': 'مُعاد فتحها',
         }
 
         lines = ['🎫 **تذاكر الدعم:**']
@@ -596,15 +645,17 @@ class SmartQueryEngine:
 
         return '\n'.join(lines)
 
-    def _query_crm_leads(self):
+    def _query_crm_leads(self, company_context=None):
         """Get CRM leads summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as total,
-                    COUNT(CASE WHEN status = 'active' OR status = 'new' THEN 1 ELSE 0 END) as active,
+                    COUNT(CASE WHEN status IN ('new', 'contacted', 'qualified', 'proposal', 'negotiation') THEN 1 END) as active,
                     COALESCE(SUM(value), 0) as total_value
                 FROM crm_lead
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -620,10 +671,11 @@ class SmartQueryEngine:
             f'• إجمالي القيمة المقدرة: {float(value):,.2f} ريال'
         )
 
-    def _query_crm_summary(self):
+    def _query_crm_summary(self, company_context=None):
         """Get general CRM summary."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) FROM crm_lead WHERE status IN ('new', 'active', 'qualified', 'proposal')")
+            cursor.execute(f"SELECT COUNT(*) FROM crm_lead WHERE status IN ('new', 'contacted', 'qualified', 'proposal', 'negotiation') {company_clause}")
             row = cursor.fetchone()
             leads = row[0] if row else 0
 
@@ -635,28 +687,30 @@ class SmartQueryEngine:
 
     # ── Projects Queries ───────────────────────────────────────────────
 
-    def _handle_projects_query(self, query_text):
+    def _handle_projects_query(self, query_text, company_context=None):
         """Handle projects-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['نشط', 'نشطة', 'جاري', 'قيد التنفيذ']):
-            return self._query_active_projects()
+            return self._query_active_projects(company_context)
         elif any(kw in query_text_lower for kw in ['مخاطر', 'خطر']):
-            return self._query_project_risks()
+            return self._query_project_risks(company_context)
         elif any(kw in query_text_lower for kw in ['ميزانية', 'تكلفة', 'تكلفة المشروع']):
-            return self._query_project_budgets()
+            return self._query_project_budgets(company_context)
         else:
-            return self._query_projects_summary()
+            return self._query_projects_summary(company_context)
 
-    def _query_active_projects(self):
+    def _query_active_projects(self, company_context=None):
         """Get active projects."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(CASE WHEN status = 'active' THEN 1 END) as active,
                     COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed,
                     COUNT(CASE WHEN status = 'on_hold' THEN 1 END) as on_hold
                 FROM projects_project
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -671,15 +725,16 @@ class SmartQueryEngine:
             f'• متوقفة: {on_hold}'
         )
 
-    def _query_project_risks(self):
+    def _query_project_risks(self, company_context=None):
         """Get project risks summary."""
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT
-                    COALESCE(severity, 'medium') as severity,
-                    COUNT(*) as count
+                    COALESCE(category, 'operational') as category,
+                    COUNT(*) as count,
+                    COALESCE(AVG(impact), 0) as avg_impact
                 FROM projects_projectrisk
-                GROUP BY severity
+                GROUP BY category
                 ORDER BY count DESC
             """)
             rows = cursor.fetchall()
@@ -687,23 +742,33 @@ class SmartQueryEngine:
         if not rows:
             return 'لا تتوفر بيانات عن مخاطر المشاريع حالياً.'
 
-        severity_labels = {'low': 'منخفض', 'medium': 'متوسط', 'high': 'مرتفع', 'critical': 'حرج'}
+        category_labels = {
+            'financial': 'مالي',
+            'operational': 'تشغيلي',
+            'technical': 'تقني',
+            'regulatory': 'تنظيمي',
+            'environmental': 'بيئي',
+            'schedule': 'جدول زمني',
+            'resource': 'موارد',
+        }
         lines = ['⚠️ **مخاطر المشاريع:**']
-        for severity_val, count in rows:
-            label = severity_labels.get(severity_val, severity_val)
-            lines.append(f'• {label}: {count} خطر')
+        for cat, count, avg_impact in rows:
+            label = category_labels.get(cat, cat)
+            lines.append(f'• {label}: {count} خطر (متوسط التأثير: {float(avg_impact):.1f}/5)')
 
         return '\n'.join(lines)
 
-    def _query_project_budgets(self):
+    def _query_project_budgets(self, company_context=None):
         """Get project budget overview."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as total,
                     COALESCE(SUM(budget), 0) as total_budget,
                     COALESCE(SUM(spent), 0) as total_spent
                 FROM projects_project
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -721,10 +786,11 @@ class SmartQueryEngine:
             f'• المتبقي: {remaining:,.2f} ريال'
         )
 
-    def _query_projects_summary(self):
+    def _query_projects_summary(self, company_context=None):
         """Get general projects summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) FROM projects_project")
+            cursor.execute(f"SELECT COUNT(*) FROM projects_project {company_clause}")
             row = cursor.fetchone()
             total = row[0] if row else 0
 
@@ -736,26 +802,27 @@ class SmartQueryEngine:
 
     # ── POS Queries ───────────────────────────────────────────────────
 
-    def _handle_pos_query(self, query_text):
+    def _handle_pos_query(self, query_text, company_context=None):
         """Handle POS-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['اليوم', 'يوم']):
-            return self._query_pos_today()
+            return self._query_pos_today(company_context)
         elif any(kw in query_text_lower for kw in ['منتج', 'أكثر طلب']):
-            return self._query_pos_top_products()
+            return self._query_pos_top_products(company_context)
         else:
-            return self._query_pos_summary()
+            return self._query_pos_summary(company_context)
 
-    def _query_pos_today(self):
+    def _query_pos_today(self, company_context=None):
         """Get POS sales for today."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as count,
                     COALESCE(SUM(total_amount), 0) as total
                 FROM pos_possale
-                WHERE DATE(created_at) = CURRENT_DATE
+                WHERE DATE(created_at) = CURRENT_DATE {company_clause}
             """)
             row = cursor.fetchone()
             count, total = (row[0], float(row[1])) if row else (0, 0)
@@ -766,37 +833,23 @@ class SmartQueryEngine:
             f'• إجمالي المبيعات: {total:,.2f} ريال'
         )
 
-    def _query_pos_top_products(self):
-        """Get POS top selling products."""
-        with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT
-                    product_name,
-                    COALESCE(SUM(quantity), 0) as qty
-                FROM pos_saleitem
-                GROUP BY product_name
-                ORDER BY qty DESC
-                LIMIT 5
-            """)
-            rows = cursor.fetchall()
+    def _query_pos_top_products(self, company_context=None):
+        """Get POS top selling products.
+        """
+        # POS items are stored as JSONField on POSSale, not in a separate table.
+        # We use a fallback message since JSON aggregation varies by database.
+        return 'لا تتوفر بيانات تفصيلية عن المنتجات الأكثر طلباً في نقاط البيع. راجع تقارير نقاط البيع في النظام.'
 
-        if not rows:
-            return 'لا تتوفر بيانات عن المنتجات الأكثر طلباً في نقاط البيع.'
-
-        lines = ['🛍️ **أفضل 5 منتجات في نقاط البيع:**']
-        for i, (name, qty) in enumerate(rows, 1):
-            lines.append(f'{i}. {name} — {int(qty)} وحدة')
-
-        return '\n'.join(lines)
-
-    def _query_pos_summary(self):
+    def _query_pos_summary(self, company_context=None):
         """Get general POS summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as count,
                     COALESCE(SUM(total_amount), 0) as total
                 FROM pos_possale
+                {company_clause}
             """)
             row = cursor.fetchone()
             count, total = (row[0], float(row[1])) if row else (0, 0)
@@ -809,25 +862,27 @@ class SmartQueryEngine:
 
     # ── Payroll Queries ───────────────────────────────────────────────
 
-    def _handle_payroll_query(self, query_text):
+    def _handle_payroll_query(self, query_text, company_context=None):
         """Handle payroll-related queries."""
         query_text_lower = query_text.lower()
 
         if any(kw in query_text_lower for kw in ['شهر', 'الشهر']):
-            return self._query_payroll_current_month()
+            return self._query_payroll_current_month(company_context)
         else:
-            return self._query_payroll_summary()
+            return self._query_payroll_summary(company_context)
 
-    def _query_payroll_current_month(self):
+    def _query_payroll_current_month(self, company_context=None):
         """Get payroll for current month."""
+        company_clause = self._company_where_clause(company_context, has_where=True)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(*) as employees,
                     COALESCE(SUM(net_salary), 0) as total_net,
                     COALESCE(SUM(total_earnings), 0) as total_gross,
                     COALESCE(SUM(total_deductions_amount), 0) as total_deductions
                 FROM payroll_payrollrecord
+                WHERE TO_CHAR(payment_date, 'YYYY-MM') = TO_CHAR(CURRENT_DATE, 'YYYY-MM') {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -847,14 +902,16 @@ class SmartQueryEngine:
             f'• صافي الرواتب: {net:,.2f} ريال'
         )
 
-    def _query_payroll_summary(self):
+    def _query_payroll_summary(self, company_context=None):
         """Get general payroll summary."""
+        company_clause = self._company_where_clause(company_context, has_where=False)
         with connection.cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     COUNT(DISTINCT employee_id) as employees,
                     COALESCE(SUM(net_salary), 0) as total_net
                 FROM payroll_payrollrecord
+                {company_clause}
             """)
             row = cursor.fetchone()
             if row:
@@ -868,3 +925,7 @@ class SmartQueryEngine:
             f'• إجمالي صافي الرواتب المدفوعة: {net:,.2f} ريال\n'
             f'• راجع وحدة الرواتب للحصول على كشوف تفصيلية.'
         )
+
+
+# ── Module-level singleton instance ──────────────────────────────────────────
+smart_query_engine = SmartQueryEngine()

@@ -611,53 +611,10 @@ def close_period(period_id, user):
         )
 
     # ─── تحويل صافي الربح/الخسارة ───
-    if net_profit != Decimal('0.00'):
-        profit_transfer_je = JournalEntry(
-            entry_type='adjustment',
-            description=(
-                f'تحويل {"صافي ربح" if net_profit > 0 else "صافي خسارة"} '
-                f'- {period.get_period_label()} {period.year}'
-            ),
-            entry_date=period.period_end,
-            created_by=user,
-        )
-        profit_transfer_je.save()
-
-        if net_profit > 0:
-            # ربح: يُقْرَض الأرباح المحتجزة (زيادة) ويُدَّان الدخل المجمع (تخفيض إن وُجد)
-            Transaction.objects.create(
-                journal_entry=profit_transfer_je,
-                account=retained_earnings,
-                transaction_type='credit',
-                amount=abs(net_profit),
-                description=f'تحويل صافي الربح: {period.get_period_label()} {period.year}',
-            )
-        else:
-            # خسارة: يُدَّان الأرباح المحتجزة (تخفيض)
-            Transaction.objects.create(
-                journal_entry=profit_transfer_je,
-                account=retained_earnings,
-                transaction_type='debit',
-                amount=abs(net_profit),
-                description=f'تحويل صافي الخسارة: {period.get_period_label()} {period.year}',
-            )
-
-        # ترحيل قيد التحويل
-        profit_transfer_je.post_entry()
-
-        # تسجيل قيد التحويل
-        closure_entries_list.append(
-            ClosureEntry.objects.create(
-                fiscal_period=period,
-                journal_entry=profit_transfer_je,
-                entry_type=ClosureEntryType.NET_PROFIT_TRANSFER,
-                description=(
-                    f'تحويل {"صافي ربح" if net_profit > 0 else "صافي خسارة"} '
-                    f'بمبلغ {abs(net_profit):,.2f} ر.س إلى الأرباح المحتجزة'
-                ),
-                total_amount=abs(net_profit),
-            )
-        )
+    # NOTE: The income and expense closures above already handle the full
+    # transfer to/from Retained Earnings. No separate transfer entry is needed.
+    # The net effect on Retained Earnings is already correct after
+    # closing income (credit RE) and expenses (debit RE).
 
     # ─── تخزين أرصدة الإقفال وتحديث حالة الفترة ───
     period.closing_balances = _snapshot_balances()

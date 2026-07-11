@@ -8,8 +8,15 @@ import logging
 
 from .models import Conversation, Message
 from .intent_classifier import intent_classifier
-from .smart_query_engine import SmartQueryEngine
+from .smart_query_engine import smart_query_engine
 from .ai_service import generate_response
+from .translations import (
+    GREETING_TEMPLATE,
+    FAREWELL_TEMPLATE,
+    FALLBACK_DIRECT_RESPONSE,
+    DEFAULT_CONVERSATION_TITLE,
+    ERP_MODULES_LIST,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,11 +90,13 @@ def process_chat_message(user, message, conversation_id=None):
         response_text = _get_direct_response(intent, user)
 
     elif intent in DATA_QUERY_INTENTS:
-        query_engine = SmartQueryEngine()
-        response_text = query_engine.process_query(
+        from .company_utils import get_company_context
+        company_context = get_company_context(user)
+        response_text = smart_query_engine.process_query(
             user=user,
             query_text=message,
             intent=intent,
+            company_context=company_context,
         )
 
     else:
@@ -133,7 +142,7 @@ def _get_or_create_conversation(user, conversation_id, first_message):
             )
 
     # Generate a title from the first message (first 50 chars)
-    title = (first_message[:50] + '...') if first_message and len(first_message) > 50 else (first_message or 'محادثة جديدة')
+    title = (first_message[:50] + '...') if first_message and len(first_message) > 50 else (first_message or DEFAULT_CONVERSATION_TITLE)
 
     conversation = Conversation.objects.create(
         user=user,
@@ -143,34 +152,30 @@ def _get_or_create_conversation(user, conversation_id, first_message):
 
 
 def _get_direct_response(intent, user):
-    """Return a canned Arabic response for direct intents."""
+    """Return a canned Arabic response for direct intents using centralized translations."""
+    name = user.first_name or user.username
 
-    responses = {
-        'greeting': (
-            f'مرحباً {user.first_name or user.username}! 👋 أنا المساعد الذكي لنظام ريادة ERP. '
-            'يمكنني مساعدتك في الاستعلامات عن:\n\n'
-            '📊 **المبيعات** — مبيعات اليوم، الشهر، أفضل المنتجات\n'
-            '👥 **الموارد البشرية** — الموظفين، الحضور، الإجازات\n'
-            '💰 **المحاسبة** — الأرباح، المصروفات، الميزانية\n'
-            '🛒 **المشتريات** — أوامر الشراء، الموردين\n'
-            '🤝 **CRM** — العملاء، الفرص، التذاكر\n'
-            '📁 **المشاريع** — الحالة، المخاطر، الميزانيات\n'
-            '🏪 **نقاط البيع** — مبيعات اليوم، المنتجات الأكثر طلباً\n'
-            '💳 **الرواتب** — كشوف المرتبات\n\n'
-            'أو يمكنك سؤالي أي سؤال عام عن النظام. كيف يمكنني مساعدتك؟'
-        ),
-        'farewell': (
-            f'مع السلامة {user.first_name or user.username}! 😊 أتمنى أن أكون قد ساعدتك. '
-            'لا تتردد في العودة عند الحاجة. يوم سعيد!'
-        ),
+    templates = {
+        'greeting': GREETING_TEMPLATE,
+        'farewell': FAREWELL_TEMPLATE,
     }
-    return responses.get(intent, 'شكراً لتواصلك معنا.')
+    template = templates.get(intent)
+    if template:
+        return template.format(name=name)
+    return FALLBACK_DIRECT_RESPONSE
+
+
+# Maximum characters for the conversation context sent to the AI
+MAX_CONTEXT_CHARS = 3000
 
 
 def _build_context(user, conversation):
     """
     Build a context string for the AI service containing
     user info and recent conversation history.
+
+    Respects MAX_CONTEXT_CHARS to avoid exceeding the LLM token limit.
+    Messages are trimmed from the oldest if the total exceeds the limit.
     """
     context_parts = []
 
@@ -180,21 +185,28 @@ def _build_context(user, conversation):
     context_parts.append(f'اسم المستخدم: {user.username}')
 
     # ERP modules available
-    context_parts.append(
-        'وحدات النظام المتاحة: المبيعات، المشتريات، المحاسبة، الموارد البشرية، '
-        'إدارة العلاقات (CRM)، المشاريع، نقاط البيع (POS)، الفوترة، المدفوعات، '
-        'الرواتب، الوثائق، المناقصات، الاستيراد والتصدير، صيانة المعدات، '
-        'التحليلات الذكية، لوحة المؤسس، الإشعارات، إدارة المستخدمين، المراجعة.'
-    )
+    context_parts.append(ERP_MODULES_LIST)
 
-    # Recent conversation history (last 6 messages for context window)
-    # QuerySet is ordered by -created_at (newest first), reversed() shows chronological order
-    recent_messages = conversation.messages.order_by('-created_at')[:6]
-    if recent_messages.exists():
-        context_parts.append('\n--- سابقة المحادثة ---')
+    # Recent conversation history — trim to fit within MAX_CONTEXT_CHARS
+    recent_messages = list(conversation.messages.order_by('-created_at')[:10])
+    if recent_messages:
+        history_lines = []
         for msg in reversed(recent_messages):
             role = msg.get_role_display()
-            context_parts.append(f'{role}: {msg.content[:200]}')
-        context_parts.append('--- نهاية السابقة ---')
+            history_lines.append(f'{role}: {msg.content[:200]}')
+
+        history_block = '\n--- سابقة المحادثة ---\n' + '\n'.join(history_lines) + '\n--- نهاية السابقة ---'
+
+        # Calculate available space for history after static context
+        static_len = len('\n'.join(context_parts)) + 50  # 50 chars margin
+        available = MAX_CONTEXT_CHARS - static_len
+
+        if len(history_block) > available:
+            # Trim history from the oldest messages
+            truncated = history_block[:available].rsplit('\n', 1)[0]
+            truncated += '\n... (تم اقتطاع جزء من السابقة)'
+            context_parts.append(truncated)
+        else:
+            context_parts.append(history_block)
 
     return '\n'.join(context_parts)

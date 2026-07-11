@@ -26,7 +26,7 @@ class TenderListSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source='department.name', read_only=True, default=None)
     project_name = serializers.CharField(source='project.name', read_only=True, default=None)
     created_by_name = serializers.CharField(source='created_by.username', read_only=True, default=None)
-    bids_count = serializers.SerializerMethodField()
+    bids_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Tender
@@ -38,9 +38,6 @@ class TenderListSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
-
-    def get_bids_count(self, obj):
-        return obj.bids.count()
 
 
 class TenderCreateSerializer(serializers.ModelSerializer):
@@ -88,7 +85,7 @@ class TenderUpdateSerializer(serializers.ModelSerializer):
 class TenderDetailSerializer(TenderListSerializer):
     """Detailed tender serializer with additional information."""
 
-    documents_count = serializers.SerializerMethodField()
+    documents_count = serializers.IntegerField(read_only=True)
     award_info = serializers.SerializerMethodField()
 
     class Meta(TenderListSerializer.Meta):
@@ -96,9 +93,6 @@ class TenderDetailSerializer(TenderListSerializer):
             'description', 'terms_conditions', 'opening_date',
             'documents_count', 'award_info',
         )
-
-    def get_documents_count(self, obj):
-        return obj.documents.count()
 
     def get_award_info(self, obj):
         award = obj.awards.filter(status='approved').first()
@@ -152,7 +146,7 @@ class TenderBidListSerializer(serializers.ModelSerializer):
     tender_number = serializers.CharField(source='tender.tender_number', read_only=True)
     supplier_name = serializers.CharField(source='supplier.name', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    evaluations_count = serializers.SerializerMethodField()
+    evaluations_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = TenderBid
@@ -164,9 +158,6 @@ class TenderBidListSerializer(serializers.ModelSerializer):
             'evaluations_count', 'notes', 'created_at', 'updated_at',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
-
-    def get_evaluations_count(self, obj):
-        return obj.evaluations.count()
 
 
 class TenderBidCreateSerializer(serializers.ModelSerializer):

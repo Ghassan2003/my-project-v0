@@ -102,32 +102,21 @@ echo "  Create Admin User"
 echo "============================================"
 echo ""
 
-python manage.py shell -c "
-from users.models import User
-if User.objects.filter(username='admin').exists():
-    print('Admin user already exists.')
-else:
-    User.objects.create_superuser(
-        username='admin',
-        email='admin@riadah.com',
-        password='admin123',
-        role='admin',
-        full_name='مدير النظام',
-        phone='+966500000000',
-        is_active=True
-    )
-    print('Admin user created successfully!')
-" 2>&1
+python manage.py create_admin --noinput 2>&1
 
 echo ""
-echo -e "${GREEN}Login credentials:${NC}"
-echo "  Username: admin"
-echo "  Password: admin123"
+echo -e "${GREEN}Admin user created (see .env for credentials or use create_admin command).${NC}"
 echo ""
 
 # Seed data
 echo -e "${YELLOW}Seeding demo data...${NC}"
-for seed_cmd in seed_products seed_sales seed_accounts seed_hr; do
+SEED_COMMANDS="
+    seed_sales seed_accounts seed_hr seed_purchases
+    seed_projects seed_notifications seed_auditlog
+    seed_videos seed_payroll seed_invoicing
+    seed_pos seed_payments seed_crm seed_startup_finance
+"
+for seed_cmd in $SEED_COMMANDS; do
     echo -n "  Seeding $seed_cmd... "
     if python manage.py help "$seed_cmd" &> /dev/null 2>&1; then
         python manage.py "$seed_cmd" 2>&1 | tail -1
@@ -136,6 +125,10 @@ for seed_cmd in seed_products seed_sales seed_accounts seed_hr; do
     fi
 done
 echo -e "${GREEN}Demo data seeded.${NC}"
+
+echo -e "${YELLOW}Collecting static files...${NC}"
+python manage.py collectstatic --noinput 2>&1 | tail -2
+echo -e "${GREEN}Static files collected.${NC}"
 
 cd ..
 
@@ -188,5 +181,5 @@ echo -e "${GREEN}URLs:${NC}"
 echo "  Frontend:  http://localhost:5173"
 echo "  Backend:   http://localhost:8000"
 echo "  Admin:     http://localhost:8000/admin/"
-echo "  Login:     admin / admin123"
+echo "  Login:     (see create_admin output or .env)"
 echo ""

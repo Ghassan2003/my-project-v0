@@ -6,6 +6,7 @@ Handles project management with tasks, comments, and expense tracking.
 from datetime import date
 
 from django.db import models
+from django.db.models import Count, Q as DjangoQ
 from django.utils import timezone
 
 from core.validators import validate_file_type
@@ -245,11 +246,14 @@ class Project(models.Model):
 
         Returns 0 if the project has no tasks.
         """
-        total = self.tasks.count()
+        agg = self.tasks.aggregate(
+            total=Count('id'),
+            completed=Count('id', filter=DjangoQ(status='done'))
+        )
+        total = agg['total']
         if total == 0:
             return 0
-        completed = self.tasks.filter(status='done').count()
-        return round((completed / total) * 100)
+        return round((agg['completed'] / total) * 100)
 
     @property
     def task_progress(self):

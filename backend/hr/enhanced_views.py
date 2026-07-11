@@ -9,11 +9,13 @@ Provides CRUD views and serializers for all NEW HR models:
   - Benefits & Discipline (HealthInsurance, EmployeeInsurance, DisciplinaryAction, Grievance, Offboarding)
 """
 
-from rest_framework import generics, status, permissions, views
+from rest_framework import generics, status, views
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import serializers as drf_serializers
-from django.db.models import Q
+from django.db.models import Q, Sum, Count, F, Case, When, Value, DecimalField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 # Import models
@@ -432,6 +434,7 @@ class LoanPaymentSerializer(drf_serializers.ModelSerializer):
     status_display = drf_serializers.CharField(source='get_status_display', read_only=True)
     remaining_amount = drf_serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     loan_number = drf_serializers.CharField(source='loan.loan_number', read_only=True)
+    employee_name = drf_serializers.CharField(source='loan.employee.full_name', read_only=True, default=None)
 
     class Meta:
         model = LoanPayment
@@ -439,6 +442,7 @@ class LoanPaymentSerializer(drf_serializers.ModelSerializer):
             'id', 'loan', 'payment_number', 'due_date', 'amount',
             'paid_amount', 'payment_date', 'status', 'payslip', 'notes',
             'created_at', 'status_display', 'remaining_amount', 'loan_number',
+            'employee_name',
         )
         read_only_fields = ('status', 'created_at')
 
@@ -533,6 +537,9 @@ class HealthInsuranceSerializer(drf_serializers.ModelSerializer):
         read_only_fields = ('created_at', 'updated_at')
 
     def get_enrolled_count(self, obj):
+        annotated = getattr(obj, '_enrolled_count', None)
+        if annotated is not None:
+            return annotated
         return obj.enrollments.filter(status='active').count()
 
 
@@ -633,15 +640,12 @@ class OffboardingSerializer(drf_serializers.ModelSerializer):
 # RECRUITMENT VIEWS
 # ═══════════════════════════════════════════════════
 
-class JobRequisitionListView(generics.ListCreateAPIView):
+class JobRequisitionListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة طلبات التوظيف + إنشاء طلب جديد"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = JobRequisitionSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         qs = JobRequisition.objects.select_related('department', 'requested_by', 'approved_by')
@@ -667,15 +671,12 @@ class JobRequisitionListView(generics.ListCreateAPIView):
         return qs
 
 
-class JobRequisitionDetailView(generics.RetrieveUpdateAPIView):
+class JobRequisitionDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل طلب توظيف + تحديث"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     serializer_class = JobRequisitionSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method in ('PATCH', 'PUT'):
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         return JobRequisition.objects.select_related(
@@ -683,15 +684,12 @@ class JobRequisitionDetailView(generics.RetrieveUpdateAPIView):
         )
 
 
-class JobPostingListView(generics.ListCreateAPIView):
+class JobPostingListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة الإعلانات الوظيفية + إنشاء إعلان جديد"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = JobPostingSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         qs = JobPosting.objects.select_related('requisition', 'created_by')
@@ -714,24 +712,60 @@ class JobPostingListView(generics.ListCreateAPIView):
         return qs
 
 
-class JobPostingDetailView(generics.RetrieveUpdateAPIView):
+class JobPostingDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل إعلان وظيفي + تحديث"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     serializer_class = JobPostingSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method in ('PATCH', 'PUT'):
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         return JobPosting.objects.select_related('requisition', 'created_by')
 
 
-class JobApplicationListView(generics.ListAPIView):
+class PublishPostingView(PermissionRequiredMixin, views.APIView):
+    """Publish a draft job posting."""
+    permission_module = 'hr'
+    permission_action = 'edit'
+
+    def post(self, request, pk):
+        try:
+            posting = JobPosting.objects.get(pk=pk)
+        except JobPosting.DoesNotExist:
+            return Response({'detail': 'Posting not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if posting.status != 'draft':
+            return Response({'detail': 'Only draft postings can be published.'}, status=status.HTTP_400_BAD_REQUEST)
+        posting.status = 'published'
+        posting.published_at = timezone.now()
+        posting.save(update_fields=['status', 'published_at', 'updated_at'])
+        serializer = JobPostingSerializer(posting)
+        return Response(serializer.data)
+
+
+class ClosePostingView(PermissionRequiredMixin, views.APIView):
+    """Close a published job posting."""
+    permission_module = 'hr'
+    permission_action = 'edit'
+
+    def post(self, request, pk):
+        try:
+            posting = JobPosting.objects.get(pk=pk)
+        except JobPosting.DoesNotExist:
+            return Response({'detail': 'Posting not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if posting.status != 'published':
+            return Response({'detail': 'Only published postings can be closed.'}, status=status.HTTP_400_BAD_REQUEST)
+        posting.status = 'closed'
+        posting.closes_at = timezone.now()
+        posting.save(update_fields=['status', 'closes_at', 'updated_at'])
+        serializer = JobPostingSerializer(posting)
+        return Response(serializer.data)
+
+
+class JobApplicationListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة طلبات التوظيف (السير الذاتية) — قراءة فقط"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = JobApplicationSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = JobApplication.objects.select_related('posting', 'requisition', 'assigned_to')
@@ -768,24 +802,22 @@ class JobApplicationListView(generics.ListAPIView):
         return qs
 
 
-class JobApplicationDetailView(generics.RetrieveUpdateAPIView):
+class JobApplicationDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل طلب توظيف + تحديث الحالة/التقييم"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     serializer_class = JobApplicationSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method in ('PATCH', 'PUT'):
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         return JobApplication.objects.select_related('posting', 'requisition', 'assigned_to')
 
 
-class InterviewListView(generics.ListAPIView):
+class InterviewListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة المقابلات — قراءة فقط"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = InterviewSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Interview.objects.select_related('application', 'interviewer')
@@ -808,36 +840,31 @@ class InterviewListView(generics.ListAPIView):
         return qs
 
 
-class InterviewCreateView(generics.CreateAPIView):
+class InterviewCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء مقابلة جديدة لطلب توظيف"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = InterviewSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Interview.objects.all()
 
 
-class InterviewDetailView(generics.RetrieveUpdateAPIView):
+class InterviewDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل مقابلة + تحديث الدرجات"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     serializer_class = InterviewSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method in ('PATCH', 'PUT'):
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         return Interview.objects.select_related('application', 'interviewer')
 
 
-class JobOfferListView(generics.ListCreateAPIView):
+class JobOfferListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """قائمة العروض الوظيفية + إنشاء عرض جديد"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = JobOfferSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         qs = JobOffer.objects.select_related('application', 'requisition', 'department', 'created_by')
@@ -854,23 +881,21 @@ class JobOfferListView(generics.ListCreateAPIView):
         return qs
 
 
-class JobOfferDetailView(generics.RetrieveUpdateAPIView):
+class JobOfferDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """تفاصيل عرض وظيفي + تحديث الحالة"""
+    permission_module = 'hr'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
     serializer_class = JobOfferSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        if self.request.method in ('PATCH', 'PUT'):
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     def get_queryset(self):
         return JobOffer.objects.select_related('application', 'requisition', 'department', 'created_by')
 
 
-class HireCandidateView(views.APIView):
+class HireCandidateView(PermissionRequiredMixin, views.APIView):
     """تعيين مرشح: إنشاء سجل موظف من عرض وظيفي مقبول"""
-    permission_classes = [IsHROrAdmin]
+    permission_module = 'hr'
+    permission_action = 'edit'
 
     def post(self, request):
         serializer = HireCandidateSerializer(data=request.data)
@@ -908,14 +933,15 @@ class HireCandidateView(views.APIView):
 # QUALIFICATION VIEWS
 # ═══════════════════════════════════════════════════
 
-class EducationListView(generics.ListAPIView):
+class EducationListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة المؤهلات التعليمية لموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = EducationSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Education.objects.select_related('employee')
-        employee_id = self.request.query_params.get('employee_id')
+        employee_id = self.request.query_params.get('employee')
         degree = self.request.query_params.get('degree')
         verified = self.request.query_params.get('verified')
 
@@ -928,21 +954,23 @@ class EducationListView(generics.ListAPIView):
         return qs
 
 
-class EducationCreateView(generics.CreateAPIView):
+class EducationCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة مؤهل تعليمي"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = EducationSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Education.objects.all()
 
 
-class ExperienceListView(generics.ListAPIView):
+class ExperienceListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الخبرات العملية لموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = ExperienceSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Experience.objects.select_related('employee')
-        employee_id = self.request.query_params.get('employee_id')
+        employee_id = self.request.query_params.get('employee')
         is_current = self.request.query_params.get('is_current')
 
         if employee_id:
@@ -952,21 +980,23 @@ class ExperienceListView(generics.ListAPIView):
         return qs
 
 
-class ExperienceCreateView(generics.CreateAPIView):
+class ExperienceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة خبرة عملية"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = ExperienceSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Experience.objects.all()
 
 
-class SkillListView(generics.ListAPIView):
+class SkillListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة المهارات لموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = SkillSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Skill.objects.select_related('employee')
-        employee_id = self.request.query_params.get('employee_id')
+        employee_id = self.request.query_params.get('employee')
         skill_type = self.request.query_params.get('skill_type')
         proficiency_level = self.request.query_params.get('proficiency_level')
         verified = self.request.query_params.get('verified')
@@ -985,21 +1015,23 @@ class SkillListView(generics.ListAPIView):
         return qs
 
 
-class SkillCreateView(generics.CreateAPIView):
+class SkillCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة مهارة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = SkillSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Skill.objects.all()
 
 
-class LanguageListView(generics.ListAPIView):
+class LanguageListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة اللغات لموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = LanguageSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Language.objects.select_related('employee')
-        employee_id = self.request.query_params.get('employee_id')
+        employee_id = self.request.query_params.get('employee')
         proficiency = self.request.query_params.get('proficiency')
         language = self.request.query_params.get('language')
 
@@ -1012,21 +1044,23 @@ class LanguageListView(generics.ListAPIView):
         return qs
 
 
-class LanguageCreateView(generics.CreateAPIView):
+class LanguageCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة لغة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = LanguageSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Language.objects.all()
 
 
-class CertificationListView(generics.ListAPIView):
+class CertificationListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الشهادات المهنية لموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = CertificationSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Certification.objects.select_related('employee')
-        employee_id = self.request.query_params.get('employee_id')
+        employee_id = self.request.query_params.get('employee')
         is_expired = self.request.query_params.get('is_expired')
         search = self.request.query_params.get('search')
 
@@ -1039,10 +1073,11 @@ class CertificationListView(generics.ListAPIView):
         return qs
 
 
-class CertificationCreateView(generics.CreateAPIView):
+class CertificationCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة شهادة مهنية"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = CertificationSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Certification.objects.all()
 
 
@@ -1050,10 +1085,11 @@ class CertificationCreateView(generics.CreateAPIView):
 # DOCUMENT VIEWS
 # ═══════════════════════════════════════════════════
 
-class EmployeeDocumentListView(generics.ListAPIView):
+class EmployeeDocumentListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة وثائق الموظف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = EmployeeDocumentSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = EmployeeDocument.objects.select_related('employee', 'uploaded_by', 'verified_by')
@@ -1073,17 +1109,19 @@ class EmployeeDocumentListView(generics.ListAPIView):
         return qs
 
 
-class EmployeeDocumentCreateView(generics.CreateAPIView):
+class EmployeeDocumentCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """رفع وثيقة جديدة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = EmployeeDocumentSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = EmployeeDocument.objects.all()
 
 
-class DocumentTemplateListView(generics.ListAPIView):
+class DocumentTemplateListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة قوالب المستندات"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = DocumentTemplateSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = DocumentTemplate.objects.all()
@@ -1097,10 +1135,11 @@ class DocumentTemplateListView(generics.ListAPIView):
         return qs
 
 
-class DocumentTemplateDetailView(generics.RetrieveAPIView):
+class DocumentTemplateDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل قالب مستند"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = DocumentTemplateSerializer
-    permission_classes = [IsAuthenticated]
     queryset = DocumentTemplate.objects.all()
 
 
@@ -1108,10 +1147,11 @@ class DocumentTemplateDetailView(generics.RetrieveAPIView):
 # TRAINING VIEWS
 # ═══════════════════════════════════════════════════
 
-class TrainingNeedListView(generics.ListAPIView):
+class TrainingNeedListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الاحتياجات التدريبية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = TrainingNeedSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = TrainingNeed.objects.select_related('department', 'employee', 'identified_by')
@@ -1131,17 +1171,19 @@ class TrainingNeedListView(generics.ListAPIView):
         return qs
 
 
-class TrainingNeedCreateView(generics.CreateAPIView):
+class TrainingNeedCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إضافة احتياج تدريبي جديد"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = TrainingNeedSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = TrainingNeed.objects.all()
 
 
-class CourseListView(generics.ListAPIView):
+class CourseListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الدورات التدريبية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = CourseSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Course.objects.all()
@@ -1161,17 +1203,19 @@ class CourseListView(generics.ListAPIView):
         return qs
 
 
-class CourseDetailView(generics.RetrieveAPIView):
+class CourseDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل دورة تدريبية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = CourseSerializer
-    permission_classes = [IsAuthenticated]
     queryset = Course.objects.all()
 
 
-class TrainingSessionListView(generics.ListAPIView):
+class TrainingSessionListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الجلسات التدريبية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = TrainingSessionSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = TrainingSession.objects.select_related('course')
@@ -1191,17 +1235,19 @@ class TrainingSessionListView(generics.ListAPIView):
         return qs
 
 
-class TrainingSessionCreateView(generics.CreateAPIView):
+class TrainingSessionCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء جلسة تدريبية جديدة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = TrainingSessionSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = TrainingSession.objects.all()
 
 
-class TrainingEnrollmentListView(generics.ListAPIView):
+class TrainingEnrollmentListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة تسجيلات التدريب"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = TrainingEnrollmentSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = TrainingEnrollment.objects.select_related('session', 'session__course', 'employee')
@@ -1218,17 +1264,19 @@ class TrainingEnrollmentListView(generics.ListAPIView):
         return qs
 
 
-class TrainingEnrollmentCreateView(generics.CreateAPIView):
+class TrainingEnrollmentCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """تسجيل موظف في دورة تدريبية"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = TrainingEnrollmentSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = TrainingEnrollment.objects.all()
 
 
-class TrainingBudgetListView(generics.ListAPIView):
+class TrainingBudgetListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة ميزانيات التدريب"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = TrainingBudgetSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = TrainingBudget.objects.select_related('department', 'approved_by')
@@ -1242,10 +1290,11 @@ class TrainingBudgetListView(generics.ListAPIView):
         return qs
 
 
-class TrainingBudgetDetailView(generics.RetrieveAPIView):
+class TrainingBudgetDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل ميزانية التدريب"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = TrainingBudgetSerializer
-    permission_classes = [IsAuthenticated]
     queryset = TrainingBudget.objects.all()
 
 
@@ -1253,14 +1302,25 @@ class TrainingBudgetDetailView(generics.RetrieveAPIView):
 # EMPLOYEE FINANCE VIEWS
 # ═══════════════════════════════════════════════════
 
-class LoanListView(generics.ListAPIView):
+class LoanListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة القروض"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = LoanSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Loan.objects.select_related(
             'employee', 'approved_by', 'guarantor_employee',
+        ).annotate(
+            _annotated_total_paid=Coalesce(
+                Sum(Case(
+                    When(payments__status='paid', then=F('payments__paid_amount')),
+                    output_field=DecimalField(max_digits=12, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=12, decimal_places=2))
+            ),
+            _annotated_installments_paid_count=Count('payments', filter=Q(payments__status='paid')),
+            _annotated_installments_overdue_count=Count('payments', filter=Q(payments__status='overdue')),
         )
         employee_id = self.request.query_params.get('employee_id')
         status_val = self.request.query_params.get('status')
@@ -1275,26 +1335,29 @@ class LoanListView(generics.ListAPIView):
         return qs
 
 
-class LoanCreateView(generics.CreateAPIView):
+class LoanCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء قرض جديد"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = LoanCreateSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Loan.objects.all()
 
 
-class LoanDetailView(generics.RetrieveAPIView):
+class LoanDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل قرض"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = LoanSerializer
-    permission_classes = [IsAuthenticated]
     queryset = Loan.objects.select_related(
         'employee', 'approved_by', 'guarantor_employee',
     )
 
 
-class LoanPaymentListView(generics.ListAPIView):
+class LoanPaymentListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة أقساط القرض — فلترة حسب القرض"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = LoanPaymentSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = LoanPayment.objects.select_related('loan')
@@ -1308,10 +1371,11 @@ class LoanPaymentListView(generics.ListAPIView):
         return qs
 
 
-class SalaryAdvanceListView(generics.ListAPIView):
+class SalaryAdvanceListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة السلف"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = SalaryAdvanceSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = SalaryAdvance.objects.select_related('employee', 'approved_by')
@@ -1331,17 +1395,19 @@ class SalaryAdvanceListView(generics.ListAPIView):
         return qs
 
 
-class SalaryAdvanceCreateView(generics.CreateAPIView):
+class SalaryAdvanceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء سلفة جديدة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = SalaryAdvanceCreateSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = SalaryAdvance.objects.all()
 
 
-class OvertimeRequestListView(generics.ListAPIView):
+class OvertimeRequestListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة طلبات الأجور الإضافية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = OvertimeRequestSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = OvertimeRequest.objects.select_related('employee', 'approved_by')
@@ -1364,23 +1430,24 @@ class OvertimeRequestListView(generics.ListAPIView):
         return qs
 
 
-class OvertimeRequestCreateView(generics.CreateAPIView):
+class OvertimeRequestCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء طلب أجور إضافية"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = OvertimeRequestSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        # الموظف نفسه أو الموارد البشرية يمكنهم الإنشاء
-        if self.request.method == 'POST':
-            return [IsHROrAdmin()]
-        return [IsAuthenticated()]
 
     queryset = OvertimeRequest.objects.all()
 
+    def perform_create(self, serializer):
+        """Strip approval fields to prevent self-approval."""
+        serializer.save(status='pending', approved_by=None, approved_at=None)
 
-class OvertimeApproveView(views.APIView):
+
+class OvertimeApproveView(PermissionRequiredMixin, views.APIView):
     """موافقة أو رفض طلب أجور إضافية"""
-    permission_classes = [IsHROrAdmin]
+    permission_module = 'hr'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -1428,13 +1495,16 @@ class OvertimeApproveView(views.APIView):
 # BENEFITS & DISCIPLINE VIEWS
 # ═══════════════════════════════════════════════════
 
-class HealthInsuranceListView(generics.ListAPIView):
+class HealthInsuranceListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة خطط التأمين الصحي"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = HealthInsuranceSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = HealthInsurance.objects.all()
+        qs = HealthInsurance.objects.annotate(
+            _enrolled_count=Count('enrollments', filter=Q(enrollments__status='active'))
+        )
         plan_type = self.request.query_params.get('plan_type')
         network_type = self.request.query_params.get('network_type')
         is_active = self.request.query_params.get('is_active')
@@ -1453,17 +1523,19 @@ class HealthInsuranceListView(generics.ListAPIView):
         return qs
 
 
-class HealthInsuranceDetailView(generics.RetrieveAPIView):
+class HealthInsuranceDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل خطة التأمين الصحي"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = HealthInsuranceSerializer
-    permission_classes = [IsAuthenticated]
     queryset = HealthInsurance.objects.all()
 
 
-class EmployeeInsuranceListView(generics.ListAPIView):
+class EmployeeInsuranceListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة تسجيلات التأمين للموظفين"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = EmployeeInsuranceSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = EmployeeInsurance.objects.select_related('employee', 'insurance')
@@ -1483,17 +1555,23 @@ class EmployeeInsuranceListView(generics.ListAPIView):
         return qs
 
 
-class EmployeeInsuranceCreateView(generics.CreateAPIView):
+class EmployeeInsuranceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """تسجيل موظف في خطة تأمين"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = EmployeeInsuranceSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = EmployeeInsurance.objects.all()
 
+    def perform_create(self, serializer):
+        """Force pending status on creation."""
+        serializer.save(status='pending')
 
-class DisciplinaryActionListView(generics.ListAPIView):
+
+class DisciplinaryActionListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الإجراءات التأديبية"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = DisciplinaryActionSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = DisciplinaryAction.objects.select_related('employee', 'issued_by')
@@ -1519,20 +1597,33 @@ class DisciplinaryActionListView(generics.ListAPIView):
         return qs
 
 
-class DisciplinaryActionCreateView(generics.CreateAPIView):
+class DisciplinaryActionCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء إجراء تأديبي جديد"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = DisciplinaryActionSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = DisciplinaryAction.objects.all()
 
+    def perform_create(self, serializer):
+        """Strip acknowledgment fields to prevent self-clearing."""
+        serializer.save(
+            is_active=True,
+            acknowledged_by_employee=False,
+            acknowledged_at=None,
+        )
 
-class GrievanceListView(generics.ListAPIView):
+
+class GrievanceListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة الشكاوى"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = GrievanceSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Grievance.objects.select_related('employee', 'assigned_to', 'resolved_by')
+        # Non-admin users cannot see confidential grievances
+        if not (self.request.user.is_superuser or self.request.user.role == 'admin'):
+            qs = qs.filter(is_confidential=False)
         employee_id = self.request.query_params.get('employee_id')
         grievance_type = self.request.query_params.get('grievance_type')
         status_val = self.request.query_params.get('status')
@@ -1549,29 +1640,39 @@ class GrievanceListView(generics.ListAPIView):
         return qs
 
 
-class GrievanceCreateView(generics.CreateAPIView):
+class GrievanceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء شكوى جديدة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = GrievanceSerializer
-    permission_classes = [IsAuthenticated]
 
-    def get_permissions(self):
-        # الموظف نفسه أو الموارد البشرية يمكنهم الإنشاء
-        return [IsAuthenticated()]
 
     queryset = Grievance.objects.all()
 
+    def perform_create(self, serializer):
+        """Strip resolution fields to prevent self-resolution."""
+        serializer.save(
+            status='submitted',
+            assigned_to=None,
+            resolution='',
+            resolved_by=None,
+            resolution_date=None,
+        )
 
-class GrievanceDetailView(generics.RetrieveAPIView):
+
+class GrievanceDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """تفاصيل شكوى"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = GrievanceSerializer
-    permission_classes = [IsAuthenticated]
     queryset = Grievance.objects.select_related('employee', 'assigned_to', 'resolved_by')
 
 
-class OffboardingListView(generics.ListAPIView):
+class OffboardingListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة عمليات إنهاء الخدمات"""
+    permission_module = 'hr'
+    permission_action = 'view'
     serializer_class = OffboardingSerializer
-    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = Offboarding.objects.select_related('employee', 'approved_by')
@@ -1591,8 +1692,19 @@ class OffboardingListView(generics.ListAPIView):
         return qs
 
 
-class OffboardingCreateView(generics.CreateAPIView):
+class OffboardingCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """إنشاء عملية إنهاء خدمات جديدة"""
+    permission_module = 'hr'
+    permission_action = 'create'
     serializer_class = OffboardingSerializer
-    permission_classes = [IsHROrAdmin]
     queryset = Offboarding.objects.all()
+
+    def perform_create(self, serializer):
+        """Strip approval/settlement fields to prevent self-approval."""
+        serializer.save(
+            status='pending',
+            approved_by=None,
+            approved_at=None,
+            final_settlement_amount=None,
+            clearance_status='pending',
+        )

@@ -30,14 +30,12 @@ const REPORT_CATEGORIES = [
     icon: ShoppingCart,
     color: 'emerald',
     titleKey: 'sales',
-    titleAr: 'المبيعات',
-    descKey: 'totalSales',
-    descAr: 'تقارير المبيعات وأوامر البيع والعملاء',
+    descKey: 'rptcenter_sales_desc',
     reports: [
       {
         key: 'monthly_sales',
-        titleAr: 'تقرير المبيعات الشهري',
-        descAr: 'ملخص المبيعات الشهرية مع التفاصيل والأرقام',
+        titleKey: 'rptcenter_rpt_monthly_sales',
+        descKey: 'rptcenter_rpt_monthly_sales_d',
         icon: BarChart3,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.moduleReport('sales', params),
@@ -45,8 +43,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'sales_orders',
-        titleAr: 'تقرير أوامر البيع',
-        descAr: 'تفاصيل جميع أوامر البيع وحالاتها',
+        titleKey: 'rptcenter_rpt_sales_orders',
+        descKey: 'rptcenter_rpt_sales_orders_d',
         icon: Receipt,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.moduleReport('sales', params),
@@ -54,8 +52,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'customers_report',
-        titleAr: 'تقرير العملاء',
-        descAr: 'قائمة العملاء وتفاصيل حساباتهم',
+        titleKey: 'rptcenter_rpt_customers',
+        descKey: 'rptcenter_rpt_customers_d',
         icon: Users,
         apiType: 'excel',
         apiFn: () => exportAPI.customers(),
@@ -68,14 +66,12 @@ const REPORT_CATEGORIES = [
     icon: Truck,
     color: 'teal',
     titleKey: 'purchases',
-    titleAr: 'المشتريات',
-    descKey: 'totalPurchases',
-    descAr: 'تقارير المشتريات والموردين',
+    descKey: 'rptcenter_purchases_desc',
     reports: [
       {
         key: 'monthly_purchases',
-        titleAr: 'تقرير المشتريات الشهري',
-        descAr: 'ملخص المشتريات الشهرية وتكلفتها',
+        titleKey: 'rptcenter_rpt_monthly_purchases',
+        descKey: 'rptcenter_rpt_monthly_purchases_d',
         icon: TrendingUp,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.moduleReport('purchases', params),
@@ -83,8 +79,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'suppliers_report',
-        titleAr: 'تقرير الموردين',
-        descAr: 'قائمة الموردين وتفاصيل حساباتهم',
+        titleKey: 'rptcenter_rpt_suppliers',
+        descKey: 'rptcenter_rpt_suppliers_d',
         icon: Truck,
         apiType: 'excel',
         apiFn: () => exportAPI.suppliers(),
@@ -97,14 +93,12 @@ const REPORT_CATEGORIES = [
     icon: UserCog,
     color: 'indigo',
     titleKey: 'hr',
-    titleAr: 'الموارد البشرية',
-    descKey: 'manageEmployees',
-    descAr: 'تقارير الموظفين والحضور والإجازات',
+    descKey: 'rptcenter_hr_desc',
     reports: [
       {
         key: 'employees_report',
-        titleAr: 'تقرير الموظفين',
-        descAr: 'قائمة الموظفين وبياناتهم الوظيفية',
+        titleKey: 'rptcenter_rpt_employees',
+        descKey: 'rptcenter_rpt_employees_d',
         icon: Users,
         apiType: 'excel',
         apiFn: () => exportAPI.employees(),
@@ -112,8 +106,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'attendance_report',
-        titleAr: 'تقرير الحضور',
-        descAr: 'سجل الحضور والانصراف لجميع الموظفين',
+        titleKey: 'rptcenter_rpt_attendance',
+        descKey: 'rptcenter_rpt_attendance_d',
         icon: ClipboardList,
         apiType: 'excel',
         apiFn: (params) => exportAPI.attendance(params),
@@ -121,8 +115,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'leaves_report',
-        titleAr: 'تقرير الإجازات',
-        descAr: 'تفاصيل إجازات الموظفين وحالاتها',
+        titleKey: 'rptcenter_rpt_leaves',
+        descKey: 'rptcenter_rpt_leaves_d',
         icon: FileSignature,
         apiType: 'excel',
         apiFn: () => exportAPI.leaves(),
@@ -135,14 +129,12 @@ const REPORT_CATEGORIES = [
     icon: Landmark,
     color: 'yellow',
     titleKey: 'financialReports',
-    titleAr: 'المالية',
-    descKey: 'finance',
-    descAr: 'قائمة الدخل والميزانية والتدفقات النقدية',
+    descKey: 'rptcenter_accounting_desc',
     reports: [
       {
         key: 'income_statement',
-        titleAr: 'قائمة الدخل',
-        descAr: 'الإيرادات والمصروفات وصافي الربح',
+        titleKey: 'rptcenter_rpt_income',
+        descKey: 'rptcenter_rpt_income_d',
         icon: TrendingUp,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.enhancedIncome(params),
@@ -150,8 +142,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'balance_sheet',
-        titleAr: 'الميزانية العمومية',
-        descAr: 'الأصول والالتزامات وحقوق الملكية',
+        titleKey: 'rptcenter_rpt_balance',
+        descKey: 'rptcenter_rpt_balance_d',
         icon: Calculator,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.enhancedBalance(params),
@@ -159,8 +151,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'cash_flow',
-        titleAr: 'تقرير التدفقات النقدية',
-        descAr: 'التدفقات النقدية التشغيلية والاستثمارية',
+        titleKey: 'rptcenter_rpt_cashflow',
+        descKey: 'rptcenter_rpt_cashflow_d',
         icon: Wallet,
         apiType: 'pdf',
         apiFn: (params) => pdfAPI.cashFlow(params),
@@ -173,14 +165,12 @@ const REPORT_CATEGORIES = [
     icon: Briefcase,
     color: 'rose',
     titleKey: 'payroll',
-    titleAr: 'الرواتب',
-    descKey: 'totalSalaries',
-    descAr: 'كشوف الرواتب والسلف والقروض',
+    descKey: 'rptcenter_payroll_desc',
     reports: [
       {
         key: 'payroll_sheet',
-        titleAr: 'كشف الرواتب',
-        descAr: 'تفاصيل رواتب الموظفين والخصومات',
+        titleKey: 'rptcenter_rpt_payroll_sheet',
+        descKey: 'rptcenter_rpt_payroll_sheet_d',
         icon: Receipt,
         apiType: 'excel',
         apiFn: () => payrollAPI.export(),
@@ -188,8 +178,8 @@ const REPORT_CATEGORIES = [
       },
       {
         key: 'advances_loans',
-        titleAr: 'تقرير السلف والقروض',
-        descAr: 'سجل السلف والقروض والاقتطاعات',
+        titleKey: 'rptcenter_rpt_advances',
+        descKey: 'rptcenter_rpt_advances_d',
         icon: CreditCard,
         apiType: 'excel',
         apiFn: () => payrollAPI.export(),
@@ -327,10 +317,12 @@ export default function ReportsCenterPage() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      toast.success('تم تحميل التقرير بنجاح');
+      toast.success(t('rptcenter_ok_downloaded'));
     } catch (error) {
-      console.error('Report download error:', error);
-      toast.error('فشل تحميل التقرير، يرجى المحاولة لاحقاً');
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Report download error:', error);
+      }
+      toast.error(t('rptcenter_err_download'));
     } finally {
       setLoadingReport(null);
     }
@@ -350,8 +342,8 @@ export default function ReportsCenterPage() {
               <div className="absolute inset-0 w-12 h-12 rounded-full border-4 border-riadah-200 dark:border-riadah-800 animate-ping opacity-20" />
             </div>
             <div className="text-center">
-              <p className="font-semibold text-gray-800 dark:text-gray-100 text-sm">{t('reportGenerating') || 'جاري إنشاء التقرير...'}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('pleaseWait') || 'يرجى الانتظار'}</p>
+              <p className="font-semibold text-gray-800 dark:text-gray-100 text-sm">{t('reportGenerating')}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('rptcenter_please_wait')}</p>
             </div>
           </div>
         </div>
@@ -364,18 +356,18 @@ export default function ReportsCenterPage() {
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-riadah-400 to-indigo-600 flex items-center justify-center shadow-sm">
               <BarChart3 className="w-5 h-5 text-white" />
             </div>
-            {t('reportsCenterTitle') || 'مركز التقارير'}
+            {t('reportsCenterTitle')}
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {t('reportsCenterDesc') || 'إنشاء وتصدير التقارير المتنوعة'}
+            {t('reportsCenterDesc')}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'}`}>
-            {REPORT_CATEGORIES.length} {t('categories') || 'أقسام'}
+            {REPORT_CATEGORIES.length} {t('rptcenter_categories')}
           </span>
           <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${isDark ? 'bg-gray-800 text-gray-300' : 'bg-gray-100 text-gray-600'}`}>
-            {totalReports} {t('reports') || 'تقارير'}
+            {totalReports} {t('reports')}
           </span>
         </div>
       </div>
@@ -385,10 +377,10 @@ export default function ReportsCenterPage() {
         <div className="flex flex-wrap items-end gap-3 sm:gap-4">
           <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
             <Filter className="w-4 h-4" />
-            <span className="text-sm font-medium">{t('dateRange') || 'النطاق الزمني'}</span>
+            <span className="text-sm font-medium">{t('dateRange')}</span>
           </div>
           <div className="flex-1 min-w-[160px] sm:min-w-[180px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('from') || 'من'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('from')}</label>
             <div className="relative">
               <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               <input
@@ -400,7 +392,7 @@ export default function ReportsCenterPage() {
             </div>
           </div>
           <div className="flex-1 min-w-[160px] sm:min-w-[180px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('to') || 'إلى'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('to')}</label>
             <div className="relative">
               <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               <input
@@ -417,7 +409,7 @@ export default function ReportsCenterPage() {
               className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center gap-1.5"
             >
               <RefreshCw className="w-3 h-3" />
-              {t('clearing') || 'مسح'}
+              {t('clearing')}
             </button>
           )}
         </div>
@@ -450,10 +442,10 @@ export default function ReportsCenterPage() {
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">
-                      {t(category.titleKey) || category.titleAr}
+                      {t(category.titleKey)}
                     </h3>
                     <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                      {category.descAr}
+                      {t(category.descKey)}
                     </p>
                   </div>
                 </div>
@@ -493,10 +485,10 @@ export default function ReportsCenterPage() {
                         {/* Report Info */}
                         <div className="flex-1 min-w-0">
                           <h4 className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-                            {report.titleAr}
+                            {t(report.titleKey)}
                           </h4>
                           <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                            {report.descAr}
+                            {t(report.descKey)}
                           </p>
                         </div>
 
@@ -509,7 +501,7 @@ export default function ReportsCenterPage() {
                               ? 'bg-riadah-50 dark:bg-riadah-900/20 hover:bg-riadah-100 dark:hover:bg-riadah-900/40 text-riadah-700 dark:text-accent-400 disabled:opacity-50'
                               : 'bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 disabled:opacity-50'
                           }`}
-                          title={isPDF ? 'تحميل PDF' : 'تحميل Excel'}
+                          title={isPDF ? t('rptcenter_download_pdf') : t('rptcenter_download_excel')}
                         >
                           {isLoading ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -534,7 +526,7 @@ export default function ReportsCenterPage() {
                   {/* Download All Hint */}
                   <div className="flex items-center justify-center pt-1">
                     <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                      {isDark ? '☀' : '🌙'} {category.reports.length} {t('generatedReports') || 'تقرير متاح'}
+                      {isDark ? '☀' : '🌙'} {category.reports.length} {t('generatedReports')}
                     </p>
                   </div>
                 </div>
@@ -548,10 +540,10 @@ export default function ReportsCenterPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { label: t('sales') || 'المبيعات', count: REPORT_CATEGORIES.find(c => c.id === 'sales')?.reports.length || 0, color: colorMap.emerald, icon: ShoppingCart },
-            { label: t('purchases') || 'المشتريات', count: REPORT_CATEGORIES.find(c => c.id === 'purchases')?.reports.length || 0, color: colorMap.teal, icon: Truck },
-            { label: t('financialReports') || 'المالية', count: REPORT_CATEGORIES.find(c => c.id === 'accounting')?.reports.length || 0, color: colorMap.yellow, icon: Landmark },
-            { label: t('payroll') || 'الرواتب', count: REPORT_CATEGORIES.find(c => c.id === 'payroll')?.reports.length || 0, color: colorMap.rose, icon: Briefcase },
+            { label: t('sales'), count: REPORT_CATEGORIES.find(c => c.id === 'sales')?.reports.length || 0, color: colorMap.emerald, icon: ShoppingCart },
+            { label: t('purchases'), count: REPORT_CATEGORIES.find(c => c.id === 'purchases')?.reports.length || 0, color: colorMap.teal, icon: Truck },
+            { label: t('financialReports'), count: REPORT_CATEGORIES.find(c => c.id === 'accounting')?.reports.length || 0, color: colorMap.yellow, icon: Landmark },
+            { label: t('payroll'), count: REPORT_CATEGORIES.find(c => c.id === 'payroll')?.reports.length || 0, color: colorMap.rose, icon: Briefcase },
           ].map((stat, i) => {
             const StatIcon = stat.icon;
             return (
@@ -560,7 +552,7 @@ export default function ReportsCenterPage() {
                   <StatIcon className={`w-4 h-4 ${stat.color.text}`} />
                   <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{stat.label}</span>
                 </div>
-                <p className={`text-lg font-bold ${stat.color.text}`}>{stat.count} {t('reports') || 'تقرير'}</p>
+                <p className={`text-lg font-bold ${stat.color.text}`}>{stat.count} {t('reports')}</p>
               </div>
             );
           })}
@@ -570,12 +562,12 @@ export default function ReportsCenterPage() {
       {/* ── Footer Info ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-gray-400 dark:text-gray-500 px-1">
         <div className="flex items-center gap-3 flex-wrap">
-          <span>{t('erpSystem') || 'نظام ERP'} v5.0</span>
-          <span className="hidden sm:inline">{t('user') || 'المستخدم'}: {user?.username}</span>
+          <span>{t('erpSystem')} v5.0</span>
+          <span className="hidden sm:inline">{t('user')}: {user?.username}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <Printer className="w-3.5 h-3.5" />
-          <span>{t('reportsCenterDesc') || 'تقارير PDF و Excel متاحة للتحميل'}</span>
+          <span>{t('rptcenter_footer')}</span>
         </div>
       </div>
     </div>

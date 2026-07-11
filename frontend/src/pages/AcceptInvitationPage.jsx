@@ -7,12 +7,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
+import { useAuth } from '../context/AuthContext';
 import { invitationsAPI } from '../api';
 import { Eye, EyeOff, Loader2, Mail, ShieldCheck, UserCheck, ArrowLeft, AlertTriangle, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function AcceptInvitationPage() {
   const { t, isRTL } = useI18n();
+  const { restoreSession } = useAuth();
   const { token } = useParams();
   const navigate = useNavigate();
 
@@ -72,7 +74,7 @@ export default function AcceptInvitationPage() {
     if (!formData.password) {
       newErrors.password = t('passwordRequired');
     } else if (formData.password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
+      newErrors.password = t('passwordMinLength');
     }
     if (!formData.password_confirm) {
       newErrors.password_confirm = t('required');
@@ -101,7 +103,8 @@ export default function AcceptInvitationPage() {
       localStorage.setItem('refresh_token', refresh);
 
       toast.success(t('acceptInvitationSuccess'));
-      navigate('/dashboard');
+      restoreSession();
+      navigate('/dashboard', { replace: true });
     } catch (error) {
       const errorData = error.response?.data;
       let errorMsg = t('error');

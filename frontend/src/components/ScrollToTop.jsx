@@ -5,8 +5,10 @@
 
 import { useState, useEffect } from 'react';
 import { ArrowUp } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 export default function ScrollToTop() {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -41,7 +43,7 @@ export default function ScrollToTop() {
       {/* زر العودة للأعلى */}
       <button
         onClick={scrollToTop}
-        aria-label="العودة للأعلى"
+        aria-label={t('scrolltop_backToTop')}
         className={`
           fixed bottom-24 left-6 z-50
           w-11 h-11 rounded-full

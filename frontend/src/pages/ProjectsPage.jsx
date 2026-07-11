@@ -117,6 +117,9 @@ export default function ProjectsPage() {
       downloadBlob(new Blob([response.data]), 'projects.xlsx');
       toast.success(t('dataExported'));
     } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[ProjectsPage] handleExport failed:', error);
+      }
       toast.error(t('exportError'));
     } finally {
       setExporting(false);
@@ -134,7 +137,10 @@ export default function ProjectsPage() {
       const response = await projectsAPI.list(params);
       const data = response.data;
       setProjects(data.results || (Array.isArray(data) ? data : []));
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[ProjectsPage] fetchProjects failed:', error);
+      }
       toast.error(t('failedLoadingProjects'));
     } finally {
       setLoading(false);
@@ -161,7 +167,10 @@ export default function ProjectsPage() {
       const expensesData = expensesRes.data;
       setProjectTasks(tasksData.results || (Array.isArray(tasksData) ? tasksData : []));
       setProjectExpenses(expensesData.results || (Array.isArray(expensesData) ? expensesData : []));
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[ProjectsPage] fetchProjectDetails failed:', error);
+      }
       toast.error(t('failedLoadingProjectDetails'));
     } finally {
       setLoadingDetails(false);
@@ -308,7 +317,10 @@ export default function ProjectsPage() {
       await projectTasksAPI.delete(taskId);
       toast.success(t('taskDeleted'));
       fetchProjectDetails(expandedProject);
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[ProjectsPage] deleteTask failed:', error);
+      }
       toast.error(t('failedDeletingTask'));
     }
   };
@@ -348,7 +360,10 @@ export default function ProjectsPage() {
       await projectExpensesAPI.delete(expenseId);
       toast.success(t('expenseDeleted'));
       fetchProjectDetails(expandedProject);
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[ProjectsPage] deleteExpense failed:', error);
+      }
       toast.error(t('failedDeletingExpense'));
     }
   };

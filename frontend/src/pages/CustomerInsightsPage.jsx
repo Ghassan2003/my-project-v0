@@ -83,11 +83,11 @@ const generateMockSummary = () => ({
 /* ── Segment Badge ── */
 function SegmentBadge({ segment, t }) {
   const config = {
-    vip: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', label: t('vip') || 'VIP' },
-    loyal: { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', label: t('loyal') || 'مخلص' },
-    regular: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400', label: t('regular') || 'عادي' },
-    at_risk: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: t('atRisk') || 'معرض للخطر' },
-    lost: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: t('lost') || 'فقد' },
+    vip: { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', label: t('vip') },
+    loyal: { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', label: t('loyal') },
+    regular: { bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400', label: t('regular') },
+    at_risk: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: t('atRisk') },
+    lost: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: t('lost') },
   };
   const c = config[segment] || config.regular;
   const Icon = SEGMENT_ICONS[segment] || UserCheck;
@@ -121,11 +121,11 @@ function SummaryCard({ segment, data, t }) {
   const Icon = SEGMENT_ICONS[segment] || UserCheck;
   const color = SEGMENT_COLORS[segment] || COLORS.blue;
   const label = {
-    vip: t('vip') || 'عملاء VIP',
-    loyal: t('loyal') || 'عملاء مخلصين',
-    regular: t('regular') || 'عملاء عاديين',
-    at_risk: t('atRisk') || 'عملاء معرضين للخطر',
-    lost: t('lost') || 'عملاء فاقدين',
+    vip: t('vip'),
+    loyal: t('loyal'),
+    regular: t('regular'),
+    at_risk: t('atRisk'),
+    lost: t('lost'),
   }[segment] || segment;
 
   return (
@@ -143,11 +143,11 @@ function SummaryCard({ segment, data, t }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{t('customers') || 'العملاء'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{t('customers')}</p>
           <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{data?.count || 0}</p>
         </div>
         <div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{t('revenue') || 'الإيرادات'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{t('revenue')}</p>
           <p className="text-sm font-bold text-gray-900 dark:text-gray-100" dir="ltr">{(data?.revenue || 0).toLocaleString()}</p>
         </div>
       </div>
@@ -176,7 +176,7 @@ export default function CustomerInsightsPage() {
   const [sortBy, setSortBy] = useState('total_purchases');
   const [sortDir, setSortDir] = useState('desc');
 
-  const cur = t('currency') || 'ر.س';
+  const cur = t('currency');
 
   const formatCurrency = useCallback((val) => {
     const num = typeof val === 'number' ? val : Number(val) || 0;
@@ -226,11 +226,11 @@ export default function CustomerInsightsPage() {
     if (!summary?.segments) return [];
     return Object.entries(summary.segments).map(([key, val]) => ({
       name: {
-        vip: t('vip') || 'VIP',
-        loyal: t('loyal') || 'مخلص',
-        regular: t('regular') || 'عادي',
-        at_risk: t('atRisk') || 'معرض للخطر',
-        lost: t('lost') || 'فقد',
+        vip: t('vip'),
+        loyal: t('loyal'),
+        regular: t('regular'),
+        at_risk: t('atRisk'),
+        lost: t('lost'),
       }[key] || key,
       value: val.count,
       revenue: val.revenue,
@@ -243,11 +243,11 @@ export default function CustomerInsightsPage() {
     if (!summary?.segments) return [];
     return Object.entries(summary.segments).map(([key, val]) => ({
       name: {
-        vip: t('vip') || 'VIP',
-        loyal: t('loyal') || 'مخلص',
-        regular: t('regular') || 'عادي',
-        at_risk: t('atRisk') || 'معرض للخطر',
-        lost: t('lost') || 'فقد',
+        vip: t('vip'),
+        loyal: t('loyal'),
+        regular: t('regular'),
+        at_risk: t('atRisk'),
+        lost: t('lost'),
       }[key] || key,
       revenue: val.revenue,
       color: SEGMENT_COLORS[key] || COLORS.blue,
@@ -321,10 +321,10 @@ export default function CustomerInsightsPage() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
-              {t('customerInsights') || 'رؤى العملاء'}
+              {t('customerInsights')}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {t('customerInsightsDesc') || 'تحليل شرائح العملاء باستخدام الذكاء الاصطناعي'}
+              {t('customerInsightsDesc')}
             </p>
           </div>
         </div>
@@ -332,7 +332,7 @@ export default function CustomerInsightsPage() {
           <button onClick={() => fetchData(true)} disabled={refreshing}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-600 hover:bg-riadah-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            {t('refresh') || 'تحديث'}
+            {t('refresh')}
           </button>
         </div>
       </div>
@@ -341,7 +341,7 @@ export default function CustomerInsightsPage() {
       {error && !loading && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-700 dark:text-amber-300">
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span>{t('usingCachedData') || 'يتم عرض بيانات مخزنة مؤقتاً – الخادم غير متاح'}</span>
+          <span>{t('usingCachedData')}</span>
         </div>
       )}
 
@@ -357,21 +357,21 @@ export default function CustomerInsightsPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2 mb-1">
             <Users className="w-4 h-4 text-riadah-500" />
-            <span className="text-xs text-gray-500 dark:text-gray-400">{t('totalCustomers') || 'إجمالي العملاء'}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{t('totalCustomers')}</span>
           </div>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{summary?.total_customers ?? 0}</p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2 mb-1">
             <TrendingUp className="w-4 h-4 text-green-500" />
-            <span className="text-xs text-gray-500 dark:text-gray-400">{t('avgCustomerValue') || 'متوسط قيمة العميل'}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{t('avgCustomerValue')}</span>
           </div>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100" dir="ltr">{formatCurrency(summary?.avg_customer_value)}</p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2 mb-1">
             <Star className="w-4 h-4 text-amber-500" />
-            <span className="text-xs text-gray-500 dark:text-gray-400">{t('retentionRate') || 'معدل الاحتفاظ'}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{t('retentionRate')}</span>
           </div>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{summary?.retention_rate ?? 0}%</p>
         </div>
@@ -383,7 +383,7 @@ export default function CustomerInsightsPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/80">
             <PieIcon className="w-4.5 h-4.5 text-riadah-500 dark:text-accent-400" />
-            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('segmentDistribution') || 'توزيع الشرائح'}</h3>
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('segmentDistribution')}</h3>
           </div>
           <div className="p-4">
             <div className="h-72">
@@ -401,7 +401,7 @@ export default function CustomerInsightsPage() {
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                   </PieChart>
                 ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 text-sm">{t('noData') || 'لا توجد بيانات'}</div>
+                  <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 text-sm">{t('noData')}</div>
                 )}
               </ResponsiveContainer>
             </div>
@@ -412,7 +412,7 @@ export default function CustomerInsightsPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="flex items-center gap-2.5 px-5 py-3.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/80">
             <TrendingUp className="w-4.5 h-4.5 text-riadah-500 dark:text-accent-400" />
-            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('revenueBySegment') || 'الإيرادات حسب الشريحة'}</h3>
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('revenueBySegment')}</h3>
           </div>
           <div className="p-4">
             <div className="h-72">
@@ -423,14 +423,14 @@ export default function CustomerInsightsPage() {
                     <XAxis dataKey="name" tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} />
                     <YAxis tick={{ fontSize: 10, fill: isDark ? '#9ca3af' : '#6b7280' }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                     <Tooltip content={<CustomTooltip isDark={isDark} formatValue={formatCurrency} />} />
-                    <Bar dataKey="revenue" name={t('revenue') || 'الإيرادات'} radius={[6, 6, 0, 0]} barSize={40}>
+                    <Bar dataKey="revenue" name={t('revenue')} radius={[6, 6, 0, 0]} barSize={40}>
                       {barData.map((entry, i) => (
                         <Cell key={i} fill={entry.color} />
                       ))}
                     </Bar>
                   </BarChart>
                 ) : (
-                  <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 text-sm">{t('noData') || 'لا توجد بيانات'}</div>
+                  <div className="flex items-center justify-center h-full text-gray-400 dark:text-gray-500 text-sm">{t('noData')}</div>
                 )}
               </ResponsiveContainer>
             </div>
@@ -442,7 +442,7 @@ export default function CustomerInsightsPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/80">
           <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-            {t('customerList') || 'قائمة العملاء'}
+            {t('customerList')}
             <span className="text-xs font-normal text-gray-500 dark:text-gray-400 mr-2">({filteredCustomers.length})</span>
           </h3>
         </div>
@@ -452,25 +452,25 @@ export default function CustomerInsightsPage() {
           <div className="relative flex-1 min-w-[180px]">
             <Search className="absolute top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" style={{ [isRTL ? 'right' : 'left']: '12px' }} />
             <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('searchCustomers') || 'بحث عن عميل...'}
+              placeholder={t('searchCustomers')}
               className={`w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none ${isRTL ? 'pr-10' : 'pl-10'}`} />
           </div>
 
           <select value={filterSegment} onChange={(e) => setFilterSegment(e.target.value)}
             className="px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none">
-            <option value="all">{t('allSegments') || 'جميع الشرائح'}</option>
-            <option value="vip">{t('vip') || 'VIP'}</option>
-            <option value="loyal">{t('loyal') || 'مخلص'}</option>
-            <option value="regular">{t('regular') || 'عادي'}</option>
-            <option value="at_risk">{t('atRisk') || 'معرض للخطر'}</option>
-            <option value="lost">{t('lost') || 'فقد'}</option>
+            <option value="all">{t('allSegments')}</option>
+            <option value="vip">{t('vip')}</option>
+            <option value="loyal">{t('loyal')}</option>
+            <option value="regular">{t('regular')}</option>
+            <option value="at_risk">{t('atRisk')}</option>
+            <option value="lost">{t('lost')}</option>
           </select>
 
           {(searchQuery || filterSegment !== 'all') && (
             <button onClick={() => { setSearchQuery(''); setFilterSegment('all'); }}
               className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
               <X className="w-3 h-3" />
-              {t('clearFilters') || 'مسح'}
+              {t('clearFilters')}
             </button>
           )}
         </div>
@@ -481,12 +481,12 @@ export default function CustomerInsightsPage() {
             <thead className="sticky top-0 bg-gray-50 dark:bg-gray-700/80 z-10">
               <tr className="text-gray-600 dark:text-gray-300">
                 <th className="px-4 py-3 text-right font-medium">#</th>
-                <th className="px-4 py-3 text-right font-medium">{t('customerName') || 'اسم العميل'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('segment') || 'الشريحة'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('totalPurchases') || 'إجمالي المشتريات'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('orderCount') || 'عدد الطلبات'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('avgOrder') || 'متوسط الطلب'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('lastOrder') || 'آخر طلب'}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('customerName')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('segment')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('totalPurchases')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('orderCount')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('avgOrder')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('lastOrder')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -494,7 +494,7 @@ export default function CustomerInsightsPage() {
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-gray-400 dark:text-gray-500">
                     <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                    <p>{t('noCustomers') || 'لا توجد عملاء مطابقين للفلاتر'}</p>
+                    <p>{t('noCustomers')}</p>
                   </td>
                 </tr>
               ) : (
@@ -519,7 +519,7 @@ export default function CustomerInsightsPage() {
 
       {/* ── Last Updated Footer ── */}
       <div className="text-center text-xs text-gray-400 dark:text-gray-500">
-        {t('lastUpdated') || 'آخر تحديث'}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+        {t('lastUpdated')}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
       </div>
     </div>
   );

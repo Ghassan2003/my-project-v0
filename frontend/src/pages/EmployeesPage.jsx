@@ -4,7 +4,7 @@
  * Supports soft-delete & restore, dark mode, and i18n (RTL Arabic/English).
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { employeesAPI, departmentsAPI, exportAPI } from '../api';
 import { downloadBlob } from '../utils/export';
 import toast from 'react-hot-toast';
@@ -66,32 +66,56 @@ export default function EmployeesPage() {
 
   // ──────────────────────── Data Fetching ────────────────────────
 
-  const fetchEmployees = async () => {
+  const empAbortRef = useRef(null);
+  const deptAbortRef = useRef(null);
+
+  const fetchEmployees = useCallback(async () => {
+    empAbortRef.current?.abort();
+    const controller = new AbortController();
+    empAbortRef.current = controller;
     setLoading(true);
     try {
       const params = { page };
       if (search) params.search = search;
       if (filterDept) params.department = filterDept;
       if (filterStatus) params.status = filterStatus;
-      const res = await employeesAPI.list(params);
-      setEmployees(res.data.results || res.data);
-      setTotalCount(res.data.count || employees.length);
-    } catch {
-      toast.error(t('errorLoadingEmployees'));
+      const res = await employeesAPI.list({ ...params, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setEmployees(res.data.results || res.data);
+        setTotalCount(res.data.count || 0);
+      }
+    } catch (error) {
+      if (!error.name?.includes('Abort') && !error.code === 'ERR_CANCELED') {
+        if (process.env.NODE_ENV === 'development') {
+          console.error('[EmployeesPage] fetchEmployees failed:', error);
+        }
+        toast.error(t('errorLoadingEmployees'));
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [page, search, filterDept, filterStatus, t]);
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = useCallback(async () => {
+    deptAbortRef.current?.abort();
+    const controller = new AbortController();
+    deptAbortRef.current = controller;
     try {
-      const res = await departmentsAPI.list();
-      setDepartments(res.data.results || res.data);
-    } catch (error) { console.error('Error:', error); }
-  };
+      const res = await departmentsAPI.list({ signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setDepartments(res.data.results || res.data);
+      }
+    } catch (error) {
+      if (!error.name?.includes('Abort') && !error.code === 'ERR_CANCELED') {
+        if (process.env.NODE_ENV === 'development') {
+          console.error('[EmployeesPage] fetchDepartments failed:', error);
+        }
+      }
+    }
+  }, []);
 
-  useEffect(() => { fetchEmployees(); }, [search, filterDept, filterStatus, page]);
-  useEffect(() => { fetchDepartments(); }, []);
+  useEffect(() => { fetchEmployees(); return () => empAbortRef.current?.abort(); }, [fetchEmployees]);
+  useEffect(() => { fetchDepartments(); return () => deptAbortRef.current?.abort(); }, [fetchDepartments]);
 
   // ──────────────────────── Actions ────────────────────────
 
@@ -123,7 +147,10 @@ export default function EmployeesPage() {
       });
       setSelectedEmp(d);
       setShowEditModal(true);
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[EmployeesPage] editEmployee load failed:', error);
+      }
       toast.error(t('errorLoadingEmployeeDetails'));
     }
   };
@@ -133,7 +160,10 @@ export default function EmployeesPage() {
       const res = await employeesAPI.get(emp.id);
       setSelectedEmp(res.data);
       setShowDetail(true);
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[EmployeesPage] openDetail failed:', error);
+      }
       toast.error(t('errorLoadingEmployeeDetails'));
     }
   };
@@ -192,7 +222,10 @@ export default function EmployeesPage() {
       await employeesAPI.delete(confirmAction.emp.id);
       toast.success(t('employeeDeleted'));
       fetchEmployees();
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[EmployeesPage] handleDelete failed:', error);
+      }
       toast.error(t('errorSavingData'));
     } finally {
       setConfirmAction(null);
@@ -205,7 +238,10 @@ export default function EmployeesPage() {
       await employeesAPI.restore(confirmAction.emp.id);
       toast.success(t('employeeRestored'));
       fetchEmployees();
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[EmployeesPage] handleRestore failed:', error);
+      }
       toast.error(t('errorSavingData'));
     } finally {
       setConfirmAction(null);
@@ -218,7 +254,10 @@ export default function EmployeesPage() {
       const response = await exportAPI.employees();
       downloadBlob(new Blob([response.data]), 'employees.xlsx');
       toast.success(t('dataExported'));
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[EmployeesPage] handleExport failed:', error);
+      }
       toast.error(t('exportError'));
     } finally {
       setExporting(false);
@@ -247,7 +286,7 @@ export default function EmployeesPage() {
       {/* ── Basic Info ── */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">
-          {locale === 'ar' ? 'المعلومات الأساسية' : 'Basic Information'}
+          {t('employees_basic_info')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -275,7 +314,7 @@ export default function EmployeesPage() {
       {/* ── Work Info ── */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">
-          {locale === 'ar' ? 'معلومات العمل' : 'Work Information'}
+          {t('employees_work_info')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -308,7 +347,7 @@ export default function EmployeesPage() {
       {/* ── Salary & Allowances ── */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">
-          {locale === 'ar' ? 'الراتب والبدلات' : 'Salary & Allowances'}
+          {t('employees_salary_allowances')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -329,7 +368,7 @@ export default function EmployeesPage() {
       {/* ── Banking & ID ── */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-2">
-          {locale === 'ar' ? 'المصرفية والهوية' : 'Banking & ID'}
+          {t('employees_banking_id')}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -664,7 +703,7 @@ export default function EmployeesPage() {
               {(selectedEmp.bank_name || selectedEmp.bank_account) && (
                 <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl p-4">
                   <h4 className="font-semibold text-gray-700 dark:text-gray-300 mb-3">
-                    {locale === 'ar' ? 'معلومات مصرفية' : 'Bank Information'}
+                    {t('employees_bank_info')}
                   </h4>
                   <div className="space-y-2 text-sm">
                     {selectedEmp.bank_name && (

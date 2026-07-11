@@ -1,8 +1,6 @@
 """Invoice payment risk classification."""
 import logging
 import time
-import pandas as pd
-import numpy as np
 from datetime import datetime
 
 from analytics.models import AnomalyRecord

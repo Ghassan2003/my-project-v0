@@ -1,7 +1,13 @@
-from django.db import models
-from django.db.models import Sum, Count
+import logging
+
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import models, IntegrityError, transaction as db_transaction
+from django.db.models import Sum, Count, F
 from django.utils import timezone
 import datetime
+
+logger = logging.getLogger(__name__)
 
 
 class POSShift(models.Model):
@@ -65,6 +71,9 @@ class POSShift(models.Model):
         ordering = ['-created_at']
         verbose_name = 'وردية'
         verbose_name_plural = 'الورديات'
+        indexes = [
+            models.Index(fields=['created_at'], name='idx_posshift_created_at'),
+        ]
 
     def __str__(self):
         return f"{self.shift_number} - {self.cashier.get_full_name() or self.cashier.username}"
@@ -81,6 +90,7 @@ class POSShift(models.Model):
 
         return self.opening_cash + cash_sales - cash_refunds
 
+    @db_transaction.atomic
     def close_shift(self, closing_cash, notes=''):
         """إغلاق الوردية وحساب الفرق"""
         self.end_time = timezone.now()
@@ -173,29 +183,46 @@ class POSSale(models.Model):
         ordering = ['-created_at']
         verbose_name = 'عملية بيع'
         verbose_name_plural = 'عمليات البيع'
+        indexes = [
+            models.Index(fields=['created_at'], name='idx_possale_created_at'),
+        ]
 
     def __str__(self):
         return f"{self.receipt_number} - {self.total_amount}"
 
     def save(self, *args, **kwargs):
         if not self.receipt_number:
-            self.receipt_number = self._generate_receipt_number()
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.receipt_number = self._generate_receipt_number()
+                        self._compute_vat(kwargs.pop('_skip_vat', False))
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique receipt number after 5 attempts")
 
-        # حساب ضريبة القيمة المضافة (15%)
-        skip_vat = kwargs.pop('_skip_vat', False)
-        if not self.vat_amount or skip_vat:
-            taxable = self.subtotal - self.discount_amount
-            self.vat_amount = round(taxable * 0.15, 2)
-
+        self._compute_vat(kwargs.pop('_skip_vat', False))
         super().save(*args, **kwargs)
 
+    def _compute_vat(self, skip_vat=False):
+        """Calculate VAT amount at 15%."""
+        if not self.vat_amount or skip_vat:
+            taxable = self.subtotal - self.discount_amount
+            self.vat_amount = (taxable * Decimal('0.15')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
     def _generate_receipt_number(self):
-        """توليد رقم إيصال فريد - RCP-XXXXXXX (7 أرقام)"""
+        """توليد رقم إيصال فريد - RCP-YYYYMMDD-XXXXXXX (7 أرقام).
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
         prefix = 'RCP'
         last_sale = POSSale.objects.filter(
             receipt_number__startswith=f'{prefix}-{today}'
-        ).order_by('-receipt_number').first()
+        ).select_for_update().order_by('-receipt_number').first()
 
         if last_sale:
             # Extract the sequence number
@@ -207,15 +234,18 @@ class POSSale(models.Model):
         else:
             new_seq = 1
 
-        return f'{prefix}-{str(new_seq).zfill(7)}'
+        return f'{prefix}-{today}-{str(new_seq).zfill(7)}'
 
     def void_sale(self, voided_by, reason=''):
-        """إلغاء عملية البيع"""
+        """إلغاء عملية البيع - idempotent, safe against double-void."""
+        if self.status == 'voided':
+            logger.warning('void_sale called on already-voided sale %s', self.receipt_number)
+            return
         self.status = 'voided'
         self.void_reason = reason
         self.voided_by = voided_by
         self.voided_at = timezone.now()
-        self.save()
+        self.save(update_fields=['status', 'void_reason', 'voided_by', 'voided_at', 'updated_at'])
 
 
 class POSRefund(models.Model):
@@ -262,22 +292,36 @@ class POSRefund(models.Model):
         ordering = ['-created_at']
         verbose_name = 'إرجاع'
         verbose_name_plural = 'الإرجاعات'
+        indexes = [
+            models.Index(fields=['created_at'], name='idx_posrefund_created_at'),
+        ]
 
     def __str__(self):
         return f"{self.refund_number} - {self.refund_amount}"
 
     def save(self, *args, **kwargs):
         if not self.refund_number:
-            self.refund_number = self._generate_refund_number()
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.refund_number = self._generate_refund_number()
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique refund number after 5 attempts")
         super().save(*args, **kwargs)
 
     def _generate_refund_number(self):
-        """توليد رقم إرجاع فريد - REF-YYYYMMDD-XXXX"""
+        """توليد رقم إرجاع فريد - REF-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()``.
+        """
         today = timezone.now().strftime('%Y%m%d')
         prefix = 'REF'
         last_refund = POSRefund.objects.filter(
             refund_number__startswith=f'{prefix}-{today}'
-        ).order_by('-refund_number').first()
+        ).select_for_update().order_by('-refund_number').first()
 
         if last_refund:
             try:
@@ -338,15 +382,26 @@ class POSHoldOrder(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.hold_number:
-            self.hold_number = self._generate_hold_number()
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.hold_number = self._generate_hold_number()
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique hold number after 5 attempts")
         super().save(*args, **kwargs)
 
     def _generate_hold_number(self):
-        """توليد رقم تعليق فريد - HOLD-XXXX"""
+        """توليد رقم تعليق فريد - HOLD-XXXX.
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()``.
+        """
         prefix = 'HOLD'
         last_hold = POSHoldOrder.objects.filter(
             hold_number__startswith=f'{prefix}-'
-        ).order_by('-hold_number').first()
+        ).select_for_update().order_by('-hold_number').first()
 
         if last_hold:
             try:

@@ -113,11 +113,12 @@ class InvoiceCreateSerializer(serializers.ModelSerializer):
 
         invoice = Invoice.objects.create(**validated_data)
 
-        # Create invoice items
+        # Create items without triggering recalc per item
         for item_data in items_data:
-            InvoiceItem.objects.create(invoice=invoice, **item_data)
+            item = InvoiceItem(invoice=invoice, **item_data)
+            item.save(skip_invoice_recalc=True)
 
-        # Recalculate totals from items
+        # Single recalculation from all items
         invoice.recalculate_totals()
 
         return invoice
@@ -134,7 +135,7 @@ class InvoiceUpdateSerializer(serializers.ModelSerializer):
             'vat_rate', 'currency', 'notes', 'terms_conditions', 'tax_number',
             'company_tax_number', 'status', 'items'
         )
-        read_only_fields = ('id', 'invoice_number', 'subtotal', 'discount_amount',
+        read_only_fields = ('id', 'invoice_number', 'status', 'subtotal', 'discount_amount',
                             'vat_amount', 'total_after_discount', 'total_amount')
 
     def update(self, instance, validated_data):
@@ -142,18 +143,22 @@ class InvoiceUpdateSerializer(serializers.ModelSerializer):
 
         # Update invoice fields
         for attr, value in validated_data.items():
-            setattr(instance, attr, value)
+            if attr not in ('subtotal', 'discount_amount', 'vat_amount',
+                           'total_after_discount', 'total_amount', 'paid_amount',
+                           'payment_status'):
+                setattr(instance, attr, value)
         instance.save()
 
         # Update items if provided
         if items_data is not None:
-            # Delete existing items
+            # Delete existing items (bulk delete does NOT call InvoiceItem.delete())
             instance.items.all().delete()
-            # Create new items
+            # Create new items without triggering recalc per item
             for item_data in items_data:
-                InvoiceItem.objects.create(invoice=instance, **item_data)
+                item = InvoiceItem(invoice=instance, **item_data)
+                item.save(skip_invoice_recalc=True)
 
-            # Recalculate totals
+            # Recalculate totals once
             instance.recalculate_totals()
 
         return instance
@@ -226,7 +231,7 @@ class PaymentCreateSerializer(serializers.ModelSerializer):
             'id', 'payment_number', 'invoice', 'amount', 'payment_method',
             'payment_date', 'reference_number', 'bank_name', 'notes', 'created_by'
         )
-        read_only_fields = ('id', 'payment_number')
+        read_only_fields = ('id', 'payment_number', 'created_by')
 
     def validate_amount(self, value):
         if value <= 0:
@@ -245,6 +250,17 @@ class PaymentCreateSerializer(serializers.ModelSerializer):
                 })
 
         return attrs
+
+
+class PaymentUpdateSerializer(serializers.ModelSerializer):
+    """مسلسل لتحديث الدفعات — يقيّد الحقول القابلة للتعديل فقط (بدون الحقول المالية)."""
+    class Meta:
+        model = Payment
+        fields = (
+            'id', 'payment_method', 'payment_date',
+            'reference_number', 'bank_name', 'notes',
+        )
+        read_only_fields = ('id',)
 
 
 # ─── Reminder Serializers ────────────────────────────────────────────────────

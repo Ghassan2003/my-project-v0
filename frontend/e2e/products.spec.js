@@ -4,7 +4,7 @@
  * Requires authenticated admin session (admin has warehouse role = isWarehouse).
  */
 
-const { test, expect } = require('@playwright/test');
+import { test, expect } from '@playwright/test';
 
 const VALID_USERNAME = 'admin';
 const VALID_PASSWORD = 'admin123';
@@ -48,8 +48,8 @@ test.describe('Product Management', () => {
     await page.goto('/products');
     await page.waitForLoadState('networkidle');
 
-    // Wait for loading to complete
-    await page.waitForTimeout(3000);
+    // Wait for table or empty state to be visible
+    await expect(page.locator('table').or(page.getByText('لا توجد منتجات')).or(page.getByText('ابدأ بإضافة منتجات جديدة'))).toBeVisible({ timeout: 10000 });
 
     // Either a table or empty state should be visible
     const hasTable = await page.locator('table').isVisible().catch(() => false);
@@ -62,7 +62,7 @@ test.describe('Product Management', () => {
   test('should display stats cards when data is available', async ({ page }) => {
     await page.goto('/products');
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(3000);
+    await expect(page.locator('table').or(page.getByText('لا توجد منتجات')).or(page.getByText('ابدأ بإضافة منتجات جديدة'))).toBeVisible({ timeout: 10000 });
 
     // Look for stat cards
     const statsVisible = await page.getByText('إجمالي المنتجات').first().isVisible().catch(() => false);
@@ -162,7 +162,7 @@ test.describe('Product Management', () => {
     await page.getByRole('button', { name: /إضافة المنتج/ }).click();
 
     // Wait for API response and modal to close
-    await page.waitForTimeout(3000);
+    await page.waitForResponse(resp => resp.url.includes('/sales/products/') && resp.status === 201, { timeout: 10000 }).catch(() => {});
 
     // Either success (toast + modal closed) or error
     // Success: modal is no longer visible
@@ -177,15 +177,14 @@ test.describe('Product Management', () => {
       // Search for the created product
       const searchInput = page.locator('input[placeholder*="بحث"]');
       await searchInput.fill(productName);
-      await page.waitForTimeout(2000);
+      await page.waitForLoadState('networkidle', { timeout: 5000 });
 
       // The product should appear in the table
       const productRow = page.locator('table').getByText(productName);
       await expect(productRow).toBeVisible({ timeout: 10000 });
     } else {
-      // Modal still open - could be validation error or API error
-      // That's acceptable for a test that depends on backend
-      console.log('⚠️ Product creation may have failed (backend issue)');
+      // Product creation failed — this is a test failure
+      throw new Error('Product creation failed - modal is still open');
     }
   });
 
@@ -225,7 +224,7 @@ test.describe('Product Management', () => {
   test('should filter products by search term', async ({ page }) => {
     await page.goto('/products');
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(3000);
+    await expect(page.locator('table').or(page.getByText('لا توجد منتجات'))).toBeVisible({ timeout: 10000 });
 
     // Get the search input
     const searchInput = page.locator('input[placeholder*="بحث"]');
@@ -233,7 +232,6 @@ test.describe('Product Management', () => {
 
     // Type a search term
     await searchInput.fill('test');
-    await page.waitForTimeout(2000);
 
     // The table or empty state should reflect the search
     // If no products match, it should show "لا توجد نتائج مطابقة" or empty table
@@ -247,18 +245,16 @@ test.describe('Product Management', () => {
   test('should clear search results', async ({ page }) => {
     await page.goto('/products');
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(3000);
+    await expect(page.locator('table').or(page.getByText('لا توجد منتجات'))).toBeVisible({ timeout: 10000 });
 
     const searchInput = page.locator('input[placeholder*="بحث"]');
     await expect(searchInput).toBeVisible({ timeout: 5000 });
 
     // Type a search term
     await searchInput.fill('xyznonexistent123');
-    await page.waitForTimeout(2000);
 
     // Clear the search
     await searchInput.clear();
-    await page.waitForTimeout(2000);
 
     // Products should reappear or show default state
     const hasTable = await page.locator('table').isVisible().catch(() => false);
@@ -276,12 +272,8 @@ test.describe('Product Management', () => {
     await expect(showDeletedLabel).toBeVisible({ timeout: 5000 });
 
     // Click to toggle
-    const checkbox = page.locator('input[type="checkbox"]').filter({
-      has: page.locator('..').locator('text=عرض المحذوفة'),
-    });
-
-    // Just verify the label exists and is clickable
     await showDeletedLabel.click();
-    await page.waitForTimeout(1000);
+    // Wait for the page to react to the toggle
+    await page.waitForLoadState('networkidle');
   });
 });

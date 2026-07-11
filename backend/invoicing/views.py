@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
+from decimal import Decimal
 
-from django.db.models import Sum, Count, Q, DecimalField
+from django.db.models import Sum, Count, Q, DecimalField, Value
+from django.db import transaction as db_transaction
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils import timezone
@@ -11,7 +13,7 @@ from rest_framework.generics import (
     UpdateAPIView, DestroyAPIView
 )
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,7 +21,7 @@ from .models import Invoice, InvoiceItem, Payment, PaymentReminder
 from .serializers import (
     InvoiceListSerializer, InvoiceCreateSerializer, InvoiceUpdateSerializer,
     InvoiceDetailSerializer, InvoiceItemSerializer, InvoiceItemCreateSerializer,
-    PaymentListSerializer, PaymentCreateSerializer,
+    PaymentListSerializer, PaymentCreateSerializer, PaymentUpdateSerializer,
     PaymentReminderListSerializer, PaymentReminderCreateSerializer,
     InvoiceStatsSerializer, InvoiceChangeStatusSerializer,
 )
@@ -33,9 +35,10 @@ class StandardResultsSetPagination(PageNumberPagination):
 
 # ─── Invoice Views ──────────────────────────────────────────────────────────
 
-class InvoiceListView(ListAPIView):
+class InvoiceListView(PermissionRequiredMixin, ListAPIView):
     serializer_class = InvoiceListSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
     pagination_class = StandardResultsSetPagination
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
 
@@ -71,7 +74,7 @@ class InvoiceListView(ListAPIView):
                 date_from = datetime.strptime(date_from, '%Y-%m-%d').date()
                 queryset = queryset.filter(issue_date__gte=date_from)
             except ValueError:
-                pass
+                return Response({'error': 'صيغة التاريخ غير صحيحة، يرجى استخدام YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
 
         date_to = self.request.query_params.get('date_to')
         if date_to:
@@ -79,7 +82,7 @@ class InvoiceListView(ListAPIView):
                 date_to = datetime.strptime(date_to, '%Y-%m-%d').date()
                 queryset = queryset.filter(issue_date__lte=date_to)
             except ValueError:
-                pass
+                return Response({'error': 'صيغة التاريخ غير صحيحة، يرجى استخدام YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Search by invoice_number or customer/supplier name
         search = self.request.query_params.get('search')
@@ -105,32 +108,40 @@ class InvoiceListView(ListAPIView):
     ordering_fields = ['invoice_number', 'issue_date', 'due_date', 'total_amount', 'created_at']
 
 
-class InvoiceCreateView(CreateAPIView):
+class InvoiceCreateView(PermissionRequiredMixin, CreateAPIView):
     serializer_class = InvoiceCreateSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'create'
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
 
-class InvoiceDetailView(RetrieveAPIView):
+class InvoiceDetailView(PermissionRequiredMixin, RetrieveAPIView):
     serializer_class = InvoiceDetailSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
 
     def get_queryset(self):
-        return Invoice.objects.filter(is_active=True).prefetch_related('items')
+        return Invoice.objects.filter(is_active=True).select_related(
+            'customer', 'supplier', 'created_by'
+        ).prefetch_related('items')
 
 
-class InvoiceUpdateView(UpdateAPIView):
+class InvoiceUpdateView(PermissionRequiredMixin, UpdateAPIView):
     serializer_class = InvoiceUpdateSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def get_queryset(self):
-        return Invoice.objects.filter(is_active=True)
+        return Invoice.objects.filter(is_active=True).select_related(
+            'customer', 'supplier', 'created_by'
+        ).prefetch_related('items')
 
 
-class InvoiceDeleteView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceDeleteView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -151,8 +162,9 @@ class InvoiceDeleteView(APIView):
         )
 
 
-class InvoiceRestoreView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceRestoreView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -173,8 +185,9 @@ class InvoiceRestoreView(APIView):
         )
 
 
-class InvoiceChangeStatusView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceChangeStatusView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -207,6 +220,11 @@ class InvoiceChangeStatusView(APIView):
             invoice.status = 'accepted'
 
         elif action == 'cancel':
+            if invoice.status == 'cancelled':
+                return Response(
+                    {'error': 'الفاتورة ملغاة بالفعل'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             if invoice.status in ('paid', 'partially_paid'):
                 return Response(
                     {'error': 'لا يمكن إلغاء فاتورة مدفوعة أو مدفوعة جزئياً'},
@@ -233,8 +251,9 @@ class InvoiceChangeStatusView(APIView):
         )
 
 
-class InvoiceSendView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceSendView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -263,8 +282,9 @@ class InvoiceSendView(APIView):
         )
 
 
-class InvoiceDuplicateView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceDuplicateView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'create'
 
     def post(self, request, pk):
         try:
@@ -275,49 +295,50 @@ class InvoiceDuplicateView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        # Create duplicate invoice
-        duplicate = Invoice(
-            invoice_type=original.invoice_type,
-            customer=original.customer,
-            supplier=original.supplier,
-            issue_date=timezone.now().date(),
-            due_date=timezone.now().date() + timedelta(days=30),
-            subtotal=original.subtotal,
-            discount_type=original.discount_type,
-            discount_value=original.discount_value,
-            discount_amount=original.discount_amount,
-            vat_rate=original.vat_rate,
-            vat_amount=original.vat_amount,
-            total_after_discount=original.total_after_discount,
-            total_amount=original.total_amount,
-            currency=original.currency,
-            tax_number=original.tax_number,
-            company_tax_number=original.company_tax_number,
-            notes=original.notes,
-            terms_conditions=original.terms_conditions,
-            created_by=request.user,
-            status='draft',
-            payment_status='unpaid',
-            paid_amount=0,
-        )
-        duplicate.save()
-
-        # Copy items
-        for item in original.items.all():
-            InvoiceItem.objects.create(
-                invoice=duplicate,
-                product_name=item.product_name,
-                description=item.description,
-                quantity=item.quantity,
-                unit_price=item.unit_price,
-                unit=item.unit,
-                discount_type=item.discount_type,
-                discount_value=item.discount_value,
-                vat_rate=item.vat_rate,
+        with db_transaction.atomic():
+            # Create duplicate invoice
+            duplicate = Invoice(
+                invoice_type=original.invoice_type,
+                customer=original.customer,
+                supplier=original.supplier,
+                issue_date=timezone.now().date(),
+                due_date=timezone.now().date() + timedelta(days=30),
+                subtotal=original.subtotal,
+                discount_type=original.discount_type,
+                discount_value=original.discount_value,
+                discount_amount=original.discount_amount,
+                vat_rate=original.vat_rate,
+                vat_amount=original.vat_amount,
+                total_after_discount=original.total_after_discount,
+                total_amount=original.total_amount,
+                currency=original.currency,
+                tax_number=original.tax_number,
+                company_tax_number=original.company_tax_number,
+                notes=original.notes,
+                terms_conditions=original.terms_conditions,
+                created_by=request.user,
+                status='draft',
+                payment_status='unpaid',
+                paid_amount=Decimal('0'),
             )
+            duplicate.save()
 
-        # Recalculate to ensure totals are correct
-        duplicate.recalculate_totals()
+            # Copy items
+            for item in original.items.all():
+                InvoiceItem.objects.create(
+                    invoice=duplicate,
+                    product_name=item.product_name,
+                    description=item.description,
+                    quantity=item.quantity,
+                    unit_price=item.unit_price,
+                    unit=item.unit,
+                    discount_type=item.discount_type,
+                    discount_value=item.discount_value,
+                    vat_rate=item.vat_rate,
+                )
+
+            # Recalculate to ensure totals are correct
+            duplicate.recalculate_totals()
 
         return Response(
             {
@@ -331,9 +352,10 @@ class InvoiceDuplicateView(APIView):
 
 # ─── Payment Views ──────────────────────────────────────────────────────────
 
-class PaymentListView(ListAPIView):
+class PaymentListView(PermissionRequiredMixin, ListAPIView):
     serializer_class = PaymentListSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
     pagination_class = StandardResultsSetPagination
 
     def get_queryset(self):
@@ -341,32 +363,36 @@ class PaymentListView(ListAPIView):
         return Payment.objects.filter(invoice_id=pk).order_by('-created_at')
 
 
-class PaymentCreateView(CreateAPIView):
+class PaymentCreateView(PermissionRequiredMixin, CreateAPIView):
     serializer_class = PaymentCreateSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'create'
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
 
-class PaymentDetailView(RetrieveAPIView):
+class PaymentDetailView(PermissionRequiredMixin, RetrieveAPIView):
     serializer_class = PaymentListSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
 
     def get_queryset(self):
         return Payment.objects.select_related('invoice')
 
 
-class PaymentUpdateView(UpdateAPIView):
-    serializer_class = PaymentCreateSerializer
-    permission_classes = [IsAuthenticated]
+class PaymentUpdateView(PermissionRequiredMixin, UpdateAPIView):
+    serializer_class = PaymentUpdateSerializer
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def get_queryset(self):
         return Payment.objects.select_related('invoice')
 
 
-class PaymentDeleteView(DestroyAPIView):
-    permission_classes = [IsAuthenticated]
+class PaymentDeleteView(PermissionRequiredMixin, DestroyAPIView):
+    permission_module = 'invoicing'
+    permission_action = 'delete'
 
     def get_queryset(self):
         return Payment.objects.all()
@@ -383,9 +409,10 @@ class PaymentDeleteView(DestroyAPIView):
 
 # ─── Reminder Views ─────────────────────────────────────────────────────────
 
-class ReminderListView(ListAPIView):
+class ReminderListView(PermissionRequiredMixin, ListAPIView):
     serializer_class = PaymentReminderListSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
     pagination_class = StandardResultsSetPagination
 
     def get_queryset(self):
@@ -393,24 +420,27 @@ class ReminderListView(ListAPIView):
         return PaymentReminder.objects.filter(invoice_id=pk).order_by('-sent_date')
 
 
-class ReminderDetailView(RetrieveAPIView):
+class ReminderDetailView(PermissionRequiredMixin, RetrieveAPIView):
     serializer_class = PaymentReminderListSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'view'
 
     def get_queryset(self):
         return PaymentReminder.objects.select_related('invoice')
 
 
-class ReminderUpdateView(UpdateAPIView):
+class ReminderUpdateView(PermissionRequiredMixin, UpdateAPIView):
     serializer_class = PaymentReminderCreateSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'edit'
 
     def get_queryset(self):
         return PaymentReminder.objects.all()
 
 
-class ReminderDeleteView(APIView):
-    permission_classes = [IsAuthenticated]
+class ReminderDeleteView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -429,15 +459,17 @@ class ReminderDeleteView(APIView):
         )
 
 
-class ReminderCreateView(CreateAPIView):
+class ReminderCreateView(PermissionRequiredMixin, CreateAPIView):
     serializer_class = PaymentReminderCreateSerializer
-    permission_classes = [IsAuthenticated]
+    permission_module = 'invoicing'
+    permission_action = 'create'
 
 
 # ─── Stats & Export Views ────────────────────────────────────────────────────
 
-class InvoiceStatsView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceStatsView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'view'
 
     def get(self, request):
         queryset = Invoice.objects.filter(is_active=True)
@@ -445,22 +477,22 @@ class InvoiceStatsView(APIView):
         # Overall stats
         total_invoices = queryset.count()
         total_sales = queryset.filter(invoice_type='sales').aggregate(
-            total=Coalesce(Sum('total_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField())
         )['total']
         total_purchases = queryset.filter(invoice_type='purchase').aggregate(
-            total=Coalesce(Sum('total_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField())
         )['total']
         total_revenue = queryset.filter(invoice_type='sales').aggregate(
-            total=Coalesce(Sum('paid_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('paid_amount'), Value(0), output_field=DecimalField())
         )['total']
         total_paid = queryset.filter(payment_status='paid').aggregate(
-            total=Coalesce(Sum('total_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField())
         )['total']
         total_unpaid = queryset.filter(payment_status='unpaid').aggregate(
-            total=Coalesce(Sum('total_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField())
         )['total']
         total_overdue = queryset.filter(payment_status='overdue').aggregate(
-            total=Coalesce(Sum('total_amount'), 0, output_field=DecimalField())
+            total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField())
         )['total']
 
         # Counts by status
@@ -487,8 +519,9 @@ class InvoiceStatsView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
-class InvoiceExportView(APIView):
-    permission_classes = [IsAuthenticated]
+class InvoiceExportView(PermissionRequiredMixin, APIView):
+    permission_module = 'invoicing'
+    permission_action = 'export'
 
     def get(self, request):
         try:
@@ -522,7 +555,7 @@ class InvoiceExportView(APIView):
                 date_from = datetime.strptime(date_from, '%Y-%m-%d').date()
                 queryset = queryset.filter(issue_date__gte=date_from)
             except ValueError:
-                pass
+                return Response({'error': 'صيغة التاريخ غير صحيحة، يرجى استخدام YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
 
         date_to = request.query_params.get('date_to')
         if date_to:
@@ -530,7 +563,7 @@ class InvoiceExportView(APIView):
                 date_to = datetime.strptime(date_to, '%Y-%m-%d').date()
                 queryset = queryset.filter(issue_date__lte=date_to)
             except ValueError:
-                pass
+                return Response({'error': 'صيغة التاريخ غير صحيحة، يرجى استخدام YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
 
         invoices = queryset.select_related('customer', 'supplier').prefetch_related('items')
 

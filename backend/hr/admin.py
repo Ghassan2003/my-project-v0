@@ -4,6 +4,7 @@ Enhanced with Holiday Calendar, Employment History, and Payslip admin configs.
 """
 
 from django.contrib import admin
+from django.db.models import Count, Q
 from .models import (
     Department, Employee, Attendance, LeaveRequest, LeaveBalance,
     PerformanceReview, Shift, EmployeeShift,
@@ -17,9 +18,14 @@ class DepartmentAdmin(admin.ModelAdmin):
     list_filter = ('is_active',)
     search_fields = ('name', 'name_en')
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            _employees_count=Count('employees', filter=Q(employees__is_active=True))
+        )
+
     @admin.display(description='عدد الموظفين')
     def employees_count_display(self, obj):
-        return obj.employees_count
+        return getattr(obj, '_employees_count', 0)
 
 
 class AttendanceInline(admin.TabularInline):

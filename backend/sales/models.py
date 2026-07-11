@@ -1,3 +1,5 @@
+import logging
+
 """
 Models for the Sales module: Product, Customer, SalesOrder, SalesOrderItem, SalesReturn, DeliveryOrder.
 Handles product catalog, customer management, order processing, returns, and delivery tracking.
@@ -5,8 +7,10 @@ Handles product catalog, customer management, order processing, returns, and del
 
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import models, transaction
+from django.db import models, transaction, IntegrityError
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 def _today():
@@ -218,7 +222,8 @@ class Customer(models.Model):
                 )
             )['balance']
             return total if total is not None else Decimal('0')
-        except Exception:
+        except Exception as e:
+            logger.warning('Failed to calculate outstanding_balance: %s', e, exc_info=True)
             return Decimal('0')
 
     @property
@@ -349,12 +354,16 @@ class SalesOrder(models.Model):
         return f'{self.order_number} - {self.customer.name}'
 
     def generate_order_number(self):
-        """Generate a unique order number: SO-YYYYMMDD-XXXX."""
+        """Generate a unique order number: SO-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
-        # Find the last order for today
+        # Lock the last row for today to serialize concurrent number generation
         last_order = SalesOrder.objects.filter(
             order_number__startswith=f'SO-{today}'
-        ).order_by('-order_number').first()
+        ).select_for_update().order_by('-order_number').first()
 
         if last_order:
             # Extract the sequence number and increment
@@ -367,15 +376,23 @@ class SalesOrder(models.Model):
 
         return f'SO-{today}-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         """Auto-generate order number if not set."""
         if not self.order_number:
-            self.order_number = self.generate_order_number()
+            for attempt in range(5):
+                try:
+                    self.order_number = self.generate_order_number()
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique SalesOrder number after 5 attempts")
         super().save(*args, **kwargs)
 
     def calculate_totals(self):
         """Recalculate discount, vat, and total amounts."""
-        subtotal = sum(item.subtotal for item in self.items.all())
+        subtotal = sum((item.subtotal for item in self.items.all()), Decimal('0'))
         self.discount_amount = (subtotal * self.discount_percent / 100).quantize(
             Decimal('0.01'), rounding=ROUND_HALF_UP
         )
@@ -488,7 +505,6 @@ class SalesOrderItem(models.Model):
     class Meta:
         verbose_name = 'بند أمر بيع'
         verbose_name_plural = 'بنود أوامر البيع'
-        unique_together = ('order', 'product_name')
 
     def __str__(self):
         return f'{self.product_name} x {self.quantity}'
@@ -607,11 +623,16 @@ class SalesReturn(models.Model):
         return f'{self.return_number} - {self.customer.name}'
 
     def generate_return_number(self):
-        """Generate a unique return number: RTN-YYYYMMDD-XXXX."""
+        """Generate a unique return number: RTN-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
+        # Lock the last row for today to serialize concurrent number generation
         last_return = SalesReturn.objects.filter(
             return_number__startswith=f'RTN-{today}'
-        ).order_by('-return_number').first()
+        ).select_for_update().order_by('-return_number').first()
 
         if last_return:
             try:
@@ -623,10 +644,28 @@ class SalesReturn(models.Model):
 
         return f'RTN-{today}-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         """Auto-generate return number and calculate total_amount from items."""
         if not self.return_number:
-            self.return_number = self.generate_return_number()
+            for attempt in range(5):
+                try:
+                    self.return_number = self.generate_return_number()
+                    # Calculate total_amount from items JSON
+                    if self.items:
+                        total = Decimal('0')
+                        for item in self.items:
+                            qty = Decimal(str(item.get('quantity', 0)))
+                            price = Decimal(str(item.get('unit_price', 0)))
+                            total += qty * price
+                        self.total_amount = total.quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError('Could not generate unique SalesReturn number after 5 attempts')
 
         # Calculate total_amount from items JSON
         if self.items:
@@ -781,11 +820,16 @@ class DeliveryOrder(models.Model):
         return f'{self.delivery_number} - {self.customer.name}'
 
     def generate_delivery_number(self):
-        """Generate a unique delivery number: DO-YYYYMMDD-XXXX."""
+        """Generate a unique delivery number: DO-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
+        # Lock the last row for today to serialize concurrent number generation
         last_delivery = DeliveryOrder.objects.filter(
             delivery_number__startswith=f'DO-{today}'
-        ).order_by('-delivery_number').first()
+        ).select_for_update().order_by('-delivery_number').first()
 
         if last_delivery:
             try:
@@ -797,10 +841,18 @@ class DeliveryOrder(models.Model):
 
         return f'DO-{today}-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         """Auto-generate delivery number if not set."""
         if not self.delivery_number:
-            self.delivery_number = self.generate_delivery_number()
+            for attempt in range(5):
+                try:
+                    self.delivery_number = self.generate_delivery_number()
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique DeliveryOrder number after 5 attempts")
         super().save(*args, **kwargs)
 
     def change_status(self, new_status):

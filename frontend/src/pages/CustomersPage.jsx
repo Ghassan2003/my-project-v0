@@ -10,7 +10,7 @@ import { customersAPI, exportAPI } from '../api';
 import { downloadBlob } from '../utils/export';
 import {
   Users, Plus, Search, Edit3, Trash2, X, Save,
-  Loader2, Phone, Mail, MapPin, Download,
+  Loader2, Phone, Mail, MapPin, Download, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -22,6 +22,9 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 20;
 
   // Modal state
   const [showModal, setShowModal] = useState(false);
@@ -50,19 +53,24 @@ export default function CustomersPage() {
     }
   };
 
-  const fetchCustomers = useCallback(async () => {
+  const fetchCustomers = useCallback(async (page = 1) => {
     setLoading(true);
     try {
-      const params = { search: searchTerm || undefined };
+      const params = { search: searchTerm || undefined, page, page_size: pageSize };
       const response = await customersAPI.list(params);
       const data = response.data;
       setCustomers(data.results || (Array.isArray(data) ? data : []));
-    } catch {
+      setTotalCount(data.count || 0);
+      setCurrentPage(page);
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.error('[CustomersPage] fetchCustomers failed:', error);
+      }
       toast.error(t('failedLoadCustomers'));
     } finally {
       setLoading(false);
     }
-  }, [searchTerm]);
+  }, [searchTerm, t]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
@@ -189,7 +197,7 @@ export default function CustomersPage() {
       <div className="relative">
         <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
         <input
-          type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+          type="text" value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); fetchCustomers(1); }}
           placeholder={t('searchCustomers')}
           className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white dark:placeholder-gray-400"
         />
@@ -262,6 +270,16 @@ export default function CustomersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {totalCount > pageSize && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700">
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('showing')} {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} {t('of')} {totalCount}</p>
+            <div className="flex items-center gap-2">
+              <button onClick={() => fetchCustomers(currentPage - 1)} disabled={currentPage <= 1} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"><ChevronRight className="w-4 h-4" /></button>
+              <span className="px-3 py-1 text-sm font-medium text-accent-500 dark:text-accent-400 bg-riadah-50 dark:bg-riadah-900/30 rounded-lg">{currentPage} / {Math.ceil(totalCount / pageSize)}</span>
+              <button onClick={() => fetchCustomers(currentPage + 1)} disabled={currentPage >= Math.ceil(totalCount / pageSize)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"><ChevronLeft className="w-4 h-4" /></button>
+            </div>
           </div>
         )}
       </div>

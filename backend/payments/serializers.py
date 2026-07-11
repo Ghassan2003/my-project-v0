@@ -22,7 +22,7 @@ class PaymentAccountListSerializer(serializers.ModelSerializer):
     account_type_display = serializers.CharField(
         source='get_account_type_display', read_only=True
     )
-    transaction_count = serializers.SerializerMethodField()
+    transaction_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = PaymentAccount
@@ -32,9 +32,6 @@ class PaymentAccountListSerializer(serializers.ModelSerializer):
             'is_default', 'is_active', 'created_at', 'transaction_count',
         )
         read_only_fields = ('id', 'current_balance', 'created_at', 'transaction_count')
-
-    def get_transaction_count(self, obj):
-        return obj.transactions.count()
 
 
 class PaymentAccountCreateSerializer(serializers.ModelSerializer):
@@ -77,7 +74,7 @@ class PaymentAccountDetailSerializer(PaymentAccountListSerializer):
         )
 
     def get_recent_transactions(self, obj):
-        transactions = obj.transactions.order_by('-created_at')[:10]
+        transactions = obj.transactions.all()[:10]
         return FinancialTransactionListSerializer(transactions, many=True).data
 
 

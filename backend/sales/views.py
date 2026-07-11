@@ -1,10 +1,8 @@
-"""
-API views for the Sales module.
-Handles Product catalog, Customer CRUD, SalesOrder lifecycle, SalesReturn, DeliveryOrder.
-"""
+import logging
+logger = logging.getLogger(__name__)
 
 from rest_framework import (
-    generics, status, permissions, filters, views, viewsets
+    generics, status, filters, views
 )
 from rest_framework.response import Response
 from django.db import transaction
@@ -16,6 +14,7 @@ from .models import Product, Customer, SalesOrder, SalesOrderItem, SalesReturn, 
 from .serializers import (
     ProductListSerializer,
     ProductCreateUpdateSerializer,
+    ProductDetailSerializer,
     CustomerListSerializer,
     CustomerCreateSerializer,
     CustomerUpdateSerializer,
@@ -34,7 +33,6 @@ from .serializers import (
     DeliveryOrderDetailSerializer,
     DeliveryOrderStatusSerializer,
 )
-from users.permissions import IsSalesOrAdmin
 from core.decorators import PermissionRequiredMixin
 
 
@@ -60,16 +58,11 @@ class ProductListView(PermissionRequiredMixin, generics.ListCreateAPIView):
             return ProductCreateUpdateSerializer
         return ProductListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsSalesOrAdmin()]
-        return [permissions.IsAuthenticated()]
-
 
 class ProductDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET: Product detail. PUT/PATCH: Update. DELETE: Soft delete."""
     permission_module = 'sales'
-    permission_action = {'get': 'view', 'put': 'update', 'patch': 'update', 'delete': 'delete'}
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
 
     def get_queryset(self):
         return Product.objects.all()
@@ -77,7 +70,7 @@ class ProductDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyA
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProductCreateUpdateSerializer
-        return ProductListSerializer
+        return ProductDetailSerializer
 
     def perform_destroy(self, instance):
         """Soft delete instead of hard delete."""
@@ -105,11 +98,6 @@ class CustomerListView(PermissionRequiredMixin, generics.ListCreateAPIView):
             return CustomerCreateSerializer
         return CustomerListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsSalesOrAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
         show_deleted = self.request.query_params.get('show_deleted')
         if show_deleted and show_deleted.lower() == 'true':
@@ -124,6 +112,14 @@ class CustomerListView(PermissionRequiredMixin, generics.ListCreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         customer = serializer.save()
+        # Re-fetch with annotations so CustomerDetailSerializer has total_spent, etc.
+        customer = Customer.objects.annotate(
+            orders_count=Count('orders', filter=Q(orders__status__in=['draft', 'confirmed', 'shipped', 'delivered'])),
+            total_spent=Coalesce(
+                Sum('orders__total_amount', filter=Q(orders__status__in=['confirmed', 'shipped', 'delivered'])),
+                Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+            )
+        ).get(pk=customer.pk)
         return Response({
             'message': 'تم إضافة العميل بنجاح',
             'customer': CustomerDetailSerializer(customer).data,
@@ -140,11 +136,6 @@ class CustomerDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView
         if self.request.method in ('PUT', 'PATCH'):
             return CustomerUpdateSerializer
         return CustomerDetailSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsSalesOrAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return Customer.objects.annotate(
@@ -167,10 +158,11 @@ class CustomerDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView
         })
 
 
-class CustomerSoftDeleteView(views.APIView):
+class CustomerSoftDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Soft-delete a customer (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'sales'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -229,7 +221,6 @@ class SalesOrderDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     permission_action = 'view'
 
     serializer_class = SalesOrderDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return SalesOrder.objects.select_related('customer', 'created_by').prefetch_related('items')
@@ -242,7 +233,6 @@ class SalesOrderCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     permission_action = 'create'
 
     serializer_class = CreateSalesOrderSerializer
-    permission_classes = [IsSalesOrAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -254,15 +244,28 @@ class SalesOrderCreateView(PermissionRequiredMixin, generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class SalesOrderStatusView(views.APIView):
-    """POST: Change order status (confirm/ship/deliver/cancel)."""
+class SalesOrderStatusView(PermissionRequiredMixin, views.APIView):
+    """POST: Change order status (confirm/ship/deliver/cancel).
 
-    permission_classes = [IsSalesOrAdmin]
+    Uses granular RBAC enforcement.
+    """
+
+    permission_module = 'sales'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         """Change the status of a sales order."""
+        # Granular permission check (admin bypasses automatically)
+        from users.permissions import user_has_module_permission
+        if not user_has_module_permission(request.user, 'sales', 'edit'):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied(
+                'ليس لديك صلاحية "تعديل" على وحدة "المبيعات". '
+                'يرجى التواصل مع المسؤول لطلب الصلاحية اللازمة.'
+            )
+
         try:
-            order = SalesOrder.objects.select_related().get(pk=pk)
+            order = SalesOrder.objects.select_related('customer', 'created_by').get(pk=pk)
         except SalesOrder.DoesNotExist:
             return Response(
                 {'error': 'أمر البيع غير موجود'},
@@ -275,27 +278,19 @@ class SalesOrderStatusView(views.APIView):
         new_status = serializer.validated_data['status']
 
         try:
-            order.change_status(new_status)
+            with transaction.atomic():
+                order.change_status(new_status)
+                if new_status == 'confirmed':
+                    from accounting.views import create_sales_journal_entry
+                    create_sales_journal_entry(order)
+                elif new_status == 'cancelled':
+                    from accounting.views import cancel_sales_journal_entry
+                    cancel_sales_journal_entry(order)
         except ValueError as e:
             return Response(
                 {'error': str(e)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        # Auto-create journal entry for confirmed orders (Phase 4 integration)
-        if new_status == 'confirmed':
-            try:
-                from accounting.views import create_sales_journal_entry
-                create_sales_journal_entry(order)
-            except Exception:
-                pass  # Don't fail the order if accounting fails
-        # Reverse journal entry for cancelled orders
-        elif new_status == 'cancelled':
-            try:
-                from accounting.views import cancel_sales_journal_entry
-                cancel_sales_journal_entry(order)
-            except Exception:
-                pass  # Don't fail the order if accounting fails
 
         return Response({
             'message': f'تم تغيير حالة الأمر إلى "{order.get_status_display()}"',
@@ -309,7 +304,6 @@ class SalesOrderUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     permission_module = 'sales'
     permission_action = 'edit'
 
-    permission_classes = [IsSalesOrAdmin]
     serializer_class = CreateSalesOrderSerializer
 
     def get_queryset(self):
@@ -330,27 +324,38 @@ class SalesOrderUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         serializer.is_valid(raise_exception=True)
 
         with transaction.atomic():
-            # Delete old items
-            instance.items.all().delete()
-            # Create new items from serializer
-            items_data = serializer.validated_data.get('items', [])
-            for item_data in items_data:
-                SalesOrderItem.objects.create(
-                    order=instance,
-                    product_name=item_data['product_name'],
-                    quantity=item_data['quantity'],
-                    unit_price=item_data.get('unit_price', 0),
-                )
+            # Only replace items if items were explicitly provided
+            if 'items' in serializer.validated_data:
+                # Delete old items
+                instance.items.all().delete()
+                # Create new items from serializer
+                items_data = serializer.validated_data['items']
+            else:
+                items_data = None
+
+            if items_data is not None:
+                for item_data in items_data:
+                    SalesOrderItem.objects.create(
+                        order=instance,
+                        product_name=item_data['product_name'],
+                        quantity=item_data['quantity'],
+                        unit_price=item_data.get('unit_price', 0),
+                    )
             # Update order fields
             instance.customer = serializer.validated_data.get('customer', instance.customer)
             instance.notes = serializer.validated_data.get('notes', instance.notes)
             instance.payment_terms = serializer.validated_data.get('payment_terms', instance.payment_terms)
             instance.due_date = serializer.validated_data.get('due_date', instance.due_date)
             instance.discount_percent = serializer.validated_data.get('discount_percent', instance.discount_percent)
-            instance.discount_amount = serializer.validated_data.get('discount_amount', instance.discount_amount)
             instance.vat_percent = serializer.validated_data.get('vat_percent', instance.vat_percent)
             instance.shipping_address = serializer.validated_data.get('shipping_address', instance.shipping_address)
-            instance.calculate_totals()
+            if items_data is not None:
+                instance.calculate_totals()
+            else:
+                instance.save(update_fields=[
+                    'customer', 'notes', 'payment_terms', 'due_date',
+                    'discount_percent', 'vat_percent', 'shipping_address', 'updated_at',
+                ])
 
         return Response({
             'message': 'تم تحديث أمر البيع بنجاح',
@@ -358,13 +363,23 @@ class SalesOrderUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         })
 
 
-class SalesOrderDeleteView(views.APIView):
-    """DELETE: Delete a draft sales order (admin only)."""
+class SalesOrderDeleteView(PermissionRequiredMixin, views.APIView):
+    """DELETE: Delete a draft sales order (admin only, with granular check)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'sales'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         """Delete a sales order that is in draft status."""
+        # Granular permission check (admin bypasses automatically)
+        from users.permissions import user_has_module_permission
+        if not user_has_module_permission(request.user, 'sales', 'delete'):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied(
+                'ليس لديك صلاحية "حذف" على وحدة "المبيعات". '
+                'يرجى التواصل مع المسؤول لطلب الصلاحية اللازمة.'
+            )
+
         try:
             order = SalesOrder.objects.get(pk=pk)
         except SalesOrder.DoesNotExist:
@@ -402,11 +417,6 @@ class SalesReturnListView(PermissionRequiredMixin, generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return SalesReturnCreateSerializer
         return SalesReturnListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsSalesOrAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = SalesReturn.objects.select_related('customer', 'sales_order')
@@ -448,7 +458,6 @@ class SalesReturnDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     permission_action = 'view'
 
     serializer_class = SalesReturnDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return SalesReturn.objects.select_related(
@@ -463,7 +472,6 @@ class SalesReturnUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     permission_action = 'edit'
 
     serializer_class = SalesReturnDetailSerializer
-    permission_classes = [IsSalesOrAdmin]
 
     def get_queryset(self):
         return SalesReturn.objects.select_related(
@@ -487,6 +495,16 @@ class SalesReturnUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         updatable_fields = ['reason', 'refund_method', 'notes', 'items']
         for field in updatable_fields:
             if field in serializer.validated_data:
+                if field == 'items':
+                    for item in serializer.validated_data[field]:
+                        if not isinstance(item.get('product_name'), str) or not item['product_name'].strip():
+                            raise serializers.ValidationError(
+                                {'items': 'كل بند يجب أن يحتوي على product_name صالح'}
+                            )
+                        if not isinstance(item.get('quantity'), (int, float)) or item['quantity'] < 1:
+                            raise serializers.ValidationError(
+                                {'items': 'الكمية يجب أن تكون رقماً أكبر من صفر'}
+                            )
                 setattr(instance, field, serializer.validated_data[field])
 
         instance.save()
@@ -496,13 +514,31 @@ class SalesReturnUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         })
 
 
-class SalesReturnProcessView(views.APIView):
-    """POST: Process a sales return (approve/process/reject/cancel)."""
+class SalesReturnProcessView(PermissionRequiredMixin, views.APIView):
+    """POST: Process a sales return (approve/process/reject/cancel).
 
-    permission_classes = [IsSalesOrAdmin]
+    Uses granular permission check for approve action.
+    """
+
+    permission_module = 'sales'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         """Process a sales return with the specified action."""
+        # Granular permission check (admin bypasses automatically)
+        from users.permissions import user_has_module_permission
+        action_param = request.data.get('action', '') if hasattr(request, 'data') else ''
+
+        # approve requires 'approve' permission, others require 'edit'
+        required_action = 'approve' if action_param == 'approve' else 'edit'
+        if not user_has_module_permission(request.user, 'sales', required_action):
+            from rest_framework.exceptions import PermissionDenied
+            action_label = 'اعتماد' if required_action == 'approve' else 'تعديل'
+            raise PermissionDenied(
+                f'ليس لديك صلاحية "{action_label}" على وحدة "المبيعات". '
+                'يرجى التواصل مع المسؤول لطلب الصلاحية اللازمة.'
+            )
+
         try:
             sales_return = SalesReturn.objects.select_related(
                 'customer', 'sales_order', 'processed_by'
@@ -575,11 +611,6 @@ class DeliveryOrderListView(PermissionRequiredMixin, generics.ListCreateAPIView)
             return DeliveryOrderCreateSerializer
         return DeliveryOrderListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsSalesOrAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
         queryset = DeliveryOrder.objects.select_related('customer', 'sales_order', 'created_by')
         # Filter by status
@@ -613,7 +644,6 @@ class DeliveryOrderDetailView(PermissionRequiredMixin, generics.RetrieveAPIView)
     permission_action = 'view'
 
     serializer_class = DeliveryOrderDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return DeliveryOrder.objects.select_related(
@@ -628,7 +658,6 @@ class DeliveryOrderUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     permission_action = 'edit'
 
     serializer_class = DeliveryOrderDetailSerializer
-    permission_classes = [IsSalesOrAdmin]
 
     def get_queryset(self):
         return DeliveryOrder.objects.select_related(
@@ -664,13 +693,26 @@ class DeliveryOrderUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         })
 
 
-class DeliveryOrderStatusView(views.APIView):
-    """POST: Change delivery order status."""
+class DeliveryOrderStatusView(PermissionRequiredMixin, views.APIView):
+    """POST: Change delivery order status.
 
-    permission_classes = [IsSalesOrAdmin]
+    Uses granular permission check for status changes.
+    """
+
+    permission_module = 'sales'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         """Change the status of a delivery order."""
+        # Granular permission check (admin bypasses automatically)
+        from users.permissions import user_has_module_permission
+        if not user_has_module_permission(request.user, 'sales', 'edit'):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied(
+                'ليس لديك صلاحية "تعديل" على وحدة "المبيعات". '
+                'يرجى التواصل مع المسؤول لطلب الصلاحية اللازمة.'
+            )
+
         try:
             delivery = DeliveryOrder.objects.select_related(
                 'customer', 'sales_order', 'created_by'
@@ -699,18 +741,16 @@ class DeliveryOrderStatusView(views.APIView):
             try:
                 order = delivery.sales_order
                 if order.status == 'shipped':
-                    order.status = 'delivered'
-                    order.save(update_fields=['status', 'updated_at'])
+                    order.change_status('delivered')
                 elif order.status == 'partially_shipped':
                     # Check if all deliveries for this order are delivered
                     all_delivered = order.deliveries.filter(
                         status='delivered'
                     ).count() == order.deliveries.count()
                     if all_delivered:
-                        order.status = 'delivered'
-                        order.save(update_fields=['status', 'updated_at'])
-            except Exception:
-                pass  # Don't fail the delivery update if order update fails
+                        order.change_status('delivered')
+            except Exception as e:
+                logger.error('Linked sales order status update failed after delivery: %s', e, exc_info=True)
 
         return Response({
             'message': f'تم تغيير حالة التسليم إلى "{delivery.get_status_display()}"',
@@ -722,10 +762,11 @@ class DeliveryOrderStatusView(views.APIView):
 # Export Views
 # =============================================
 
-class CustomerExportView(views.APIView):
+class CustomerExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export customers to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'sales'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -751,10 +792,11 @@ class CustomerExportView(views.APIView):
         return export_to_excel(data, columns, 'العملاء', 'customers.xlsx')
 
 
-class SalesOrderExportView(views.APIView):
+class SalesOrderExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export sales orders to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'sales'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -786,33 +828,36 @@ class SalesOrderExportView(views.APIView):
 # Stats View
 # =============================================
 
-class SalesStatsView(generics.GenericAPIView):
+class SalesStatsView(PermissionRequiredMixin, generics.GenericAPIView):
     """GET: Sales statistics for dashboard."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'sales'
+    permission_action = 'view'
     serializer_class = SalesStatsSerializer
 
     def get(self, request):
         today = timezone.now().date()
         this_month = today.replace(day=1)
 
-        active_orders = SalesOrder.objects.filter(status__in=('draft', 'confirmed', 'shipped', 'delivered'))
-        completed_orders = active_orders.filter(status__in=('confirmed', 'shipped', 'delivered'))
-
-        stats = {
-            'total_orders': active_orders.count(),
-            'pending_orders': active_orders.filter(status='draft').count(),
-            'confirmed_orders': completed_orders.count(),
-            'total_sales': completed_orders.aggregate(
-                total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2))
-            )['total'],
-            'today_sales': completed_orders.filter(order_date=today).aggregate(
-                total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2))
-            )['total'],
-            'this_month_sales': completed_orders.filter(order_date__gte=this_month).aggregate(
-                total=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2))
-            )['total'],
-        }
+        qs = SalesOrder.objects.filter(status__in=('draft', 'confirmed', 'shipped', 'delivered'))
+        stats = qs.aggregate(
+            total_orders=Count('id'),
+            pending_orders=Count('id', filter=Q(status='draft')),
+            confirmed_orders=Count('id', filter=Q(status__in=('confirmed', 'shipped', 'delivered'))),
+            total_sales=Coalesce(
+                Sum('total_amount', filter=Q(status__in=('confirmed', 'shipped', 'delivered'))),
+                Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+            ),
+            today_sales=Coalesce(
+                Sum('total_amount', filter=Q(status__in=('confirmed', 'shipped', 'delivered'), order_date=today)),
+                Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+            ),
+            this_month_sales=Coalesce(
+                Sum('total_amount', filter=Q(status__in=('confirmed', 'shipped', 'delivered'), order_date__gte=this_month)),
+                Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+            ),
+        )
+        total_customers = Customer.objects.filter(is_active=True).count()
 
         serializer = self.get_serializer(stats)
         return Response(serializer.data)

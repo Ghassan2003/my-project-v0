@@ -4,8 +4,8 @@
  * Features:
  *  - Floating button with bounce animation (bottom-left for RTL)
  *  - Popup mini-chat window with header, messages, and input
- *  - Uses inline fetch for API calls (no external api import)
- *  - Auth token from localStorage (key: 'access_token')
+ *  - Uses shared chatbotAPI client (axios with JWT interceptor)
+ *  - Auth token handled automatically by API client
  *  - Auto-scroll on new messages
  *  - Typing indicator while waiting for response
  *  - Inline **bold** formatting
@@ -22,15 +22,10 @@ import {
   Loader2,
   Minimize2,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+import { chatbotAPI } from '../api';
 
 /* ─── Helpers ─── */
-
-const API_BASE = '/api';
-
-/** Get the stored JWT access token. */
-function getToken() {
-  return localStorage.getItem('access_token') || null;
-}
 
 /** Convert **text** to <strong>text</strong>. */
 const formatBold = (text) => {
@@ -42,9 +37,9 @@ const formatBold = (text) => {
 };
 
 /** Format time for message timestamp. */
-function formatTime(dateStr) {
+function formatTime(dateStr, locale) {
   if (!dateStr) return '';
-  return new Date(dateStr).toLocaleTimeString('ar-SA', {
+  return new Date(dateStr).toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -53,6 +48,7 @@ function formatTime(dateStr) {
 /* ─── Component ─── */
 
 export default function ChatWidget() {
+  const { t, locale } = useI18n();
   /* ── State ── */
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]); // { id, role, content, created_at }
@@ -113,9 +109,6 @@ export default function ChatWidget() {
     const text = input.trim();
     if (!text || sending) return;
 
-    const token = getToken();
-    if (!token) return;
-
     // Optimistic user message
     const userMsg = {
       id: Date.now(),
@@ -128,24 +121,10 @@ export default function ChatWidget() {
     setSending(true);
 
     try {
-      const res = await fetch(`${API_BASE}/chatbot/chat/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          message: text,
-          conversation_id: conversationId || undefined,
-        }),
+      const { data } = await chatbotAPI.sendMessage({
+        message: text,
+        conversation_id: conversationId || undefined,
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || 'فشل في إرسال الرسالة');
-      }
-
-      const data = await res.json();
 
       const assistantMsg = {
         id: data.message_id || Date.now() + 1,
@@ -159,16 +138,14 @@ export default function ChatWidget() {
         setConversationId(data.conversation_id);
       }
     } catch (err) {
-      // Show error as assistant message
+      // Show error as assistant message and remove optimistic message in one update
       const errorMsg = {
         id: Date.now() + 2,
         role: 'assistant',
-        content: `⚠️ ${err.message || 'حدث خطأ غير متوقع. يرجى المحاولة لاحقاً.'}`,
+        content: `\u26A0\uFE0F ${err.message || t('chat_unexpectedError')}`,
         created_at: new Date().toISOString(),
       };
-      setMessages((prev) => [...prev, errorMsg]);
-      // Remove optimistic message on failure
-      setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
+      setMessages((prev) => [...prev.filter((m) => m.id !== userMsg.id), errorMsg]);
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -196,7 +173,7 @@ export default function ChatWidget() {
      ──────────────────────────────────────── */
 
   return (
-    <div ref={widgetContainerRef} className="fixed bottom-6 left-6 z-50 flex flex-col items-end gap-3" dir="rtl">
+    <div ref={widgetContainerRef} className="fixed bottom-6 left-6 z-50 flex flex-col items-end gap-3" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       {/* ── Chat popup window ── */}
       <div
         className={`
@@ -217,10 +194,10 @@ export default function ChatWidget() {
               <Bot className="w-4.5 h-4.5 text-white" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">المساعد الذكي</h3>
+              <h3 className="text-sm font-bold text-white">{t('chat_smartAssistant')}</h3>
                 <p className="text-[10px] text-gray-200 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-                متصل الآن
+                {t('chat_onlineNow')}
               </p>
             </div>
           </div>
@@ -229,7 +206,7 @@ export default function ChatWidget() {
             <button
               onClick={() => setMinimized(true)}
               className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-              title="تصغير"
+              title={t('chat_minimize')}
             >
               <Minimize2 className="w-4 h-4" />
             </button>
@@ -237,7 +214,7 @@ export default function ChatWidget() {
             <button
               onClick={startNewChat}
               className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-              title="محادثة جديدة"
+              title={t('chat_newChat')}
             >
               <MessageSquare className="w-4 h-4" />
             </button>
@@ -245,7 +222,7 @@ export default function ChatWidget() {
             <button
               onClick={() => setOpen(false)}
               className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-              title="إغلاق"
+              title={t('chat_close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -262,13 +239,13 @@ export default function ChatWidget() {
                   <Bot className="w-7 h-7 text-accent-500" />
                 </div>
                 <h4 className="text-base font-bold text-gray-800 dark:text-gray-100 mb-1.5">
-                  المساعد الذكي
+                  {t('chat_smartAssistant')}
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-4">
-                  مرحباً! كيف يمكنني مساعدتك اليوم؟
+                  {t('chat_welcome')}
                 </p>
                 <div className="flex flex-wrap justify-center gap-1.5">
-                  {['ملخص المبيعات', 'الموظفون', 'التقارير'].map((s, i) => (
+                  {[t('chat_suggestionSales'), t('chat_suggestionEmployees'), t('chat_suggestionReports')].map((s, i) => (
                     <button
                       key={i}
                       onClick={() => {
@@ -334,7 +311,7 @@ export default function ChatWidget() {
                         : 'text-gray-400 dark:text-gray-500'
                     }`}
                   >
-                    {formatTime(msg.created_at)}
+                    {formatTime(msg.created_at, locale)}
                   </p>
                 </div>
               </div>
@@ -368,7 +345,7 @@ export default function ChatWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="اكتب رسالتك..."
+              placeholder={t('chat_placeholder')}
               disabled={sending}
               rows={1}
               className="
@@ -421,7 +398,7 @@ export default function ChatWidget() {
           onClick={() => setMinimized(false)}
         >
           <Bot className="w-4 h-4" />
-          <span className="text-xs font-medium">المساعد الذكي</span>
+          <span className="text-xs font-medium">{t('chat_smartAssistant')}</span>
           <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
         </div>
       )}
@@ -442,7 +419,7 @@ export default function ChatWidget() {
             animate-bounce-subtle
             hover:scale-110 active:scale-95
           "
-          title="المساعد الذكي"
+          title={t('chat_smartAssistant')}
         >
           {/* Pulse ring */}
           <span className="absolute inset-0 rounded-full bg-accent-500 animate-ping opacity-20" />

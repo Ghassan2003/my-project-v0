@@ -5,7 +5,7 @@ Holiday Calendar, Employment History, and Payslips.
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views
+    generics, status, filters, views
 )
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value, Avg
@@ -66,7 +66,6 @@ from .serializers import (
     PayslipGenerateSerializer,
     PayslipStatsSerializer,
 )
-from users.permissions import IsAdmin
 from core.decorators import PermissionRequiredMixin
 
 
@@ -75,7 +74,7 @@ from core.decorators import PermissionRequiredMixin
 # =============================================
 
 class DepartmentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
-    """GET: List departments. POST: Create department (admin only)."""
+    """GET: List departments. POST: Create department."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'post': 'create'}
@@ -90,15 +89,15 @@ class DepartmentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
             return DepartmentCreateSerializer
         return DepartmentListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        return Department.objects.prefetch_related('manager').annotate(
+        queryset = Department.objects.select_related('manager').annotate(
             employees_count=Count('employees', filter=Q(employees__is_active=True))
         )
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() in ('true', '1'))
+        return queryset
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -111,7 +110,7 @@ class DepartmentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
 
 
 class DepartmentDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
-    """GET: Department details. PATCH: Update department (admin only)."""
+    """GET: Department details. PATCH: Update department."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
@@ -121,14 +120,12 @@ class DepartmentDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIVi
             return DepartmentUpdateSerializer
         return DepartmentDetailSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        return Department.objects.prefetch_related(
-            'manager', 'employees'
+        return Department.objects.select_related(
+            'manager'
+        ).prefetch_related(
+            'employees'
         ).annotate(
             children_count=Count('children', filter=Q(children__is_active=True)),
             employees_count=Count('employees', filter=Q(employees__is_active=True))
@@ -146,10 +143,11 @@ class DepartmentDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIVi
         })
 
 
-class DepartmentDeleteView(views.APIView):
-    """DELETE: Soft-delete a department (admin only)."""
+class DepartmentDeleteView(PermissionRequiredMixin, views.APIView):
+    """DELETE: Soft-delete a department."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -161,13 +159,16 @@ class DepartmentDeleteView(views.APIView):
             )
         dept.is_active = False
         dept.save(update_fields=['is_active', 'updated_at'])
+        # Nullify parent references of active children to prevent orphans
+        Department.objects.filter(parent=dept, is_active=True).update(parent=None)
         return Response({'message': 'تم حذف القسم بنجاح'})
 
 
-class DepartmentRestoreView(views.APIView):
-    """POST: Restore a soft-deleted department (admin only)."""
+class DepartmentRestoreView(PermissionRequiredMixin, views.APIView):
+    """POST: Restore a soft-deleted department."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -177,6 +178,8 @@ class DepartmentRestoreView(views.APIView):
                 {'error': 'القسم غير موجود'},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        if dept.parent_id and not Department.objects.filter(pk=dept.parent_id, is_active=True).exists():
+            dept.parent = None
         dept.is_active = True
         dept.save(update_fields=['is_active', 'updated_at'])
         return Response({'message': 'تم إعادة تفعيل القسم بنجاح'})
@@ -187,7 +190,7 @@ class DepartmentRestoreView(views.APIView):
 # =============================================
 
 class EmployeeListView(PermissionRequiredMixin, generics.ListCreateAPIView):
-    """GET: List employees. POST: Create employee (admin only)."""
+    """GET: List employees. POST: Create employee."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'post': 'create'}
@@ -202,10 +205,6 @@ class EmployeeListView(PermissionRequiredMixin, generics.ListCreateAPIView):
             return EmployeeCreateSerializer
         return EmployeeListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = Employee.objects.select_related('department')
@@ -230,7 +229,7 @@ class EmployeeListView(PermissionRequiredMixin, generics.ListCreateAPIView):
 
 
 class EmployeeDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
-    """GET: Employee details. PATCH: Update employee (admin only)."""
+    """GET: Employee details. PATCH: Update employee."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
@@ -240,10 +239,6 @@ class EmployeeDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView
             return EmployeeUpdateSerializer
         return EmployeeDetailSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return Employee.objects.select_related('department').annotate(
@@ -262,10 +257,11 @@ class EmployeeDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView
         })
 
 
-class EmployeeDeleteView(views.APIView):
-    """DELETE: Soft-delete an employee (admin only)."""
+class EmployeeDeleteView(PermissionRequiredMixin, views.APIView):
+    """DELETE: Soft-delete an employee."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -281,10 +277,11 @@ class EmployeeDeleteView(views.APIView):
         return Response({'message': 'تم حذف الموظف بنجاح'})
 
 
-class EmployeeRestoreView(views.APIView):
-    """POST: Restore a soft-deleted employee (admin only)."""
+class EmployeeRestoreView(PermissionRequiredMixin, views.APIView):
+    """POST: Restore a soft-deleted employee."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -293,6 +290,23 @@ class EmployeeRestoreView(views.APIView):
             return Response(
                 {'error': 'الموظف غير موجود'},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+        if emp.is_active:
+            return Response(
+                {'error': 'الموظف مفعّل بالفعل'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if emp.status != 'terminated':
+            return Response(
+                {'error': 'يمكن فقط إعادة تفعيل موظف تم إنهاء خدماته'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if emp.department_id and not Department.objects.filter(
+            pk=emp.department_id, is_active=True
+        ).exists():
+            return Response(
+                {'error': 'القسم التابع للموظف غير موجود أو غير مفعّل'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         emp.is_active = True
         emp.status = 'active'
@@ -340,18 +354,24 @@ class AttendanceListView(PermissionRequiredMixin, generics.ListAPIView):
 
 
 class AttendanceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
-    """POST: Record attendance (admin only)."""
+    """POST: Record attendance."""
 
     permission_module = 'hr'
     permission_action = 'create'
 
     serializer_class = AttendanceCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        record = serializer.save()
+        from django.db import IntegrityError
+        try:
+            record = serializer.save()
+        except IntegrityError:
+            return Response(
+                {'error': 'يوجد سجل حضور لهذا الموظف في هذا التاريخ'},
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response({
             'message': 'تم تسجيل الحضور بنجاح',
             'attendance': AttendanceListSerializer(record).data,
@@ -359,13 +379,12 @@ class AttendanceCreateView(PermissionRequiredMixin, generics.CreateAPIView):
 
 
 class AttendanceUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
-    """PUT/PATCH: Update an attendance record (admin only)."""
+    """PUT/PATCH: Update an attendance record."""
 
     permission_module = 'hr'
     permission_action = 'edit'
 
     serializer_class = AttendanceUpdateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return Attendance.objects.select_related('employee__department')
@@ -394,10 +413,11 @@ class AttendanceDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
         return Attendance.objects.select_related('employee__department')
 
 
-class AttendanceDeleteView(views.APIView):
-    """DELETE: Delete an attendance record (admin only)."""
+class AttendanceDeleteView(PermissionRequiredMixin, views.APIView):
+    """DELETE: Delete an attendance record."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -448,7 +468,6 @@ class LeaveRequestCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     permission_action = 'create'
 
     serializer_class = LeaveRequestCreateSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -460,14 +479,15 @@ class LeaveRequestCreateView(PermissionRequiredMixin, generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class LeaveRequestApproveView(views.APIView):
-    """POST: Approve or reject a leave request (admin only).
+class LeaveRequestApproveView(PermissionRequiredMixin, views.APIView):
+    """POST: Approve or reject a leave request.
     
     CRITICAL: This view handles automatic leave balance deduction on approval
     and restoration on rejection of previously approved requests.
     """
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'approve'
 
     def post(self, request, pk):
         try:
@@ -477,6 +497,9 @@ class LeaveRequestApproveView(views.APIView):
                 {'error': 'طلب الإجازة غير موجود'},
                 status=status.HTTP_404_NOT_FOUND,
             )
+
+        if leave.employee.user_id == request.user.id:
+            return Response({'error': 'لا يمكنك الموافقة على طلبك الخاص'}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = LeaveRequestApproveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -505,13 +528,18 @@ class LeaveRequestApproveView(views.APIView):
                 })
 
             # Get or create leave balance for this employee/type/year
+            LEAVE_TYPE_DEFAULTS = {
+                'annual': 30, 'sick': 30, 'emergency': 10,
+                'maternity': 90, 'hajj': 15, 'other': 15,
+            }
+            default_days = LEAVE_TYPE_DEFAULTS.get(leave.leave_type, 30)
             leave_balance, created = LeaveBalance.objects.get_or_create(
                 employee=employee,
                 leave_type=leave.leave_type,
                 year=year,
                 defaults={
-                    'total_days': 30,
-                    'remaining_days': 30,
+                    'total_days': default_days,
+                    'remaining_days': default_days,
                 },
             )
 
@@ -663,10 +691,11 @@ class LeaveRequestDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
         return LeaveRequest.objects.select_related('employee__department', 'approved_by')
 
 
-class LeaveRequestDeleteView(views.APIView):
-    """DELETE: Delete a leave request (admin only)."""
+class LeaveRequestDeleteView(PermissionRequiredMixin, views.APIView):
+    """DELETE: Delete a leave request."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -692,9 +721,15 @@ class DepartmentTreeView(PermissionRequiredMixin, generics.ListAPIView):
     serializer_class = DepartmentTreeSerializer
 
     def get_queryset(self):
+        from django.db.models import Prefetch, Count, Q
         return Department.objects.filter(
             parent__isnull=True, is_active=True
-        ).prefetch_related('manager', 'children', 'employees')
+        ).select_related('manager').prefetch_related(
+            Prefetch('children', queryset=Department.objects.filter(is_active=True).select_related('manager').prefetch_related(
+                Prefetch('children', queryset=Department.objects.filter(is_active=True).select_related('manager'))
+            ).annotate(employees_count=Count('employees', filter=Q(employees__is_active=True)))),
+            Prefetch('employees', queryset=Employee.objects.filter(is_active=True)),
+        ).annotate(employees_count=Count('employees', filter=Q(employees__is_active=True)))
 
 
 # =============================================
@@ -729,35 +764,37 @@ class LeaveBalanceListView(PermissionRequiredMixin, generics.ListAPIView):
         return queryset
 
 
-class LeaveBalanceInitializeView(views.APIView):
-    """POST: Initialize yearly leave balances for all active employees (admin only)."""
+class LeaveBalanceInitializeView(PermissionRequiredMixin, views.APIView):
+    """POST: Initialize yearly leave balances for all active employees."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'create'
 
     def post(self, request):
         year = request.data.get('year') or timezone.now().year
         total_days = request.data.get('total_days', 30)
-        leave_types = [choice[0] for choice in LeaveRequest.LEAVE_TYPE_CHOICES]
+        leave_types = [c[0] for c in LeaveRequest.LEAVE_TYPE_CHOICES if c[0] != 'unpaid']
 
         employees = Employee.objects.filter(is_active=True, status='active')
         created_count = 0
         skipped_count = 0
 
-        for emp in employees:
-            for lt in leave_types:
-                obj, created = LeaveBalance.objects.get_or_create(
-                    employee=emp,
-                    leave_type=lt,
-                    year=year,
-                    defaults={
-                        'total_days': total_days,
-                        'remaining_days': total_days,
-                    },
-                )
-                if created:
-                    created_count += 1
-                else:
-                    skipped_count += 1
+        with transaction.atomic():
+            for emp in employees:
+                for lt in leave_types:
+                    obj, created = LeaveBalance.objects.get_or_create(
+                        employee=emp,
+                        leave_type=lt,
+                        year=year,
+                        defaults={
+                            'total_days': total_days,
+                            'remaining_days': total_days,
+                        },
+                    )
+                    if created:
+                        created_count += 1
+                    else:
+                        skipped_count += 1
 
         return Response({
             'message': f'تم تهيئة أرصدة الإجازات لسنة {year}',
@@ -812,7 +849,6 @@ class PerformanceReviewCreateView(PermissionRequiredMixin, generics.CreateAPIVie
     permission_action = 'create'
 
     serializer_class = PerformanceReviewCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -835,10 +871,6 @@ class PerformanceReviewDetailView(PermissionRequiredMixin, generics.RetrieveUpda
             return PerformanceReviewUpdateSerializer
         return PerformanceReviewSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return PerformanceReview.objects.select_related('employee', 'reviewer')
@@ -864,7 +896,7 @@ class PerformanceReviewDetailView(PermissionRequiredMixin, generics.RetrieveUpda
 # =============================================
 
 class ShiftListView(PermissionRequiredMixin, generics.ListCreateAPIView):
-    """GET: List shifts. POST: Create shift (admin only)."""
+    """GET: List shifts. POST: Create shift."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'post': 'create'}
@@ -879,13 +911,13 @@ class ShiftListView(PermissionRequiredMixin, generics.ListCreateAPIView):
             return ShiftCreateUpdateSerializer
         return ShiftSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        return Shift.objects.all()
+        queryset = Shift.objects.all()
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() in ('true', '1'))
+        return queryset
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -908,10 +940,6 @@ class ShiftDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPI
             return ShiftCreateUpdateSerializer
         return ShiftSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH', 'DELETE'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return Shift.objects.all()
@@ -929,7 +957,15 @@ class ShiftDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPI
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        self.perform_destroy(instance)
+        try:
+            self.perform_destroy(instance)
+        except Exception as e:
+            if 'PROTECT' in str(type(e).__name__) or 'protected' in str(e).lower():
+                return Response(
+                    {'error': 'لا يمكن حذف وردية مرتبطة بموظفين. قم بنقل الموظفين أولاً.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raise
         return Response({'message': 'تم حذف الوردية بنجاح'})
 
 
@@ -938,7 +974,7 @@ class ShiftDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPI
 # =============================================
 
 class EmployeeShiftListView(PermissionRequiredMixin, generics.ListCreateAPIView):
-    """GET: List employee shift assignments. POST: Create assignment (admin only)."""
+    """GET: List employee shift assignments. POST: Create assignment."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'post': 'create'}
@@ -952,10 +988,6 @@ class EmployeeShiftListView(PermissionRequiredMixin, generics.ListCreateAPIView)
             return EmployeeShiftCreateUpdateSerializer
         return EmployeeShiftSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = EmployeeShift.objects.select_related('employee', 'shift')
@@ -994,10 +1026,6 @@ class EmployeeShiftDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAP
             return EmployeeShiftCreateUpdateSerializer
         return EmployeeShiftSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return EmployeeShift.objects.select_related('employee', 'shift')
@@ -1018,29 +1046,71 @@ class EmployeeShiftDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAP
 # HR Stats View
 # =============================================
 
-class HRStatsView(views.APIView):
+class HRStatsView(PermissionRequiredMixin, views.APIView):
     """GET: HR statistics for dashboard."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'view'
 
     def get(self, request):
+        from django.db.models import Case, When
         today = timezone.now().date()
 
-        active_emps = Employee.objects.filter(is_active=True, status='active')
+        # Department distribution + count in one query
+        dept_qs = Department.objects.filter(is_active=True).annotate(
+            count=Count('employees', filter=Q(employees__is_active=True))
+        ).values('name', 'count').order_by('-count')[:10]
+        dept_dist = list(dept_qs)
+
+        # Employee counts consolidated into one query
+        emp_stats = Employee.objects.filter(is_active=True).aggregate(
+            total=Count('id'),
+            active=Count('id', filter=Q(status='active')),
+            on_leave=Count('id', filter=Q(status='on_leave')),
+            total_salary=Coalesce(
+                Sum(
+                    Case(
+                        When(status='active', then=F('salary') + F('housing_allowance') + F('transport_allowance')),
+                    ),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
+                ),
+                Value(0), output_field=DecimalField(max_digits=14, decimal_places=2),
+            ),
+        )
+
+        # Leave counts consolidated into one query
+        leave_counts = LeaveRequest.objects.aggregate(
+            pending=Count('id', filter=Q(approval_status='pending')),
+            approved=Count('id', filter=Q(approval_status='approved')),
+            rejected=Count('id', filter=Q(approval_status='rejected')),
+        )
+
+        # Leave status distribution
+        leave_status_dist = list(
+            LeaveRequest.objects.values('approval_status').annotate(
+                count=Count('id')
+            ).order_by('-count')
+        )
+
+        # Attendance counts consolidated into one query
+        att_stats = Attendance.objects.filter(date=today).aggregate(
+            present=Count('id', filter=Q(status='present')),
+            absent=Count('id', filter=Q(status='absent')),
+        )
+
         stats = {
-            'total_employees': Employee.objects.filter(is_active=True).count(),
-            'active_employees': active_emps.count(),
-            'on_leave_employees': Employee.objects.filter(status='on_leave', is_active=True).count(),
+            'total_employees': emp_stats['total'],
+            'active_employees': emp_stats['active'],
+            'on_leave_employees': emp_stats['on_leave'],
             'total_departments': Department.objects.filter(is_active=True).count(),
-            'total_salary_expense': active_emps.aggregate(
-                total=Coalesce(
-                    Sum(F('salary') + F('housing_allowance') + F('transport_allowance')),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'],
-            'pending_leaves': LeaveRequest.objects.filter(approval_status='pending').count(),
-            'today_attendance': Attendance.objects.filter(date=today, status='present').count(),
-            'today_absent': Attendance.objects.filter(date=today, status='absent').count(),
+            'total_salary_expense': emp_stats['total_salary'],
+            'pending_leaves': leave_counts['pending'],
+            'approved_leaves': leave_counts['approved'],
+            'rejected_leaves': leave_counts['rejected'],
+            'today_attendance': att_stats['present'],
+            'today_absent': att_stats['absent'],
+            'department_distribution': dept_dist,
+            'leave_status_distribution': leave_status_dist,
         }
 
         serializer = HRStatsSerializer(stats)
@@ -1051,10 +1121,11 @@ class HRStatsView(views.APIView):
 # Excel Export Views
 # =============================================
 
-class EmployeeExportView(views.APIView):
+class EmployeeExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export employees to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -1088,10 +1159,11 @@ class EmployeeExportView(views.APIView):
         return export_to_excel(data, columns, 'الموظفون', 'employees.xlsx')
 
 
-class AttendanceExportView(views.APIView):
+class AttendanceExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export attendance records to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -1119,10 +1191,11 @@ class AttendanceExportView(views.APIView):
         return export_to_excel(data, columns, 'سجلات الحضور', 'attendance.xlsx')
 
 
-class LeaveExportView(views.APIView):
+class LeaveExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export leave requests to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -1157,7 +1230,7 @@ class LeaveExportView(views.APIView):
 # =============================================
 
 class HolidayCalendarListView(PermissionRequiredMixin, generics.ListCreateAPIView):
-    """GET: List holiday calendars. POST: Create calendar (admin only)."""
+    """GET: List holiday calendars. POST: Create calendar."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'post': 'create'}
@@ -1172,10 +1245,6 @@ class HolidayCalendarListView(PermissionRequiredMixin, generics.ListCreateAPIVie
             return HolidayCalendarCreateSerializer
         return HolidayCalendarListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = HolidayCalendar.objects.annotate(
@@ -1197,7 +1266,7 @@ class HolidayCalendarListView(PermissionRequiredMixin, generics.ListCreateAPIVie
 
 
 class HolidayCalendarDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
-    """GET: Holiday calendar details. PATCH: Update (admin only)."""
+    """GET: Holiday calendar details. PATCH: Update."""
 
     permission_module = 'hr'
     permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
@@ -1207,10 +1276,6 @@ class HolidayCalendarDetailView(PermissionRequiredMixin, generics.RetrieveUpdate
             return HolidayCalendarCreateSerializer
         return HolidayCalendarDetailSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return HolidayCalendar.objects.annotate(
@@ -1267,23 +1332,24 @@ class HolidayListView(PermissionRequiredMixin, generics.ListAPIView):
 class HolidayDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Retrieve a single holiday."""
     permission_module = 'hr'
-    permission_required = 'hr.view_holiday'
+    permission_action = 'view'
     queryset = Holiday.objects.select_related('calendar')
     serializer_class = HolidaySerializer
 
 
 class HolidayDeleteView(PermissionRequiredMixin, generics.DestroyAPIView):
-    """DELETE: Delete a single holiday (admin only)."""
+    """DELETE: Delete a single holiday."""
     permission_module = 'hr'
-    permission_required = 'hr.delete_holiday'
+    permission_action = 'delete'
     queryset = Holiday.objects.all()
     serializer_class = HolidaySerializer
 
 
-class HolidayCreateView(views.APIView):
-    """POST: Create a single holiday (admin only)."""
+class HolidayCreateView(PermissionRequiredMixin, views.APIView):
+    """POST: Create a single holiday."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = HolidayCreateSerializer(data=request.data)
@@ -1295,10 +1361,11 @@ class HolidayCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class HolidayBulkCreateView(views.APIView):
-    """POST: Create multiple holidays at once for a calendar (admin only)."""
+class HolidayBulkCreateView(PermissionRequiredMixin, views.APIView):
+    """POST: Create multiple holidays at once for a calendar."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = HolidayBulkCreateSerializer(data=request.data)
@@ -1328,10 +1395,11 @@ class HolidayBulkCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class YearCalendarView(views.APIView):
+class YearCalendarView(PermissionRequiredMixin, views.APIView):
     """GET: Get all holidays for a specific calendar, year, and optional month."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'view'
 
     def get(self, request):
         calendar_id = request.query_params.get('calendar')
@@ -1402,10 +1470,11 @@ class EmploymentHistoryListView(PermissionRequiredMixin, generics.ListAPIView):
         return queryset
 
 
-class EmploymentHistoryCreateView(views.APIView):
-    """POST: Create an employment history entry (admin only)."""
+class EmploymentHistoryCreateView(PermissionRequiredMixin, views.APIView):
+    """POST: Create an employment history entry."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = EmploymentHistoryCreateSerializer(data=request.data)
@@ -1417,11 +1486,12 @@ class EmploymentHistoryCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class EmployeeFullHistoryView(views.APIView):
+class EmployeeFullHistoryView(PermissionRequiredMixin, views.APIView):
     """GET: Get comprehensive history for one employee - returns leaves,
     attendance summary, performance reviews, salary changes, and employment history."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'view'
 
     def get(self, request, pk):
         try:
@@ -1574,14 +1644,15 @@ class PayslipDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
         )
 
 
-class PayslipGenerateView(views.APIView):
+class PayslipGenerateView(PermissionRequiredMixin, views.APIView):
     """POST: Generate payslips for all active employees (or specific ones) for a month.
     
     Automatically populates basic_salary, housing_allowance, transport_allowance
     from employee records. All deduction and bonus fields default to 0 for manual adjustment.
     """
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = PayslipGenerateSerializer(data=request.data)
@@ -1641,10 +1712,11 @@ class PayslipGenerateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class PayslipApproveView(views.APIView):
-    """POST: Approve or reject a payslip (admin only)."""
+class PayslipApproveView(PermissionRequiredMixin, views.APIView):
+    """POST: Approve or reject a payslip."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'hr'
+    permission_action = 'approve'
 
     def post(self, request, pk):
         try:
@@ -1696,10 +1768,11 @@ class PayslipApproveView(views.APIView):
             })
 
 
-class PayslipStatsView(views.APIView):
+class PayslipStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Payroll summary statistics for a specific month/year."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'hr'
+    permission_action = 'view'
 
     def get(self, request):
         month = request.query_params.get('month')
@@ -1711,8 +1784,14 @@ class PayslipStatsView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        month = int(month)
-        year = int(year)
+        try:
+            month = int(month)
+            year = int(year)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'يرجى إدخال أرقام صحيحة للشهر والسنة'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         payslips = Payslip.objects.filter(month=month, year=year)
 

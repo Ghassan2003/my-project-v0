@@ -5,7 +5,6 @@ Views for Startup Finance module — واجهات برمجة التطبيقات 
 
 from rest_framework import generics, views, status, filters
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
 
 from django.db.models import Sum, Count, Avg, F, DecimalField, Value, Q
 from django.db.models.functions import Coalesce, TruncMonth
@@ -14,7 +13,8 @@ from django.views.decorators.cache import cache_page
 from django.utils.decorators import method_decorator
 from datetime import timedelta
 
-from users.permissions import IsAdmin
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import (
     StartupProfile, FundingRound, BurnRateEntry,
@@ -49,9 +49,10 @@ class StartupFinanceBaseMixin:
 # 1. Startup Profile — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class StartupProfileListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPIView):
+class StartupProfileListCreateView(PermissionRequiredMixin, StartupFinanceBaseMixin, generics.ListCreateAPIView):
     """GET: قائمة الشركات | POST: إنشاء شركة جديدة."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = StartupProfile.objects.all()
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['company_name', 'industry']
@@ -63,9 +64,10 @@ class StartupProfileListCreateView(StartupFinanceBaseMixin, generics.ListCreateA
         return StartupProfileListSerializer
 
 
-class StartupProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
+class StartupProfileDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل شركة ناشئة."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = StartupProfile.objects.all()
     serializer_class = StartupProfileSerializer
 
@@ -74,9 +76,10 @@ class StartupProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 2. Funding Rounds — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class FundingRoundListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPIView):
+class FundingRoundListCreateView(PermissionRequiredMixin, StartupFinanceBaseMixin, generics.ListCreateAPIView):
     """GET: قائمة جولات التمويل | POST: إنشاء جولة جديدة."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = FundingRoundSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['round_name', 'investor_names']
@@ -95,9 +98,10 @@ class FundingRoundListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPI
         return FundingRoundListSerializer
 
 
-class FundingRoundDetailView(generics.RetrieveUpdateDestroyAPIView):
+class FundingRoundDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل جولة تمويل."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = FundingRound.objects.select_related('startup')
     serializer_class = FundingRoundSerializer
 
@@ -106,9 +110,10 @@ class FundingRoundDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 3. Burn Rate Entries — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class BurnRateEntryListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPIView):
+class BurnRateEntryListCreateView(PermissionRequiredMixin, StartupFinanceBaseMixin, generics.ListCreateAPIView):
     """GET: سجلات معدل الحرق | POST: إنشاء سجل جديد."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['description']
     ordering_fields = ['month', 'category', 'amount', 'entry_type']
@@ -136,9 +141,10 @@ class BurnRateEntryListCreateView(StartupFinanceBaseMixin, generics.ListCreateAP
         return BurnRateEntrySerializer
 
 
-class BurnRateEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
+class BurnRateEntryDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل سجل معدل الحرق."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = BurnRateEntry.objects.all()
     serializer_class = BurnRateEntrySerializer
 
@@ -147,9 +153,10 @@ class BurnRateEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 4. Subscription Plans — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
+class SubscriptionPlanListCreateView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: خطط الاشتراك | POST: إنشاء خطة جديدة."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     queryset = SubscriptionPlan.objects.all()
     serializer_class = SubscriptionPlanSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -157,9 +164,10 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
     ordering_fields = ['price_monthly', 'name']
 
 
-class SubscriptionPlanDetailView(generics.RetrieveUpdateDestroyAPIView):
+class SubscriptionPlanDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل خطة اشتراك."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = SubscriptionPlan.objects.all()
     serializer_class = SubscriptionPlanSerializer
 
@@ -168,9 +176,10 @@ class SubscriptionPlanDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 5. Subscription Cycles — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class SubscriptionCycleListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPIView):
+class SubscriptionCycleListCreateView(PermissionRequiredMixin, StartupFinanceBaseMixin, generics.ListCreateAPIView):
     """GET: دورات الاشتراك | POST: إنشاء دورة جديدة."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['customer_name']
     ordering_fields = ['start_date', 'amount', 'status']
@@ -195,9 +204,10 @@ class SubscriptionCycleListCreateView(StartupFinanceBaseMixin, generics.ListCrea
         return SubscriptionCycleSerializer
 
 
-class SubscriptionCycleDetailView(generics.RetrieveUpdateDestroyAPIView):
+class SubscriptionCycleDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل دورة اشتراك."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = SubscriptionCycle.objects.select_related('startup', 'plan', 'customer')
     serializer_class = SubscriptionCycleSerializer
 
@@ -206,9 +216,10 @@ class SubscriptionCycleDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 6. Customer Metrics — CRUD
 # ═══════════════════════════════════════════════════════════════
 
-class CustomerMetricListCreateView(generics.ListCreateAPIView):
+class CustomerMetricListCreateView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: مقاييس العملاء | POST: إنشاء مقياس جديد."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['customer_name', 'acquisition_channel']
     ordering_fields = ['acquisition_cost', 'monthly_revenue', 'total_revenue', 'created_at']
@@ -233,9 +244,10 @@ class CustomerMetricListCreateView(generics.ListCreateAPIView):
         return CustomerMetricSerializer
 
 
-class CustomerMetricDetailView(generics.RetrieveUpdateDestroyAPIView):
+class CustomerMetricDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل مقاييس العميل."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = CustomerMetric.objects.all()
     serializer_class = CustomerMetricSerializer
 
@@ -244,9 +256,10 @@ class CustomerMetricDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 7. Financial Entries — CRUD مع Idempotency
 # ═══════════════════════════════════════════════════════════════
 
-class FinancialEntryListCreateView(StartupFinanceBaseMixin, generics.ListCreateAPIView):
+class FinancialEntryListCreateView(PermissionRequiredMixin, StartupFinanceBaseMixin, generics.ListCreateAPIView):
     """GET: القيود المالية | POST: إنشاء قيد جديد (يدعم Idempotency)."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'post': 'create'}
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['description', 'category', 'external_reference']
     ordering_fields = ['entry_date', 'amount', 'entry_type', 'category']
@@ -277,9 +290,10 @@ class FinancialEntryListCreateView(StartupFinanceBaseMixin, generics.ListCreateA
         return FinancialEntrySerializer
 
 
-class FinancialEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
+class FinancialEntryDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET/PUT/PATCH/DELETE: تفاصيل قيد مالي."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = FinancialEntry.objects.all()
     serializer_class = FinancialEntrySerializer
 
@@ -288,9 +302,10 @@ class FinancialEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 8. Financial KPIs — قراءة فقط (تُحسب عبر Celery)
 # ═══════════════════════════════════════════════════════════════
 
-class FinancialKPIListView(generics.ListAPIView):
+class FinancialKPIListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: مؤشرات الأداء المالي (تاريخية)."""
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = 'view'
     serializer_class = FinancialKPISerializer
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ['month']
@@ -298,7 +313,11 @@ class FinancialKPIListView(generics.ListAPIView):
     def get_queryset(self):
         qs = FinancialKPI.objects.select_related('startup')
         startup_id = self.request.query_params.get('startup')
-        months = int(self.request.query_params.get('months', 12))
+        try:
+            months = int(self.request.query_params.get('months', 12))
+        except (ValueError, TypeError):
+            months = 12
+        months = max(1, min(months, 60))
         if startup_id:
             qs = qs.filter(startup_id=startup_id)
         return qs[:months]
@@ -309,13 +328,14 @@ class FinancialKPIListView(generics.ListAPIView):
 # ═══════════════════════════════════════════════════════════════
 
 @method_decorator(cache_page(60), name='get')
-class FounderDashboardView(views.APIView):
+class FounderDashboardView(PermissionRequiredMixin, views.APIView):
     """
     GET /api/startup-finance/dashboard/
     لوحة تحكم المؤسسين — تجمع بيانات من عدة نماذج في استجابة واحدة.
     تُخزّن مؤقتاً لمدة 60 ثانية.
     """
-    permission_classes = [IsAuthenticated]
+    permission_module = 'startup_finance'
+    permission_action = 'view'
 
     def get(self, request):
         startup_id = request.query_params.get('startup')
@@ -454,13 +474,14 @@ class FounderDashboardView(views.APIView):
 # 10. حساب KPIs — نهاية يدوية أو عبر Celery
 # ═══════════════════════════════════════════════════════════════
 
-class CalculateKPIsView(views.APIView):
+class CalculateKPIsView(PermissionRequiredMixin, views.APIView):
     """
     POST /api/startup-finance/calculate-kpis/
     يحسب مؤشرات الأداء المالي للشهر الحالي ويخزنها.
     يمكن استدعاؤه يدوياً أو عبر Celery Beat.
     """
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_module = 'startup_finance'
+    permission_action = 'edit'
 
     def post(self, request):
         startup_id = request.data.get('startup')
@@ -526,7 +547,8 @@ class CalculateKPIsView(views.APIView):
             burn = max(expenses - revenue, 0)
             runway = float(profile.cash_balance / burn) if burn > 0 else 999
             gross_margin = float((revenue - expenses) / revenue * 100) if revenue > 0 else 0
-            net_margin = float((revenue - expenses) / revenue * 100) if revenue > 0 else 0
+            # Net margin equals gross margin here; add tax/interest deductions when available
+            net_margin = gross_margin
             ltv_cac = float(metrics['avg_ltv'] / metrics['avg_cac']) if metrics['avg_cac'] > 0 else 0
             churn = round(float(sub_stats['churned'] or 0) / sub_stats['total'] * 100, 2) if sub_stats['total'] > 0 else 0
 

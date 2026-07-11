@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
+import { useTheme } from '../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
 import { purchaseOrdersAPI, tendersAPI, dashboardAPI, notificationsAPI } from '../api';
 import {
@@ -68,7 +69,7 @@ export default function PurchasingDashboard() {
   const [liveData, setLiveData] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  const isDark = document.documentElement.classList.contains('dark');
+  const isDark = useTheme().theme === 'dark';
 
   const fmt = useCallback((val) =>
     Number(val || 0).toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
@@ -126,7 +127,7 @@ export default function PurchasingDashboard() {
   const monthlyPurchasesData = useMemo(() => {
     const monthly = data?.purchases?.monthly_purchases || [];
     return monthly.map(d => ({
-      name: d.month?.slice(5) || '',
+      name: d.month?.slice(5),
       [t('purchases')]: d.total || 0,
     }));
   }, [data, t]);
@@ -134,11 +135,11 @@ export default function PurchasingDashboard() {
   const purchaseStatusData = useMemo(() => {
     const p = data?.purchases || {};
     const statuses = [
-      { name: t('draft') || 'مسودة', value: p.draft_orders || 0 },
-      { name: t('onHold') || 'معلق', value: p.pending_orders || 0 },
-      { name: t('confirmedOrders') || 'مؤكد', value: p.confirmed_orders || 0 },
-      { name: t('received') || 'مستلم', value: p.received_orders || 0 },
-      { name: t('cancel') || 'ملغي', value: p.cancelled_orders || 0 },
+      { name: t('draft'), value: p.draft_orders || 0 },
+      { name: t('onHold'), value: p.pending_orders || 0 },
+      { name: t('confirmedOrders'), value: p.confirmed_orders || 0 },
+      { name: t('received'), value: p.received_orders || 0 },
+      { name: t('cancel'), value: p.cancelled_orders || 0 },
     ];
     return statuses.filter(s => s.value > 0);
   }, [data, t]);
@@ -146,10 +147,10 @@ export default function PurchasingDashboard() {
   const tenderPipelineData = useMemo(() => {
     const td = data?.tenders || {};
     const pipeline = [
-      { name: t('draft') || 'مسودة', value: td.draft_tenders || 0 },
-      { name: t('published') || 'منشور', value: td.published_tenders || 0 },
-      { name: t('evaluation') || 'تقييم', value: td.evaluation_tenders || 0 },
-      { name: t('awarded') || 'ممنوح', value: td.awarded_tenders || 0 },
+      { name: t('draft'), value: td.draft_tenders || 0 },
+      { name: t('published'), value: td.published_tenders || 0 },
+      { name: t('evaluation'), value: td.evaluation_tenders || 0 },
+      { name: t('awarded'), value: td.awarded_tenders || 0 },
     ];
     return pipeline.filter(s => s.value > 0);
   }, [data, t]);
@@ -161,7 +162,7 @@ export default function PurchasingDashboard() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -205,11 +206,11 @@ export default function PurchasingDashboard() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalPurchaseOrders') || 'إجمالي أوامر الشراء', value: d.purchases?.total_orders ?? 0, icon: ShoppingCart, color: 'blue', sub: `${d.purchases?.pending_orders ?? 0} ${t('pending')}`, path: '/purchases' },
-    { title: t('totalPurchases') || 'إجمالي المشتريات', value: `${fmt(d.purchases?.total_purchases)} ${cur}`, icon: DollarSign, color: 'green', sub: t('ordersTotal'), path: '/purchases' },
-    { title: t('totalSuppliers') || 'إجمالي الموردين', value: d.purchases?.total_suppliers ?? 0, icon: Truck, color: 'teal', sub: t('activeSuppliers') || 'الموردين النشطين', path: '/purchases' },
-    { title: t('activeTenders') || 'المناقصات النشطة', value: activeTenders, icon: FileText, color: 'purple', sub: `${d.tenders?.total_bids ?? 0} ${t('totalBids') || 'إجمالي العروض'}`, path: '/tenders' },
-    { title: t('totalBids') || 'إجمالي العروض', value: d.tenders?.total_bids ?? 0, icon: Users, color: 'indigo', sub: t('onTenders') || 'على المناقصات', path: '/tenders' },
+    { title: t('totalPurchaseOrders'), value: d.purchases?.total_orders ?? 0, icon: ShoppingCart, color: 'blue', sub: `${d.purchases?.pending_orders ?? 0} ${t('pending')}`, path: '/purchases' },
+    { title: t('totalPurchases'), value: `${fmt(d.purchases?.total_purchases)} ${cur}`, icon: DollarSign, color: 'green', sub: t('ordersTotal'), path: '/purchases' },
+    { title: t('totalSuppliers'), value: d.purchases?.total_suppliers ?? 0, icon: Truck, color: 'teal', sub: t('activeSuppliers'), path: '/purchases' },
+    { title: t('activeTenders'), value: activeTenders, icon: FileText, color: 'purple', sub: `${d.tenders?.total_bids ?? 0} ${t('totalBids')}`, path: '/tenders' },
+    { title: t('totalBids'), value: d.tenders?.total_bids ?? 0, icon: Users, color: 'indigo', sub: t('onTenders'), path: '/tenders' },
   ];
 
   const colorMap = {
@@ -229,10 +230,10 @@ export default function PurchasingDashboard() {
 
 
   const quickActions = [
-    { title: t('purchases') || 'المشتريات', icon: ShoppingCart, path: '/purchases' },
-    { title: t('suppliers') || 'الموردين', icon: Truck, path: '/purchases' },
-    { title: t('tenders') || 'المناقصات', icon: FileText, path: '/tenders' },
-    { title: t('products') || 'المنتجات', icon: Package, path: '/products' },
+    { title: t('purchases'), icon: ShoppingCart, path: '/purchases' },
+    { title: t('suppliers'), icon: Truck, path: '/purchases' },
+    { title: t('tenders'), icon: FileText, path: '/tenders' },
+    { title: t('products'), icon: Package, path: '/products' },
   ];
 
   return (
@@ -242,7 +243,7 @@ export default function PurchasingDashboard() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-              {t('purchasingDashboard') || 'لوحة تحكم المشتريات'}
+              {t('purchasingDashboard')}
               {/* Live indicator */}
               <span className="relative flex items-center justify-center" title={`${t('liveStats')} - ${t('lastUpdated')}: ${formatLastUpdated()}`}>
                 <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-green-400 opacity-75 animate-ping" />
@@ -250,7 +251,7 @@ export default function PurchasingDashboard() {
               </span>
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('purchasingOverview') || 'نظرة عامة على المشتريات والمناقصات'}
+              {t('purchasingOverview')}
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
               <span className="text-xs">{t('lastUpdated')}: {formatLastUpdated()}</span>
             </p>
@@ -280,7 +281,7 @@ export default function PurchasingDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
-            title: t('purchaseOrdersToday') || 'أوامر الشراء اليوم',
+            title: t('purchaseOrdersToday'),
             value: ld.purchase_orders_today ?? d.purchases?.today_purchases ?? 0,
             icon: ShoppingCart,
             color: '#3b82f6',
@@ -289,7 +290,7 @@ export default function PurchasingDashboard() {
             path: '/purchases',
           },
           {
-            title: t('totalPurchasesMonth') || 'إجمالي مشتريات الشهر',
+            title: t('totalPurchasesMonth'),
             value: `${fmt(ld.purchases_this_month ?? d.purchases?.this_month_purchases ?? 0)} ${cur}`,
             icon: DollarSign,
             color: '#10b981',
@@ -298,7 +299,7 @@ export default function PurchasingDashboard() {
             path: '/purchases',
           },
           {
-            title: t('pendingOrders') || 'أوامر معلقة',
+            title: t('pendingOrders'),
             value: ld.pending_orders ?? d.purchases?.pending_orders ?? 0,
             icon: Clock,
             color: '#f59e0b',
@@ -307,7 +308,7 @@ export default function PurchasingDashboard() {
             path: '/purchases',
           },
           {
-            title: t('activeTenders') || 'مناقصات نشطة',
+            title: t('activeTenders'),
             value: ld.active_tenders ?? (d.tenders?.published_tenders || 0),
             icon: FileText,
             color: '#8b5cf6',
@@ -372,7 +373,7 @@ export default function PurchasingDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Monthly Purchases Area Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('monthlyPurchases') || 'المشتريات الشهرية'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('monthlyPurchases')}</h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               {monthlyPurchasesData.length > 0 ? (
@@ -399,7 +400,7 @@ export default function PurchasingDashboard() {
 
         {/* Purchase Order Status Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('purchaseOrderStatus') || 'حالة أوامر الشراء'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('purchaseOrderStatus')}</h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               {purchaseStatusData.length > 0 ? (
@@ -426,7 +427,7 @@ export default function PurchasingDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Tender Pipeline Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('tenderPipeline') || 'خط أنابيب المناقصات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('tenderPipeline')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -446,10 +447,10 @@ export default function PurchasingDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {[
-                { label: t('draft') || 'مسودة', value: d.tenders?.draft_tenders || 0, color: '#64748b' },
-                { label: t('published') || 'منشور', value: d.tenders?.published_tenders || 0, color: '#3b82f6' },
-                { label: t('evaluation') || 'تقييم', value: d.tenders?.evaluation_tenders || 0, color: '#f59e0b' },
-                { label: t('awarded') || 'ممنوح', value: d.tenders?.awarded_tenders || 0, color: '#10b981' },
+                { label: t('draft'), value: d.tenders?.draft_tenders || 0, color: '#64748b' },
+                { label: t('published'), value: d.tenders?.published_tenders || 0, color: '#3b82f6' },
+                { label: t('evaluation'), value: d.tenders?.evaluation_tenders || 0, color: '#f59e0b' },
+                { label: t('awarded'), value: d.tenders?.awarded_tenders || 0, color: '#10b981' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -459,7 +460,7 @@ export default function PurchasingDashboard() {
               ))}
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">{t('totalTenders') || 'إجمالي المناقصات'}</span>
+                  <span className="text-xs text-gray-500">{t('totalTenders')}</span>
                   <span className="font-bold text-sm text-gray-900 dark:text-gray-100" dir="ltr">{d.tenders?.total_tenders || 0}</span>
                 </div>
               </div>
@@ -469,7 +470,7 @@ export default function PurchasingDashboard() {
 
         {/* Supplier Overview Metric Card */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('supplierOverview') || 'نظرة عامة على الموردين'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('supplierOverview')}</h3>
           <div className="space-y-4">
             <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
               <div className="flex items-center gap-3">
@@ -477,27 +478,27 @@ export default function PurchasingDashboard() {
                   <Truck className="w-5 h-5 text-teal-600 dark:text-teal-400" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t('totalSuppliers') || 'إجمالي الموردين'}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('activeSuppliers') || 'الموردين النشطين'}</p>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t('totalSuppliers')}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('activeSuppliers')}</p>
                 </div>
               </div>
               <span className="text-2xl font-bold text-gray-900 dark:text-gray-100">{d.purchases?.total_suppliers ?? 0}</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/30">
-                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">{t('totalOrders') || 'إجمالي الأوامر'}</p>
+                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">{t('totalOrders')}</p>
                 <p className="text-lg font-bold text-blue-900 dark:text-blue-100 mt-1">{d.purchases?.total_orders ?? 0}</p>
               </div>
               <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800/30">
-                <p className="text-xs text-green-600 dark:text-green-400 font-medium">{t('confirmedOrders') || 'أوامر مؤكدة'}</p>
+                <p className="text-xs text-green-600 dark:text-green-400 font-medium">{t('confirmedOrders')}</p>
                 <p className="text-lg font-bold text-green-900 dark:text-green-100 mt-1">{d.purchases?.confirmed_orders ?? 0}</p>
               </div>
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/30">
-                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">{t('pendingOrders') || 'أوامر معلقة'}</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">{t('pendingOrders')}</p>
                 <p className="text-lg font-bold text-amber-900 dark:text-amber-100 mt-1">{d.purchases?.pending_orders ?? 0}</p>
               </div>
               <div className="p-3 rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/30">
-                <p className="text-xs text-purple-600 dark:text-purple-400 font-medium">{t('totalBids') || 'إجمالي العروض'}</p>
+                <p className="text-xs text-purple-600 dark:text-purple-400 font-medium">{t('totalBids')}</p>
                 <p className="text-lg font-bold text-purple-900 dark:text-purple-100 mt-1">{d.tenders?.total_bids ?? 0}</p>
               </div>
             </div>
@@ -508,8 +509,8 @@ export default function PurchasingDashboard() {
       {/* ── Quick Summary Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('totalPurchasesValue') || 'إجمالي قيمة المشتريات', value: d.purchases?.total_purchases || 0, color: 'green', icon: DollarSign },
-          { label: t('confirmedOrders') || 'أوامر مؤكدة', value: d.purchases?.confirmed_orders || 0, color: 'teal', icon: CheckCircle },
+          { label: t('totalPurchasesValue'), value: d.purchases?.total_purchases || 0, color: 'green', icon: DollarSign },
+          { label: t('confirmedOrders'), value: d.purchases?.confirmed_orders || 0, color: 'teal', icon: CheckCircle },
         ].map((item, i) => {
           const colorClasses = {
             green: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300',
@@ -579,7 +580,7 @@ export default function PurchasingDashboard() {
           </div>
           <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
             <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-center">
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalTenders') || 'إجمالي المناقصات'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalTenders')}</p>
               <p className="text-sm font-bold text-gray-900 dark:text-gray-100 mt-0.5">{d.tenders?.total_tenders ?? 0}</p>
               </div>
             </div>

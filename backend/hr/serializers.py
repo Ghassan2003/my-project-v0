@@ -21,12 +21,14 @@ class DepartmentListSerializer(serializers.ModelSerializer):
 
     employees_count = serializers.IntegerField(read_only=True, default=0)
     manager_name = serializers.CharField(source='manager.full_name', read_only=True, default=None)
+    parent_name = serializers.CharField(source='parent.name', read_only=True, default=None)
 
     class Meta:
         model = Department
         fields = (
             'id', 'name', 'name_en', 'description',
             'manager', 'manager_name', 'employees_count',
+            'parent', 'parent_name',
             'is_active', 'created_at',
         )
         read_only_fields = ('id', 'created_at')
@@ -37,11 +39,23 @@ class DepartmentCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Department
-        fields = ('name', 'name_en', 'description', 'manager')
+        fields = ('name', 'name_en', 'description', 'manager', 'parent')
 
     def validate_name(self, value):
         if Department.objects.filter(name=value).exists():
             raise serializers.ValidationError('اسم القسم موجود مسبقاً')
+        return value
+
+    def validate_parent(self, value):
+        if value is None:
+            return value
+        current = value
+        visited = set()
+        while current:
+            if current.pk in visited:
+                raise serializers.ValidationError('يوجد حلقة مرجعية في التسلسل الهرمي للأقسام')
+            visited.add(current.pk)
+            current = current.parent
         return value
 
 
@@ -50,7 +64,24 @@ class DepartmentUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Department
-        fields = ('name', 'name_en', 'description', 'manager', 'is_active')
+        fields = ('name', 'name_en', 'description', 'manager', 'parent')
+        read_only_fields = ('is_active',)
+
+    def validate_parent(self, value):
+        if value is None:
+            return value
+        if self.instance and value.pk == self.instance.pk:
+            raise serializers.ValidationError('لا يمكن تعيين القسم كقسم أب لنفسه')
+        current = value
+        visited = set()
+        while current:
+            if self.instance and current.pk == self.instance.pk:
+                raise serializers.ValidationError('يوجد حلقة مرجعية في التسلسل الهرمي للأقسام')
+            if current.pk in visited:
+                raise serializers.ValidationError('يوجد حلقة مرجعية في التسلسل الهرمي للأقسام')
+            visited.add(current.pk)
+            current = current.parent
+        return value
 
 
 class DepartmentDetailSerializer(DepartmentListSerializer):
@@ -81,6 +112,7 @@ class EmployeeListSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     full_name = serializers.CharField(read_only=True)
     total_salary = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    is_deleted = serializers.SerializerMethodField()
 
     class Meta:
         model = Employee
@@ -88,9 +120,12 @@ class EmployeeListSerializer(serializers.ModelSerializer):
             'id', 'employee_number', 'first_name', 'last_name',
             'full_name', 'email', 'phone', 'department', 'department_name',
             'position', 'hire_date', 'status', 'status_display',
-            'salary', 'total_salary', 'is_active', 'created_at',
+            'salary', 'total_salary', 'is_active', 'is_deleted', 'created_at',
         )
         read_only_fields = ('id', 'employee_number', 'full_name', 'total_salary', 'created_at')
+
+    def get_is_deleted(self, obj):
+        return not obj.is_active
 
 
 class EmployeeCreateSerializer(serializers.ModelSerializer):
@@ -122,6 +157,10 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
             'transport_allowance', 'status', 'is_active',
             'bank_name', 'bank_account', 'national_id', 'notes',
         )
+        extra_kwargs = {
+            'bank_name': {'write_only': True},
+            'bank_account': {'write_only': True},
+        }
 
 
 class EmployeeDetailSerializer(EmployeeListSerializer):
@@ -129,11 +168,15 @@ class EmployeeDetailSerializer(EmployeeListSerializer):
 
     department_info = DepartmentListSerializer(source='department', read_only=True)
     pending_leaves = serializers.IntegerField(read_only=True, default=0)
+    bank_name = serializers.CharField(write_only=True, required=False, default='')
+    bank_account = serializers.CharField(write_only=True, required=False, default='')
+    national_id = serializers.CharField(write_only=True, required=False, default='')
 
     class Meta(EmployeeListSerializer.Meta):
         fields = EmployeeListSerializer.Meta.fields + (
             'gender', 'housing_allowance', 'transport_allowance',
-            'bank_name', 'bank_account', 'national_id', 'notes',
+            'bank_name', 'bank_account', 'national_id',
+            'notes',
             'updated_at', 'department_info', 'pending_leaves',
         )
 
@@ -269,15 +312,20 @@ class DepartmentTreeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Department
         fields = (
-            'id', 'name', 'name_en', 'manager', 'manager_name',
+            'id', 'name', 'name_en', 'description', 'manager', 'manager_name',
             'employees_count', 'is_active', 'children',
         )
 
     def get_children(self, obj):
-        children = obj.children.filter(is_active=True)
+        children = obj.children.all()
         return DepartmentTreeSerializer(children, many=True).data
 
     def get_employees_count(self, obj):
+        annotated = getattr(obj, 'employees_count', None)
+        if annotated is not None:
+            return annotated
+        if hasattr(obj, '_prefetched_objects_cache') and 'employees' in obj._prefetched_objects_cache:
+            return len([e for e in obj._prefetched_objects_cache['employees'] if e.is_active])
         return obj.employees.filter(is_active=True).count()
 
 
@@ -447,16 +495,17 @@ class EmployeeShiftSerializer(serializers.ModelSerializer):
     employee_number = serializers.CharField(source='employee.employee_number', read_only=True)
     shift_name = serializers.CharField(source='shift.name', read_only=True)
     shift_details = ShiftSerializer(source='shift', read_only=True)
+    is_night_shift = serializers.BooleanField(source='shift.is_night', read_only=True)
 
     class Meta:
         model = EmployeeShift
         fields = (
             'id', 'employee', 'employee_name', 'employee_number',
-            'shift', 'shift_name', 'shift_details',
+            'shift', 'shift_name', 'shift_details', 'is_night_shift',
             'effective_date', 'end_date', 'is_active', 'notes', 'created_at',
         )
         read_only_fields = ('id', 'employee_name', 'employee_number',
-                            'shift_name', 'shift_details', 'created_at')
+                            'shift_name', 'shift_details', 'is_night_shift', 'created_at')
 
 
 class EmployeeShiftCreateUpdateSerializer(serializers.ModelSerializer):
@@ -472,6 +521,20 @@ class EmployeeShiftCreateUpdateSerializer(serializers.ModelSerializer):
         if attrs.get('end_date') and attrs.get('effective_date'):
             if attrs['end_date'] < attrs['effective_date']:
                 raise serializers.ValidationError('تاريخ الانتهاء يجب أن يكون بعد تاريخ السريان')
+        from django.db.models import Q
+        employee = attrs.get('employee')
+        effective = attrs.get('effective_date')
+        end = attrs.get('end_date')
+        if employee and effective:
+            qs = EmployeeShift.objects.filter(
+                employee=employee, is_active=True
+            ).exclude(pk=self.instance.pk if self.instance else None)
+            if end:
+                qs = qs.filter(effective_date__lte=end, end_date__gte=effective)
+            else:
+                qs = qs.filter(Q(end_date__isnull=True) | Q(end_date__gte=effective), effective_date__lte=effective)
+            if qs.exists():
+                raise serializers.ValidationError('يوجد تعيين وردية متداخل لهذا الموظف في نفس الفترة')
         return attrs
 
 
@@ -490,6 +553,10 @@ class HRStatsSerializer(serializers.Serializer):
     pending_leaves = serializers.IntegerField()
     today_attendance = serializers.IntegerField()
     today_absent = serializers.IntegerField()
+    approved_leaves = serializers.IntegerField(required=False, default=0)
+    rejected_leaves = serializers.IntegerField(required=False, default=0)
+    department_distribution = serializers.ListField(required=False, default=list)
+    leave_status_distribution = serializers.ListField(required=False, default=list)
 
 
 # =============================================
@@ -499,15 +566,12 @@ class HRStatsSerializer(serializers.Serializer):
 class HolidayCalendarListSerializer(serializers.ModelSerializer):
     """Serializer for listing holiday calendars."""
 
-    holidays_count = serializers.SerializerMethodField()
+    holidays_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = HolidayCalendar
         fields = ('id', 'name', 'year', 'is_active', 'holidays_count',)
         read_only_fields = ('id', 'holidays_count')
-
-    def get_holidays_count(self, obj):
-        return obj.holidays.count()
 
 
 class HolidayCalendarCreateSerializer(serializers.ModelSerializer):

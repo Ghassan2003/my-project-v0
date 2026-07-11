@@ -136,17 +136,17 @@ export default function ProjectManagerDashboard() {
 
   /* ── Prepare chart data ── */
   const budgetVsSpentData = useMemo(() => [
-    { name: t('totalBudget') || 'الميزانية الكلية', value: parseFloat(data?.projects?.total_budget || 0) },
-    { name: t('totalSpent') || 'إجمالي المصروف', value: parseFloat(data?.projects?.total_spent || 0) },
+    { name: t('totalBudget'), value: parseFloat(data?.projects?.total_budget || 0) },
+    { name: t('totalSpent'), value: parseFloat(data?.projects?.total_spent || 0) },
   ], [data, t]);
 
   const projectStatusData = useMemo(() => {
     const p = data?.projects || {};
     const statuses = [
-      { name: t('active') || 'نشط', value: p.active_projects || 0 },
-      { name: t('completed') || 'مكتمل', value: p.completed_projects || 0 },
-      { name: t('onHold') || 'متوقف', value: p.on_hold_projects || 0 },
-      { name: t('cancel') || 'ملغي', value: p.cancelled_projects || 0 },
+      { name: t('active'), value: p.active_projects || 0 },
+      { name: t('completed'), value: p.completed_projects || 0 },
+      { name: t('onHold'), value: p.on_hold_projects || 0 },
+      { name: t('cancel'), value: p.cancelled_projects || 0 },
     ];
     return statuses.filter(s => s.value > 0);
   }, [data, t]);
@@ -156,8 +156,8 @@ export default function ProjectManagerDashboard() {
     const spent = parseFloat(data?.projects?.total_spent || 0);
     const remaining = Math.max(budget - spent, 0);
     const utilData = [];
-    if (spent > 0) utilData.push({ name: t('totalSpent') || 'المصروف', value: spent });
-    if (remaining > 0) utilData.push({ name: t('budgetRemaining') || 'المتبقي', value: remaining });
+    if (spent > 0) utilData.push({ name: t('totalSpent'), value: spent });
+    if (remaining > 0) utilData.push({ name: t('budgetRemaining'), value: remaining });
     return utilData;
   }, [data, t]);
 
@@ -166,7 +166,7 @@ export default function ProjectManagerDashboard() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -210,11 +210,11 @@ export default function ProjectManagerDashboard() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalProjects') || 'إجمالي المشاريع', value: d.projects?.total_projects ?? 0, icon: FolderKanban, color: 'blue', sub: `${d.projects?.active_projects ?? 0} ${t('active')}`, path: '/projects' },
-    { title: t('activeProjects') || 'المشاريع النشطة', value: d.projects?.active_projects ?? 0, icon: Activity, color: 'cyan', sub: `${t('of')} ${d.projects?.total_projects ?? 0} ${t('total')}`, path: '/projects' },
-    { title: t('completedProjects') || 'المشاريع المكتملة', value: d.projects?.completed_projects ?? 0, icon: Check, color: 'green', sub: t('done') || 'منتهية', path: '/projects' },
-    { title: t('totalBudget') || 'الميزانية الكلية', value: `${fmt(d.projects?.total_budget)} ${cur}`, icon: DollarSign, color: 'emerald', sub: t('budget') || 'الميزانية', path: '/budget' },
-    { title: t('totalSpent') || 'إجمالي المصروف', value: `${fmt(d.projects?.total_spent)} ${cur}`, icon: TrendingUp, color: 'amber', sub: `${budgetUsagePercent}% ${t('usage') || 'استخدام'}`, path: '/projects' },
+    { title: t('totalProjects'), value: d.projects?.total_projects ?? 0, icon: FolderKanban, color: 'blue', sub: `${d.projects?.active_projects ?? 0} ${t('active')}`, path: '/projects' },
+    { title: t('activeProjects'), value: d.projects?.active_projects ?? 0, icon: Activity, color: 'cyan', sub: `${t('of')} ${d.projects?.total_projects ?? 0} ${t('total')}`, path: '/projects' },
+    { title: t('completedProjects'), value: d.projects?.completed_projects ?? 0, icon: Check, color: 'green', sub: t('done'), path: '/projects' },
+    { title: t('totalBudget'), value: `${fmt(d.projects?.total_budget)} ${cur}`, icon: DollarSign, color: 'emerald', sub: t('budget'), path: '/budget' },
+    { title: t('totalSpent'), value: `${fmt(d.projects?.total_spent)} ${cur}`, icon: TrendingUp, color: 'amber', sub: `${budgetUsagePercent}% ${t('usage')}`, path: '/projects' },
   ];
 
   const colorMap = {
@@ -233,8 +233,8 @@ export default function ProjectManagerDashboard() {
   };
 
   const quickActions = [
-    { title: t('projects') || 'المشاريع', icon: FolderKanban, path: '/projects' },
-    { title: t('documents') || 'المستندات', icon: FileText, path: '/documents' },
+    { title: t('projects'), icon: FolderKanban, path: '/projects' },
+    { title: t('documents'), icon: FileText, path: '/documents' },
   ];
 
   return (
@@ -244,7 +244,7 @@ export default function ProjectManagerDashboard() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-              {t('projectManagerDashboard') || 'لوحة تحكم المشاريع'}
+              {t('projectManagerDashboard')}
               {/* Live indicator */}
               <span className="relative flex items-center justify-center" title={`${t('liveStats')} - ${t('lastUpdated')}: ${formatLastUpdated()}`}>
                 <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-green-400 opacity-75 animate-ping" />
@@ -252,7 +252,7 @@ export default function ProjectManagerDashboard() {
               </span>
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('projectOverview') || 'نظرة عامة على المشاريع والعقود والميزانية'}
+              {t('projectOverview')}
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
               <span className="text-xs">{t('lastUpdated')}: {formatLastUpdated()}</span>
             </p>
@@ -282,7 +282,7 @@ export default function ProjectManagerDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
-            title: t('activeProjects') || 'المشاريع النشطة',
+            title: t('activeProjects'),
             value: ld.active_projects ?? d.projects?.active_projects ?? 0,
             icon: Activity,
             color: '#3b82f6',
@@ -291,7 +291,7 @@ export default function ProjectManagerDashboard() {
             path: '/projects',
           },
           {
-            title: t('overdueTasks') || 'مهام متأخرة',
+            title: t('overdueTasks'),
             value: ld.overdue_tasks ?? d.projects?.overdue_tasks ?? 0,
             icon: AlertTriangle,
             color: '#ef4444',
@@ -300,7 +300,7 @@ export default function ProjectManagerDashboard() {
             path: '/projects',
           },
           {
-            title: t('totalBudget') || 'الميزانية الكلية',
+            title: t('totalBudget'),
             value: `${fmt(ld.total_budget ?? d.projects?.total_budget ?? 0)} ${cur}`,
             icon: DollarSign,
             color: '#10b981',
@@ -309,7 +309,7 @@ export default function ProjectManagerDashboard() {
             path: '/budget',
           },
           {
-            title: t('budgetUsage') || 'نسبة استخدام الميزانية',
+            title: t('budgetUsage'),
             value: `${budgetUsagePercent}%`,
             icon: TrendingUp,
             color: '#f59e0b',
@@ -379,7 +379,7 @@ export default function ProjectManagerDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Budget vs Spent Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('budgetVsSpent') || 'الميزانية مقابل المصروف'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('budgetVsSpent')}</h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               {budgetVsSpentData.some(d => d.value > 0) ? (
@@ -403,16 +403,16 @@ export default function ProjectManagerDashboard() {
 
         {/* Project Status Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('projectStatus') || 'حالة المشاريع'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('projectStatus')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 {(() => {
                   const pData = d.projects ? [
-                    { name: t('active') || 'نشط', value: d.projects.active_projects || 0 },
-                    { name: t('completed') || 'مكتمل', value: d.projects.completed_projects || 0 },
-                    { name: t('onHold') || 'متوقف', value: d.projects.on_hold_projects || 0 },
-                    { name: t('cancel') || 'ملغي', value: d.projects.cancelled_projects || 0 },
+                    { name: t('active'), value: d.projects.active_projects || 0 },
+                    { name: t('completed'), value: d.projects.completed_projects || 0 },
+                    { name: t('onHold'), value: d.projects.on_hold_projects || 0 },
+                    { name: t('cancel'), value: d.projects.cancelled_projects || 0 },
                   ].filter(s => s.value > 0) : [];
                   return pData.length > 0 ? (
                     <PieChart>
@@ -429,10 +429,10 @@ export default function ProjectManagerDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {d.projects ? [
-                { label: t('activeProjects') || 'مشاريع نشطة', value: d.projects.active_projects, color: '#10b981' },
-                { label: t('completedProjects') || 'مشاريع مكتملة', value: d.projects.completed_projects, color: '#3b82f6' },
-                { label: t('onHold') || 'متوقفة', value: d.projects.on_hold_projects, color: '#f59e0b' },
-                { label: t('cancelledProjects') || 'ملغاة', value: d.projects.cancelled_projects, color: '#ef4444' },
+                { label: t('activeProjects'), value: d.projects.active_projects, color: '#10b981' },
+                { label: t('completedProjects'), value: d.projects.completed_projects, color: '#3b82f6' },
+                { label: t('onHold'), value: d.projects.on_hold_projects, color: '#f59e0b' },
+                { label: t('cancelledProjects'), value: d.projects.cancelled_projects, color: '#ef4444' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -442,7 +442,7 @@ export default function ProjectManagerDashboard() {
               )) : <div className="flex items-center justify-center h-full text-gray-400 text-sm">{t('noData')}</div>}
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">{t('totalProjects') || 'إجمالي المشاريع'}</span>
+                  <span className="text-xs text-gray-500">{t('totalProjects')}</span>
                   <span className="font-bold text-sm text-gray-900 dark:text-gray-100" dir="ltr">{d.projects?.total_projects || 0}</span>
                 </div>
               </div>
@@ -455,7 +455,7 @@ export default function ProjectManagerDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Project Status Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('projectStatus') || 'حالة المشاريع'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('projectStatus')}</h3>
           <div className="h-52 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               {projectStatusData.length > 0 ? (
@@ -479,7 +479,7 @@ export default function ProjectManagerDashboard() {
 
         {/* Budget Utilization Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('budgetUtilization') || 'استخدام الميزانية'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('budgetUtilization')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -499,9 +499,9 @@ export default function ProjectManagerDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {[
-                { label: t('totalBudget') || 'الميزانية الكلية', value: fmt(Math.round(d.projects?.total_budget || 0)), color: '#3b82f6' },
-                { label: t('totalSpent') || 'المصروف', value: fmt(Math.round(d.projects?.total_spent || 0)), color: '#f59e0b' },
-                { label: t('budgetRemaining') || 'المتبقي', value: fmt(Math.round(budgetRemaining)), color: '#10b981' },
+                { label: t('totalBudget'), value: fmt(Math.round(d.projects?.total_budget || 0)), color: '#3b82f6' },
+                { label: t('totalSpent'), value: fmt(Math.round(d.projects?.total_spent || 0)), color: '#f59e0b' },
+                { label: t('budgetRemaining'), value: fmt(Math.round(budgetRemaining)), color: '#10b981' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -511,7 +511,7 @@ export default function ProjectManagerDashboard() {
               ))}
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">{t('budgetUsage') || 'نسبة الاستخدام'}</span>
+                  <span className="text-xs text-gray-500">{t('budgetUsage')}</span>
                   <span className="font-bold text-sm text-gray-900 dark:text-gray-100" dir="ltr">{budgetUsagePercent}%</span>
                 </div>
               </div>
@@ -523,10 +523,10 @@ export default function ProjectManagerDashboard() {
       {/* ── Quick Summary Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('totalBudget') || 'الميزانية الكلية', value: d.projects?.total_budget || 0, color: 'green', icon: DollarSign },
-          { label: t('budgetRemaining') || 'الميزانية المتبقية', value: budgetRemaining, color: 'blue', icon: TrendingUp },
-          { label: t('pendingTasks') || 'مهام معلقة', value: d.projects?.overdue_tasks || 0, color: 'amber', icon: Clock },
-          { label: t('budgetUsage') || 'نسبة الاستخدام', value: `${budgetUsagePercent}%`, color: 'purple', icon: TrendingUp },
+          { label: t('totalBudget'), value: d.projects?.total_budget || 0, color: 'green', icon: DollarSign },
+          { label: t('budgetRemaining'), value: budgetRemaining, color: 'blue', icon: TrendingUp },
+          { label: t('pendingTasks'), value: d.projects?.overdue_tasks || 0, color: 'amber', icon: Clock },
+          { label: t('budgetUsage'), value: `${budgetUsagePercent}%`, color: 'purple', icon: TrendingUp },
         ].map((item, i) => {
           const colorClasses = {
             green: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300',
@@ -553,7 +553,7 @@ export default function ProjectManagerDashboard() {
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
             <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-amber-500" />
-              {t('projectAlerts') || 'تنبيهات المشاريع'}
+              {t('projectAlerts')}
             </h3>
             <button onClick={() => navigate('/projects')} className="text-xs text-accent-500 dark:text-accent-400 hover:text-accent-600 font-medium">{t('viewAll')}</button>
           </div>
@@ -566,8 +566,8 @@ export default function ProjectManagerDashboard() {
                     <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-red-800 dark:text-red-200">{d.projects.overdue_tasks} {t('overdueTasks') || 'مهام متأخرة'}</p>
-                    <p className="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{t('needAttention') || 'تحتاج اهتمام فوري'}</p>
+                    <p className="text-sm font-medium text-red-800 dark:text-red-200">{d.projects.overdue_tasks} {t('overdueTasks')}</p>
+                    <p className="text-[10px] text-red-600 dark:text-red-400 mt-0.5">{t('needAttention')}</p>
                   </div>
                 </div>
               </div>
@@ -579,8 +579,8 @@ export default function ProjectManagerDashboard() {
                     <DollarSign className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-amber-800 dark:text-amber-200">{budgetUsagePercent}% {t('budgetUsage') || 'استخدام الميزانية'}</p>
-                    <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">{t('budgetWarning') || 'اقترب من استنفاذ الميزانية'}</p>
+                    <p className="text-sm font-medium text-amber-800 dark:text-amber-200">{budgetUsagePercent}% {t('budgetUsage')}</p>
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">{t('budgetWarning')}</p>
                   </div>
                 </div>
               </div>
@@ -589,7 +589,7 @@ export default function ProjectManagerDashboard() {
             {(d.projects?.overdue_tasks ?? 0) === 0 && budgetUsagePercent <= 90 && (
               <div className="p-8 text-center">
                 <Check className="w-8 h-8 text-green-300 dark:text-green-600 mx-auto mb-2" />
-                <p className="text-sm text-gray-400 dark:text-gray-500">{t('noAlerts') || 'لا توجد تنبيهات'}</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500">{t('noAlerts')}</p>
               </div>
             )}
           </div>
@@ -644,11 +644,11 @@ export default function ProjectManagerDashboard() {
           <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
             <div className="grid grid-cols-2 gap-2">
               <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-center">
-                <p className="text-xs text-gray-500 dark:text-gray-400">{t('completedProjects') || 'مشاريع مكتملة'}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{t('completedProjects')}</p>
                 <p className="text-sm font-bold text-gray-900 dark:text-gray-100 mt-0.5">{d.projects?.completed_projects ?? 0}</p>
               </div>
               <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-center">
-                <p className="text-xs text-gray-500 dark:text-gray-400">{t('budgetRemaining') || 'الميزانية المتبقية'}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{t('budgetRemaining')}</p>
                 <p className="text-sm font-bold text-gray-900 dark:text-gray-100 mt-0.5" dir="ltr">{fmt(budgetRemaining)} {cur}</p>
               </div>
             </div>
@@ -661,9 +661,9 @@ export default function ProjectManagerDashboard() {
         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-3 sm:p-4 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-red-800 dark:text-red-200">{t('overdueTasksAlert') || 'تنبيه المهام المتأخرة'}</p>
+            <p className="text-sm font-semibold text-red-800 dark:text-red-200">{t('overdueTasksAlert')}</p>
             <p className="text-xs text-red-600 dark:text-red-300 mt-0.5">
-              {d.projects.overdue_tasks} {t('overdueTasksMsg') || 'مهمة متأخرة تحتاج اهتمام فوري'}
+              {d.projects.overdue_tasks} {t('overdueTasksMsg')}
             </p>
             <button onClick={() => navigate('/projects')} className="text-xs font-medium text-red-700 dark:text-red-300 hover:underline mt-1">{t('viewTasks')}</button>
           </div>

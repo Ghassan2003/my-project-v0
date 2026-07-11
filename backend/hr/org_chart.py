@@ -6,10 +6,11 @@ Provides a complete organizational hierarchy tree and organizational statistics.
 - OrgStatisticsView: GET /hr/org-chart/stats/ — Structural metrics
 """
 
-from rest_framework import permissions, views
+from rest_framework import views
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 
-from django.db.models import Count, Q, Avg, Max
+from django.db.models import Count, Q, Avg, Max, Prefetch
 
 from .models import Department, Employee
 
@@ -30,35 +31,37 @@ def _build_org_node(department, include_employees=True):
     """
     # Manager info
     manager_data = None
+    manager_name = None
     if department.manager:
         mgr = department.manager
+        manager_name = mgr.full_name
         manager_data = {
-            'المعرف': mgr.id,
-            'الاسم': mgr.full_name,
-            'الرقم_الوظيفي': mgr.employee_number,
-            'المسمى_الوظيفي': mgr.position or '',
-            'الهاتف': mgr.phone or '',
-            'البريد_الإلكتروني': mgr.email or '',
-            'صورة': None,  # No photo field on Employee; placeholder for future use
+            'id': mgr.id,
+            'name': mgr.full_name,
+            'employee_number': mgr.employee_number,
+            'position': mgr.position or '',
+            'phone': mgr.phone or '',
+            'email': mgr.email or '',
+            'photo': None,  # No photo field on Employee; placeholder for future use
         }
 
     # Employees in this department (active, excluding the manager if they're listed separately)
-    emps_qs = department.employees.filter(is_active=True)
+    emps_qs = department.employees.all()
     employees_data = []
     if include_employees:
         for emp in emps_qs:
             employees_data.append({
-                'المعرف': emp.id,
-                'الاسم': emp.full_name,
-                'الرقم_الوظيفي': emp.employee_number,
-                'المسمى_الوظيفي': emp.position or '',
-                'الهاتف': emp.phone or '',
-                'البريد_الإلكتروني': emp.email or '',
-                'صورة': None,  # Placeholder for future photo field
+                'id': emp.id,
+                'full_name': emp.full_name,
+                'employee_number': emp.employee_number,
+                'position': emp.position or '',
+                'phone': emp.phone or '',
+                'email': emp.email or '',
+                'photo': None,  # Placeholder for future photo field
             })
 
-    # Direct children departments (active only)
-    children_qs = department.children.filter(is_active=True)
+    # Direct children departments (active only - relies on Prefetch filter)
+    children_qs = department.children.all()
     children_data = []
     for child in children_qs:
         children_data.append(
@@ -75,17 +78,18 @@ def _build_org_node(department, include_employees=True):
     ).count()
 
     node = {
-        'المعرف': department.id,
-        'اسم_القسم': department.name,
-        'اسم_القسم_إنجليزي': department.name_en or '',
-        'الوصف': department.description or '',
-        'المدير': manager_data,
-        'الموظفون': employees_data,
-        'عدد_الموظفين_المباشرين': direct_emp_count,
-        'عدد_الموظفين_بما_فيهم_الأقسام_الفرعية': total_emp_including_subs,
-        'الأقسام_الفرعية': children_data,
-        'عدد_الأقسام_الفرعية': len(children_data),
-        'نشط': department.is_active,
+        'id': department.id,
+        'name': department.name,
+        'name_en': department.name_en or '',
+        'description': department.description or '',
+        'manager': manager_data,
+        'manager_name': manager_name,
+        'employees': employees_data,
+        'employee_count': direct_emp_count,
+        'total_employee_count': total_emp_including_subs,
+        'children': children_data,
+        'children_count': len(children_data),
+        'is_active': department.is_active,
     }
     return node
 
@@ -93,7 +97,7 @@ def _build_org_node(department, include_employees=True):
 def _get_all_descendant_dept_ids(department):
     """Recursively collect all descendant department IDs (children, grandchildren, etc.)."""
     ids = []
-    for child in department.children.filter(is_active=True):
+    for child in department.children.all():
         ids.append(child.id)
         ids.extend(_get_all_descendant_dept_ids(child))
     return ids
@@ -103,31 +107,33 @@ def _get_all_descendant_dept_ids(department):
 # OrgChartView
 # =============================================
 
-class OrgChartView(views.APIView):
+class OrgChartView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/org-chart/
-    الهيكل التنظيمي الكامل للشركة كشجرة متداخلة.
+    Returns the full organizational hierarchy as a nested tree.
 
-    هيكل الاستجابة:
+    Response structure:
     {
-        "الهيكل_التنظيمي": [
+        "tree": [
             {
-                "المعرف": 1,
-                "اسم_القسم": "الإدارة العامة",
-                "المدير": { "الاسم": "...", "المسمى_الوظيفي": "...", ... },
-                "الموظفون": [ { "الاسم": "...", "المسمى_الوظيفي": "...", ... } ],
-                "عدد_الموظفين_المباشرين": 5,
-                "الأقسام_الفرعية": [ ... ]
+                "id": 1,
+                "name": "...",
+                "manager_name": "...",
+                "manager": { "name": "...", "position": "...", ... },
+                "employees": [ { "id": "...", "full_name": "...", "position": "...", ... } ],
+                "employee_count": 5,
+                "children": [ ... ]
             }
         ]
     }
 
-    معاملات اختيارية:
-    - include_employees=true|false  (تضمين قائمة الموظفين، الافتراضي true)
-    - department_id=N  (عرض شجرة قسم محدد فقط)
+    Optional query params:
+    - include_employees=true|false  (include employee list, default true)
+    - department_id=N  (show tree for a specific department only)
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -143,7 +149,7 @@ class OrgChartView(views.APIView):
                 tree = [_build_org_node(root_dept, include_employees=include_employees)]
             except (Department.DoesNotExist, ValueError, TypeError):
                 return Response(
-                    {'خطأ': 'القسم غير موجود أو المعرّف غير صالح'},
+                    {'error': 'Department not found or invalid ID'},
                     status=404,
                 )
         else:
@@ -151,7 +157,10 @@ class OrgChartView(views.APIView):
                 Department.objects
                 .filter(parent__isnull=True, is_active=True)
                 .select_related('manager')
-                .prefetch_related('children', 'employees')
+                .prefetch_related(
+                    Prefetch('children', queryset=Department.objects.filter(is_active=True).select_related('manager')),
+                    Prefetch('employees', queryset=Employee.objects.filter(is_active=True)),
+                )
             )
             tree = [
                 _build_org_node(dept, include_employees=include_employees)
@@ -159,7 +168,8 @@ class OrgChartView(views.APIView):
             ]
 
         return Response({
-            'الهيكل_التنظيمي': tree,
+            'tree': tree,
+            'departments': tree,
         })
 
 
@@ -167,17 +177,18 @@ class OrgChartView(views.APIView):
 # OrgStatisticsView
 # =============================================
 
-class OrgStatisticsView(views.APIView):
+class OrgStatisticsView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/org-chart/stats/
-    إحصائيات الهيكل التنظيمي تشمل:
-    - إجمالي الأقسام والأقسام الفرعية والموظفين
-    - متوسط نطاق الإشراف (عدد الموظفين لكل مدير)
-    - الأقسام ذات أكبر عدد من الموظفين
-    - عمق الهيكل التنظيمي (أقصى مستوى تداخل)
+    Returns organizational structure statistics:
+    - Total departments and employees
+    - Average span of control (employees per manager)
+    - Departments with the most employees
+    - Organizational depth (maximum nesting level)
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         # --- Total counts ---
@@ -230,9 +241,9 @@ class OrgStatisticsView(views.APIView):
         )
         departments_by_size = [
             {
-                'المعرف': dept.id,
-                'اسم_القسم': dept.name,
-                'عدد_الموظفين': dept.emp_count,
+                'id': dept.id,
+                'name': dept.name,
+                'employee_count': dept.emp_count,
             }
             for dept in top_departments
             if dept.emp_count > 0
@@ -245,23 +256,25 @@ class OrgStatisticsView(views.APIView):
         depth_distribution = self._get_depth_distribution()
 
         report_data = {
-            'الإحصائيات_التنظيمية': {
-                'إجمالي_الأقسام': total_departments,
-                'الأقسام_الرئيسية': root_departments,
-                'الأقسام_الفرعية': sub_departments,
-                'إجمالي_الموظفين': total_employees,
-                'موظفون_بدون_قسم': employees_without_dept,
-                'أقسام_بمدير_معين': departments_with_manager,
-                'أقسام_بدون_مدير': total_departments - departments_with_manager,
+            'total_departments': total_departments,
+            'total_employees': total_employees,
+            'avg_team_size': avg_span,
+            'max_depth': max_depth,
+            'summary': {
+                'root_departments': root_departments,
+                'sub_departments': sub_departments,
+                'employees_without_dept': employees_without_dept,
+                'departments_with_manager': departments_with_manager,
+                'departments_without_manager': total_departments - departments_with_manager,
             },
-            'نطاق_الإشراف': {
-                'متوسط_عدد_الموظفين_لكل_مدير': avg_span,
-                'عدد_المديرين_المعينين': len(manager_ids),
+            'span_of_control': {
+                'avg_employees_per_manager': avg_span,
+                'assigned_managers_count': len(manager_ids),
             },
-            'الأقسام_ذات_أكبر_عدد_موظفين': departments_by_size,
-            'عمق_الهيكل_التنظيمي': {
-                'أقصى_مستوى_تداخل': max_depth,
-                'توزيع_الأقسام_حسب_المستوى': depth_distribution,
+            'top_departments_by_size': departments_by_size,
+            'depth_info': {
+                'max_nesting_level': max_depth,
+                'distribution_by_level': depth_distribution,
             },
         }
 
@@ -311,8 +324,8 @@ class OrgStatisticsView(views.APIView):
         while current_level:
             count = len(current_level)
             distribution.append({
-                'المستوى': level,
-                'عدد_الأقسام': count,
+                'level': level,
+                'department_count': count,
             })
             level += 1
             current_level = list(

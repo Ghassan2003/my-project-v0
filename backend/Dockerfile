@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
     fonts-noto-core \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies

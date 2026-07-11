@@ -4,7 +4,7 @@
  * Includes date range filter, account filter, Excel export, and delete draft entries.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { journalEntriesAPI, accountsAPI, exportAPI } from '../api';
 import toast from 'react-hot-toast';
 import { useI18n } from '../i18n/I18nContext';
@@ -51,7 +51,6 @@ export default function JournalEntriesPage() {
   const [accounts, setAccounts] = useState([]);
   const [saving, setSaving] = useState(false);
   const [postingId, setPostingId] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState(null);
 
@@ -72,7 +71,13 @@ export default function JournalEntriesPage() {
   const formatAmount = (val) => Number(val || 0).toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US', { minimumFractionDigits: 2 });
 
   // ── Data fetching ──────────────────────────────────────────────
-  const fetchEntries = async () => {
+  const entriesAbortRef = useRef(null);
+  const accountsAbortRef = useRef(null);
+
+  const fetchEntries = useCallback(async () => {
+    entriesAbortRef.current?.abort();
+    const controller = new AbortController();
+    entriesAbortRef.current = controller;
     setLoading(true);
     try {
       const params = { page };
@@ -82,28 +87,38 @@ export default function JournalEntriesPage() {
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo) params.date_to = dateTo;
       if (filterAccount) params.account = filterAccount;
-      const res = await journalEntriesAPI.list(params);
-      setEntries(res.data.results || res.data);
-      setTotalCount(res.data.count || entries.length);
-    } catch {
-      toast.error(t('errorLoadingEntries'));
+      const res = await journalEntriesAPI.list({ ...params, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setEntries(res.data.results || res.data);
+        setTotalCount(res.data.count || 0);
+      }
+    } catch (error) {
+      if (!error.name?.includes('Abort') && error.code !== 'ERR_CANCELED') {
+        toast.error(t('errorLoadingEntries'));
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [page, search, filterType, filterPosted, dateFrom, dateTo, filterAccount, t]);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = useCallback(async () => {
+    accountsAbortRef.current?.abort();
+    const controller = new AbortController();
+    accountsAbortRef.current = controller;
     try {
-      const res = await accountsAPI.list({ page_size: 200 });
-      setAccounts(res.data.results || res.data);
+      const res = await accountsAPI.list({ page_size: 200, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setAccounts(res.data.results || res.data);
+      }
     } catch {
       // Accounts may not load, modal will handle
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchEntries();
-  }, [search, filterType, filterPosted, dateFrom, dateTo, filterAccount, page]);
+    return () => entriesAbortRef.current?.abort();
+  }, [fetchEntries]);
 
   // ── Create ─────────────────────────────────────────────────────
   const openCreate = () => {
@@ -245,23 +260,7 @@ export default function JournalEntriesPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm(t('confirmDelete'))) return;
-    setDeletingId(id);
-    try {
-      await journalEntriesAPI.reverse(id);
-      toast.success(t('entryDeleted'));
-      fetchEntries();
-      if (selectedEntry?.id === id) {
-        setShowDetailModal(false);
-        setSelectedEntry(null);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.error || t('errorReversingEntry'));
-    } finally {
-      setDeletingId(null);
-    }
-  };
+
 
   // ── Export ─────────────────────────────────────────────────────
   const handleExport = async () => {
@@ -570,18 +569,11 @@ export default function JournalEntriesPage() {
                             <Ban className="w-4 h-4" />
                           </button>
                         )}
-                        {/* Delete (draft only) */}
+                        {/* Reverse (draft) */}
                         {canManage && !entry.is_posted && (
-                          <button onClick={() => handleDelete(entry.id)} disabled={deletingId === entry.id} title={t('delete')}
-                            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors disabled:opacity-50">
-                            {deletingId === entry.id ? (
-                              <svg className="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                              </svg>
-                            ) : (
-                              <Trash2 className="w-4 h-4" />
-                            )}
+                          <button onClick={() => handleReverse(entry.id)} title={t('reverseEntry')}
+                            className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors">
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>

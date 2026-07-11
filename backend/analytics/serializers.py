@@ -42,7 +42,7 @@ class AnomalyRecordSerializer(serializers.ModelSerializer):
 class AnomalyReviewSerializer(serializers.ModelSerializer):
     class Meta:
         model = AnomalyRecord
-        fields = ['is_reviewed', 'review_notes']
+        fields = ['is_reviewed', 'reviewed_by', 'reviewed_at', 'review_notes']
 
 
 class CustomerSegmentSerializer(serializers.ModelSerializer):

@@ -3,10 +3,14 @@
 تشمل: النسخ الاحتياطي، سجل الأخطاء، المهام المجدولة.
 """
 
-from django.db import models
-from django.utils import timezone
-from django.conf import settings
+import logging
 import os
+
+from django.db import models
+from django.conf import settings
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 class BackupRecord(models.Model):
@@ -230,7 +234,8 @@ class ErrorLog(models.Model):
             user_agent = request.META.get('HTTP_USER_AGENT', '')[:500]
             try:
                 request_data = dict(request.data) if hasattr(request, 'data') else {}
-            except Exception:
+            except Exception as e:
+                logger.warning("ErrorLog.log_error: failed to read request.data: %s", e, exc_info=True)
                 request_data = {}
 
         return ErrorLog.objects.create(
@@ -480,3 +485,4 @@ class SystemBackup(models.Model):
 
     def __str__(self):
         return f'إعدادات النسخ: {self.get_backup_frequency_display()}'
+

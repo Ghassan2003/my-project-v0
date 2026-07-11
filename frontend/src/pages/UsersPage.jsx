@@ -6,6 +6,7 @@
 
 import { useState, useEffect } from 'react';
 import { usersAPI, exportAPI, invitationsAPI } from '../api';
+import { ROLE_I18N_KEYS } from '../constants/roles';
 import {
   Users, Search, Shield, Loader2, UserCircle, Download,
   Plus, X, Eye, EyeOff, Lock, ShieldOff, ShieldCheck,
@@ -14,15 +15,7 @@ import {
 import toast from 'react-hot-toast';
 import { useI18n } from '../i18n/I18nContext';
 
-const ROLE_LABELS = {
-  admin: 'admin',
-  warehouse: 'warehouse',
-  sales: 'sales',
-  accountant: 'accountant',
-  hr: 'hr',
-  purchasing: 'purchasing',
-  project_manager: 'project_manager',
-};
+const ROLE_LABELS = ROLE_I18N_KEYS;
 
 export default function UsersPage() {
   const { t, locale } = useI18n();
@@ -116,11 +109,11 @@ export default function UsersPage() {
   const handleCreateUser = async (e) => {
     e.preventDefault();
     if (createForm.password !== createForm.password_confirm) {
-      toast.error(locale === 'ar' ? 'كلمات المرور غير متطابقة' : 'Passwords do not match');
+      toast.error(t('users_err_password_mismatch'));
       return;
     }
     if (createForm.password.length < 8) {
-      toast.error(locale === 'ar' ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' : 'Password must be at least 8 characters');
+      toast.error(t('users_err_password_min'));
       return;
     }
 
@@ -209,7 +202,7 @@ export default function UsersPage() {
     setEditLoading(true);
     try {
       await usersAPI.update(editUser.id, editForm);
-      toast.success(locale === 'ar' ? 'تم تحديث المستخدم بنجاح' : 'User updated successfully');
+      toast.success(t('users_ok_updated'));
       setShowEditModal(false);
       setEditUser(null);
       fetchUsers();
@@ -299,7 +292,7 @@ export default function UsersPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('manageUsers')}</h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            {locale === 'ar' ? 'إنشاء وتعديل وإدارة حسابات المستخدمين والأدوار' : 'Create, edit and manage user accounts and roles'}
+            {t('users_desc')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -329,7 +322,7 @@ export default function UsersPage() {
           <div className="flex items-center gap-2 bg-riadah-50 dark:bg-riadah-900/30 px-4 py-2 rounded-lg">
             <Users className="w-5 h-5 text-accent-500 dark:text-accent-400" />
             <span className="text-riadah-700 dark:text-accent-300 font-medium">
-              {filteredUsers.length} {locale === 'ar' ? 'مستخدم' : 'Users'}
+              {filteredUsers.length} {t('users_count_label')}
             </span>
           </div>
         </div>
@@ -342,7 +335,7 @@ export default function UsersPage() {
           type="text"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder={locale === 'ar' ? 'بحث عن مستخدم...' : 'Search users...'}
+          placeholder={t('users_search_ph')}
           className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-800"
         />
       </div>
@@ -384,7 +377,7 @@ export default function UsersPage() {
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    {locale === 'ar' ? 'المستخدم' : 'User'}
+                    {t('users_user')}
                   </th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('userRole')}</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('status')}</th>
@@ -449,14 +442,14 @@ export default function UsersPage() {
                         <button
                           onClick={() => setSelectedUser(u)}
                           className="p-1.5 text-gray-400 dark:text-gray-500 hover:bg-riadah-50 dark:hover:bg-riadah-900/30 hover:text-accent-500 dark:hover:text-accent-400 rounded-lg transition-colors"
-                          title={locale === 'ar' ? 'عرض التفاصيل' : 'View details'}
+                          title={t('users_view_details')}
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => openEditModal(u)}
                           className="p-1.5 text-gray-400 dark:text-gray-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 rounded-lg transition-colors"
-                          title={locale === 'ar' ? 'تعديل المستخدم' : 'Edit user'}
+                          title={t('users_edit_user')}
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -467,7 +460,7 @@ export default function UsersPage() {
                               ? 'text-gray-400 dark:text-gray-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400'
                               : 'text-gray-400 dark:text-gray-500 hover:bg-green-50 dark:hover:bg-green-900/30 hover:text-green-600 dark:hover:text-green-400'
                           }`}
-                          title={u.is_active ? (locale === 'ar' ? 'تعطيل' : 'Deactivate') : (locale === 'ar' ? 'تفعيل' : 'Activate')}
+                          title={u.is_active ? (t('users_deactivate')) : (t('users_activate'))}
                         >
                           {u.is_active ? <X className="w-4 h-4" /> : <Users className="w-4 h-4" />}
                         </button>
@@ -495,7 +488,7 @@ export default function UsersPage() {
                   <tr>
                     <td colSpan="6" className="px-6 py-12 text-center text-gray-400 dark:text-gray-500">
                       <UserCircle className="w-12 h-12 mx-auto mb-3 text-gray-300 dark:text-gray-600" />
-                      <p>{locale === 'ar' ? 'لا يوجد مستخدمين' : 'No users found'}</p>
+                      <p>{t('users_no_data')}</p>
                     </td>
                   </tr>
                 )}
@@ -526,7 +519,7 @@ export default function UsersPage() {
                     <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('userRole')}</th>
                     <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('status')}</th>
                     <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('date')}</th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{locale === 'ar' ? 'تاريخ الانتهاء' : 'Expires'}</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('users_expires')}</th>
                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{t('actions')}</th>
                   </tr>
                 </thead>
@@ -592,7 +585,7 @@ export default function UsersPage() {
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {locale === 'ar' ? 'إنشاء حساب مستخدم جديد' : 'Create New User Account'}
+                {t('users_create_title')}
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-500 dark:text-gray-400">
                 <X className="w-5 h-5" />
@@ -603,7 +596,7 @@ export default function UsersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {locale === 'ar' ? 'اسم المستخدم' : 'Username'} *
+                    {t('users_username')} *
                   </label>
                   <input type="text" value={createForm.username} onChange={(e) => setCreateForm({...createForm, username: e.target.value})} required
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" />
@@ -617,14 +610,14 @@ export default function UsersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {locale === 'ar' ? 'الاسم الأول' : 'First Name'}
+                    {t('users_first_name')}
                   </label>
                   <input type="text" value={createForm.first_name} onChange={(e) => setCreateForm({...createForm, first_name: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {locale === 'ar' ? 'الاسم الأخير' : 'Last Name'}
+                    {t('users_last_name')}
                   </label>
                   <input type="text" value={createForm.last_name} onChange={(e) => setCreateForm({...createForm, last_name: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" />
@@ -643,7 +636,7 @@ export default function UsersPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {locale === 'ar' ? 'رقم الهاتف' : 'Phone'}
+                  {t('users_phone')}
                 </label>
                 <input type="tel" value={createForm.phone} onChange={(e) => setCreateForm({...createForm, phone: e.target.value})}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" dir="ltr" />
@@ -839,7 +832,7 @@ export default function UsersPage() {
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Edit3 className="w-5 h-5 text-accent-500" />
-                {locale === 'ar' ? 'تعديل حساب المستخدم' : 'Edit User Account'}
+                {t('users_edit_title')}
               </h3>
               <button onClick={() => { setShowEditModal(false); setEditUser(null); }} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-500 dark:text-gray-400">
                 <X className="w-5 h-5" />
@@ -861,14 +854,14 @@ export default function UsersPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {locale === 'ar' ? 'الاسم الأول' : 'First Name'}
+                    {t('users_first_name')}
                   </label>
                   <input type="text" value={editForm.first_name} onChange={(e) => setEditForm({...editForm, first_name: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {locale === 'ar' ? 'الاسم الأخير' : 'Last Name'}
+                    {t('users_last_name')}
                   </label>
                   <input type="text" value={editForm.last_name} onChange={(e) => setEditForm({...editForm, last_name: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" />
@@ -883,7 +876,7 @@ export default function UsersPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {locale === 'ar' ? 'رقم الهاتف' : 'Phone'}
+                  {t('users_phone')}
                 </label>
                 <input type="tel" value={editForm.phone} onChange={(e) => setEditForm({...editForm, phone: e.target.value})}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 text-sm" dir="ltr" />
@@ -935,7 +928,7 @@ export default function UsersPage() {
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md p-6">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {locale === 'ar' ? 'تفاصيل المستخدم' : 'User Details'}
+                {t('users_details_title')}
               </h3>
               <button onClick={() => setSelectedUser(null)} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-500 dark:text-gray-400">
                 <X className="w-5 h-5" />
@@ -956,7 +949,7 @@ export default function UsersPage() {
                 <span className="text-sm text-gray-800 dark:text-gray-200" dir="ltr">{selectedUser.email || '-'}</span>
               </div>
               <div className="flex justify-between py-2 border-b border-gray-100 dark:border-gray-700">
-                <span className="text-sm text-gray-500 dark:text-gray-400">{locale === 'ar' ? 'الهاتف' : 'Phone'}</span>
+                <span className="text-sm text-gray-500 dark:text-gray-400">{t('users_phone')}</span>
                 <span className="text-sm text-gray-800 dark:text-gray-200" dir="ltr">{selectedUser.phone || '-'}</span>
               </div>
               <div className="flex justify-between py-2 border-b border-gray-100 dark:border-gray-700">
@@ -979,7 +972,7 @@ export default function UsersPage() {
               </div>
               {selectedUser.days_until_password_expiry !== undefined && (
                 <div className="flex justify-between py-2 border-b border-gray-100 dark:border-gray-700">
-                  <span className="text-sm text-gray-500 dark:text-gray-400">{locale === 'ar' ? 'انتهاء كلمة المرور' : 'Password Expiry'}</span>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{t('users_password_expiry')}</span>
                   <span className={`text-xs font-medium ${selectedUser.days_until_password_expiry <= 14 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-600 dark:text-gray-400'}`}>
                     {selectedUser.days_until_password_expiry === 0 ? t('inactive') : `${selectedUser.days_until_password_expiry} ${t('days')}`}
                   </span>

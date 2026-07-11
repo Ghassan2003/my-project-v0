@@ -4,7 +4,9 @@ Provides Chart of Accounts, Journal Entries, and Transactions with
 automatic integration with the Sales module.
 """
 
-from django.db import models, transaction
+from django.db import models, transaction, IntegrityError
+from django.db.models import F, Case, When, Value, Sum, DecimalField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 
@@ -97,34 +99,32 @@ class Account(models.Model):
         return f'{self.code} - {self.name}'
 
     def recalculate_balance(self):
-        """Recalculate the current balance from all transactions."""
-        total_debit = self.transactions.filter(
-            transaction_type='debit'
-        ).aggregate(
-            total=models.Sum('amount')
-        )['total'] or 0
+        """Recalculate the current balance from all transactions (single query)."""
+        is_debit_type = self.account_type in (AccountType.ASSET, AccountType.EXPENSE)
+        multiplier = 1 if is_debit_type else -1
 
-        total_credit = self.transactions.filter(
-            transaction_type='credit'
-        ).aggregate(
-            total=models.Sum('amount')
-        )['total'] or 0
+        aggregated = self.transactions.aggregate(
+            net=Coalesce(
+                Sum(
+                    Case(
+                        When(transaction_type='debit', then=F('amount')),
+                        When(transaction_type='credit', then=-F('amount')),
+                    ),
+                    output_field=DecimalField(max_digits=16, decimal_places=2),
+                ),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2)),
+            )
+        )['net']
 
-        # For assets and expenses: balance = debit - credit
-        # For liabilities, equity, and income: balance = credit - debit
-        if self.account_type in (AccountType.ASSET, AccountType.EXPENSE):
-            self.current_balance = total_debit - total_credit
-        else:
-            self.current_balance = total_credit - total_debit
-
+        self.current_balance = aggregated * multiplier
         self.save(update_fields=['current_balance', 'updated_at'])
         return self.current_balance
 
     def get_children_balances(self):
         """Get total balance from all child accounts."""
-        total = 0
-        for child in self.children.filter(is_active=True):
-            total += child.current_balance
+        total = self.children.filter(is_active=True).aggregate(
+            total=Coalesce(Sum('current_balance'), Value(0), output_field=DecimalField(max_digits=16, decimal_places=2))
+        )['total']
         return total
 
 
@@ -140,6 +140,7 @@ class JournalEntry(models.Model):
         ('sale', 'عملية بيع'),
         ('payment', 'عملية دفع'),
         ('adjustment', 'تسوية'),
+        ('allocation', 'توزيع تكلفة'),
     )
 
     entry_number = models.CharField(
@@ -209,27 +210,56 @@ class JournalEntry(models.Model):
     def __str__(self):
         return f'{self.entry_number} - {self.description}'
 
-    def generate_entry_number(self):
-        """Generate a unique entry number: JE-YYYYMMDD-XXXX."""
-        today = timezone.now().strftime('%Y%m%d')
-        last_entry = JournalEntry.objects.filter(
-            entry_number__startswith=f'JE-{today}'
-        ).order_by('-entry_number').first()
-
+    @staticmethod
+    def _next_sequence(today_str):
+        """
+        Atomically determine the next sequence number for today.
+        Uses select_for_update to prevent concurrent requests from reading
+        the same last entry and generating duplicate numbers.
+        """
+        prefix = f'JE-{today_str}'
+        # Lock the last row for today to serialize concurrent number generation
+        last_entry = (
+            JournalEntry.objects
+            .filter(entry_number__startswith=prefix)
+            .order_by('-entry_number')
+            .select_for_update()
+            .first()
+        )
         if last_entry:
             try:
-                seq = int(last_entry.entry_number.split('-')[-1]) + 1
+                return int(last_entry.entry_number.split('-')[-1]) + 1
             except (ValueError, IndexError):
-                seq = 1
-        else:
-            seq = 1
+                return 1
+        return 1
 
-        return f'JE-{today}-{seq:04d}'
+    def generate_entry_number(self):
+        """Generate a unique entry number: JE-YYYYMMDD-XXXX.
+
+        NOTE: This method must be called inside a transaction.atomic() block
+        (the save() method ensures this). Do not call it standalone for
+        concurrent-safe behavior.
+        """
+        today_str = timezone.now().strftime('%Y%m%d')
+        seq = self._next_sequence(today_str)
+        return f'JE-{today_str}-{seq:04d}'
 
     def save(self, *args, **kwargs):
-        """Auto-generate entry number if not set."""
+        """Auto-generate entry number if not set.
+
+        Uses select_for_update inside an atomic block to prevent race conditions
+        when two concurrent requests try to create a journal entry simultaneously.
+        """
         if not self.entry_number:
-            self.entry_number = self.generate_entry_number()
+            for attempt in range(5):
+                try:
+                    with transaction.atomic():
+                        self.entry_number = self.generate_entry_number()
+                        super().save(*args, **kwargs)
+                        return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique JournalEntry number after 5 attempts")
         super().save(*args, **kwargs)
 
     def validate_balance(self):
@@ -251,50 +281,80 @@ class JournalEntry(models.Model):
 
     @transaction.atomic
     def post_entry(self):
-        """Post the journal entry to update account balances."""
+        """Post the journal entry to update account balances.
+
+        Wrapped in ``@transaction.atomic`` so that if any account balance
+        update fails, the entire posting is rolled back — no partial updates.
+        Locks both transaction rows and target account rows to prevent
+        concurrent posting from corrupting balances.
+        """
         if self.is_posted:
             raise ValueError('تم ترحيل هذا القيد مسبقاً')
 
         self.validate_balance()
 
-        # Update account balances
+        # Collect unique account IDs that will be updated
+        account_ids = set()
+        for txn in self.transactions.select_for_update().all():
+            account_ids.add(txn.account_id)
+
+        # Lock all target accounts before updating
+        locked_accounts = {
+            acc.id: acc.account_type
+            for acc in Account.objects.filter(pk__in=account_ids).select_for_update()
+        }
+
+        # Apply balance updates using F() expressions
         for txn in self.transactions.all():
-            account = txn.account
+            acc_type = locked_accounts[txn.account_id]
+            is_debit_type = acc_type in (AccountType.ASSET, AccountType.EXPENSE)
+
             if txn.transaction_type == 'debit':
-                if account.account_type in (AccountType.ASSET, AccountType.EXPENSE):
-                    account.current_balance += txn.amount
-                else:
-                    account.current_balance -= txn.amount
+                delta = txn.amount if is_debit_type else -txn.amount
             else:  # credit
-                if account.account_type in (AccountType.ASSET, AccountType.EXPENSE):
-                    account.current_balance -= txn.amount
-                else:
-                    account.current_balance += txn.amount
-            account.save(update_fields=['current_balance', 'updated_at'])
+                delta = -txn.amount if is_debit_type else txn.amount
+
+            Account.objects.filter(pk=txn.account_id).update(
+                current_balance=F('current_balance') + delta
+            )
 
         self.is_posted = True
         self.save(update_fields=['is_posted', 'updated_at'])
 
     @transaction.atomic
     def reverse_entry(self):
-        """Reverse (cancel) a posted journal entry."""
+        """Reverse (cancel) a posted journal entry.
+
+        Locks both transaction rows and target account rows to prevent
+        concurrent reversals from corrupting balances.
+        """
         if not self.is_posted:
             raise ValueError('لا يمكن إلغاء قيد لم يتم ترحيله')
 
-        # Reverse the balance updates
+        # Collect unique account IDs that will be updated
+        account_ids = set()
+        for txn in self.transactions.select_for_update().all():
+            account_ids.add(txn.account_id)
+
+        # Lock all target accounts before updating
+        locked_accounts = {
+            acc.id: acc.account_type
+            for acc in Account.objects.filter(pk__in=account_ids).select_for_update()
+        }
+
+        # Apply reverse balance updates using F() expressions
         for txn in self.transactions.all():
-            account = txn.account
+            acc_type = locked_accounts[txn.account_id]
+            is_debit_type = acc_type in (AccountType.ASSET, AccountType.EXPENSE)
+
             if txn.transaction_type == 'debit':
-                if account.account_type in (AccountType.ASSET, AccountType.EXPENSE):
-                    account.current_balance -= txn.amount
-                else:
-                    account.current_balance += txn.amount
+                delta = -txn.amount if is_debit_type else txn.amount
             else:  # credit
-                if account.account_type in (AccountType.ASSET, AccountType.EXPENSE):
-                    account.current_balance += txn.amount
-                else:
-                    account.current_balance -= txn.amount
-            account.save(update_fields=['current_balance', 'updated_at'])
+                delta = txn.amount if is_debit_type else -txn.amount
+
+            Account.objects.filter(pk=txn.account_id).update(
+                current_balance=F('current_balance') + delta
+            )
 
         self.is_posted = False
         self.save(update_fields=['is_posted', 'updated_at'])

@@ -6,54 +6,14 @@ Grievances, and Employee Offboarding.
 
 from decimal import Decimal
 
-from django.db import models
+from django.db import models, transaction
+from django.db.utils import IntegrityError
 from django.utils import timezone
 
 
 # =============================================
 # Helper Functions
 # =============================================
-
-def generate_action_number():
-    """Generate a unique disciplinary action number: DIS-YYYYMMDD-XXXX."""
-    today = timezone.now().strftime('%Y%m%d')
-    prefix = f'DIS-{today}-'
-
-    from hr.benefits_discipline import DisciplinaryAction
-    last_action = DisciplinaryAction.objects.filter(
-        action_number__startswith=prefix,
-    ).order_by('-action_number').first()
-
-    if last_action:
-        try:
-            seq = int(last_action.action_number.split('-')[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    else:
-        seq = 1
-
-    return f'{prefix}{seq:04d}'
-
-
-def generate_grievance_number():
-    """Generate a unique grievance number: GRI-YYYYMMDD-XXXX."""
-    today = timezone.now().strftime('%Y%m%d')
-    prefix = f'GRI-{today}-'
-
-    from hr.benefits_discipline import Grievance
-    last_grievance = Grievance.objects.filter(
-        grievance_number__startswith=prefix,
-    ).order_by('-grievance_number').first()
-
-    if last_grievance:
-        try:
-            seq = int(last_grievance.grievance_number.split('-')[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    else:
-        seq = 1
-
-    return f'{prefix}{seq:04d}'
 
 
 # =============================================
@@ -346,9 +306,40 @@ class DisciplinaryAction(models.Model):
     def __str__(self):
         return f'{self.action_number} - {self.employee.full_name} - {self.get_action_type_display()} ({self.get_severity_level_display()})'
 
+    def generate_action_number(self):
+        """Generate a unique disciplinary action number: DIS-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'DIS-{today}-'
+        # Lock the last row for today to serialize concurrent number generation
+        last_action = DisciplinaryAction.objects.filter(
+            action_number__startswith=prefix,
+        ).select_for_update().order_by('-action_number').first()
+
+        if last_action:
+            try:
+                seq = int(last_action.action_number.split('-')[-1]) + 1
+            except (ValueError, IndexError):
+                seq = 1
+        else:
+            seq = 1
+
+        return f'{prefix}{seq:04d}'
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.action_number:
-            self.action_number = generate_action_number()
+            for attempt in range(5):
+                try:
+                    self.action_number = self.generate_action_number()
+                    break
+                except IntegrityError:
+                    continue
+            else:
+                raise RuntimeError('Could not generate unique DisciplinaryAction number after 5 attempts')
         super().save(*args, **kwargs)
 
 
@@ -484,9 +475,40 @@ class Grievance(models.Model):
     def __str__(self):
         return f'{self.grievance_number} - {self.employee.full_name} - {self.get_grievance_type_display()} ({self.get_status_display()})'
 
+    def generate_grievance_number(self):
+        """Generate a unique grievance number: GRI-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'GRI-{today}-'
+        # Lock the last row for today to serialize concurrent number generation
+        last_grievance = Grievance.objects.filter(
+            grievance_number__startswith=prefix,
+        ).select_for_update().order_by('-grievance_number').first()
+
+        if last_grievance:
+            try:
+                seq = int(last_grievance.grievance_number.split('-')[-1]) + 1
+            except (ValueError, IndexError):
+                seq = 1
+        else:
+            seq = 1
+
+        return f'{prefix}{seq:04d}'
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.grievance_number:
-            self.grievance_number = generate_grievance_number()
+            for attempt in range(5):
+                try:
+                    self.grievance_number = self.generate_grievance_number()
+                    break
+                except IntegrityError:
+                    continue
+            else:
+                raise RuntimeError('Could not generate unique Grievance number after 5 attempts')
         super().save(*args, **kwargs)
 
 

@@ -5,14 +5,17 @@ EndOfServiceBenefits, stats, and export.
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views,
+    generics, status, filters, views,
 )
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.http import HttpResponse
+from django.db import transaction
 from decimal import Decimal
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import (
     PayrollPeriod,
@@ -39,15 +42,16 @@ from .serializers import (
     EndOfServiceBenefitCreateSerializer,
     PayrollStatsSerializer,
 )
-from users.permissions import IsAdmin
 
 
 # =============================================
 # Payroll Period Views
 # =============================================
 
-class PayrollPeriodListView(generics.ListCreateAPIView):
+class PayrollPeriodListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List payroll periods. POST: Create payroll period (admin only)."""
+    permission_module = 'payroll'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name']
@@ -58,11 +62,6 @@ class PayrollPeriodListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return PayrollPeriodCreateSerializer
         return PayrollPeriodListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = PayrollPeriod.objects.select_related('created_by')
@@ -77,7 +76,18 @@ class PayrollPeriodListView(generics.ListCreateAPIView):
         return queryset
 
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+        import calendar
+        from datetime import date
+        data = request.data.copy()
+        month = int(data.get('month', 0))
+        year = int(data.get('year', 0))
+        if month and year and 'start_date' not in data and 'end_date' not in data:
+            start_date = date(year, month, 1)
+            _, last_day = calendar.monthrange(year, month)
+            end_date = date(year, month, last_day)
+            data['start_date'] = start_date.isoformat()
+            data['end_date'] = end_date.isoformat()
+        serializer = self.get_serializer(data=data)
         serializer.is_valid(raise_exception=True)
         period = serializer.save(created_by=request.user)
         return Response({
@@ -86,18 +96,15 @@ class PayrollPeriodListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class PayrollPeriodDetailView(generics.RetrieveUpdateAPIView):
+class PayrollPeriodDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Payroll period details. PATCH: Update payroll period (admin only)."""
+    permission_module = 'payroll'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return PayrollPeriodUpdateSerializer
         return PayrollPeriodDetailSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return PayrollPeriod.objects.select_related('created_by')
@@ -114,10 +121,11 @@ class PayrollPeriodDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class PayrollPeriodDeleteView(views.APIView):
+class PayrollPeriodDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete a payroll period (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -136,13 +144,14 @@ class PayrollPeriodDeleteView(views.APIView):
         return Response({'message': 'تم حذف فترة الرواتب بنجاح'})
 
 
-class PayrollGenerateView(views.APIView):
+class PayrollGenerateView(PermissionRequiredMixin, views.APIView):
     """
     POST: Generate payroll records for a period.
     Auto-creates PayrollRecords for all active employees using their salary data.
     """
+    permission_module = 'payroll'
+    permission_action = 'create'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -178,77 +187,78 @@ class PayrollGenerateView(views.APIView):
         total_deductions = Decimal('0')
         total_net = Decimal('0')
 
-        for emp in active_employees:
-            # Check if record already exists
-            if PayrollRecord.objects.filter(period=period, employee=emp).exists():
-                continue
+        with transaction.atomic():
+            for emp in active_employees:
+                # Check if record already exists
+                if PayrollRecord.objects.filter(period=period, employee=emp).exists():
+                    continue
 
-            # Get active loans for this employee and sum monthly installments
-            loan_deduction = EmployeeLoan.objects.filter(
-                employee=emp,
-                status='active',
-            ).aggregate(
-                total=Coalesce(
-                    Sum('monthly_installment'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+                # Get active loans for this employee and sum monthly installments
+                loan_deduction = EmployeeLoan.objects.filter(
+                    employee=emp,
+                    status='active',
+                ).aggregate(
+                    total=Coalesce(
+                        Sum('monthly_installment'),
+                        Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+                    )
+                )['total'] or Decimal('0')
+
+                # Get approved advances with monthly deductions
+                advance_deduction = SalaryAdvance.objects.filter(
+                    employee=emp,
+                    status__in=('approved', 'paid'),
+                    months_remaining__gt=0,
+                ).aggregate(
+                    total=Coalesce(
+                        Sum('monthly_deduction'),
+                        Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
+                    )
+                )['total'] or Decimal('0')
+
+                # Calculate GOSI deduction (9.75% of basic salary for Saudi)
+                gosi_rate = Decimal('0.0975')
+                deductions_gosi = (emp.salary * gosi_rate).quantize(Decimal('0.01'))
+
+                # Total deductions
+                total_ded = deductions_gosi + loan_deduction + advance_deduction
+
+                # Calculate earnings
+                total_earn = emp.salary + emp.housing_allowance + emp.transport_allowance
+
+                # Net salary
+                net_sal = total_earn - total_ded
+
+                # Create the payroll record
+                record = PayrollRecord.objects.create(
+                    period=period,
+                    employee=emp,
+                    basic_salary=emp.salary,
+                    housing_allowance=emp.housing_allowance,
+                    transport_allowance=emp.transport_allowance,
+                    deductions_gosi=deductions_gosi,
+                    deductions_loan=loan_deduction,
+                    deductions_other=advance_deduction,
+                    deductions_other_description='خصم السلف الشهرية' if advance_deduction > 0 else '',
+                    total_earnings=total_earn,
+                    total_deductions_amount=total_ded,
+                    net_salary=net_sal,
+                    payment_method='bank_transfer',
+                    payment_status='pending',
+                    created_by=request.user,
                 )
-            )['total'] or Decimal('0')
+                records_created += 1
+                total_salaries += total_earn
+                total_deductions += total_ded
+                total_net += net_sal
 
-            # Get approved advances with monthly deductions
-            advance_deduction = SalaryAdvance.objects.filter(
-                employee=emp,
-                status__in=('approved', 'paid'),
-                months_remaining__gt=0,
-            ).aggregate(
-                total=Coalesce(
-                    Sum('monthly_deduction'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'] or Decimal('0')
-
-            # Calculate GOSI deduction (9.75% of basic salary for Saudi)
-            gosi_rate = Decimal('0.0975')
-            deductions_gosi = (emp.salary * gosi_rate).quantize(Decimal('0.01'))
-
-            # Total deductions
-            total_ded = deductions_gosi + loan_deduction + advance_deduction
-
-            # Calculate earnings
-            total_earn = emp.salary + emp.housing_allowance + emp.transport_allowance
-
-            # Net salary
-            net_sal = total_earn - total_ded
-
-            # Create the payroll record
-            record = PayrollRecord.objects.create(
-                period=period,
-                employee=emp,
-                basic_salary=emp.salary,
-                housing_allowance=emp.housing_allowance,
-                transport_allowance=emp.transport_allowance,
-                deductions_gosi=deductions_gosi,
-                deductions_loan=loan_deduction,
-                deductions_other=advance_deduction,
-                deductions_other_description='خصم السلف الشهرية' if advance_deduction > 0 else '',
-                total_earnings=total_earn,
-                total_deductions_amount=total_ded,
-                net_salary=net_sal,
-                payment_method='bank_transfer',
-                payment_status='pending',
-                created_by=request.user,
-            )
-            records_created += 1
-            total_salaries += total_earn
-            total_deductions += total_ded
-            total_net += net_sal
-
-        # Update period totals and status
-        period.total_employees = records_created
-        period.total_salaries = total_salaries
-        period.total_deductions = total_deductions
-        period.total_net = total_net
-        period.status = 'processing'
-        period.save()
+            # Update period totals and status
+            period.total_employees = records_created
+            period.total_salaries = total_salaries
+            period.total_deductions = total_deductions
+            period.total_net = total_net
+            period.status = 'processing'
+            period.save()
 
         return Response({
             'message': f'تم توليد {records_created} سجل راتب بنجاح',
@@ -260,10 +270,11 @@ class PayrollGenerateView(views.APIView):
         })
 
 
-class PayrollCloseView(views.APIView):
+class PayrollCloseView(PermissionRequiredMixin, views.APIView):
     """POST: Close a payroll period (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -302,8 +313,10 @@ class PayrollCloseView(views.APIView):
 # Payroll Record Views
 # =============================================
 
-class PayrollRecordListView(generics.ListAPIView):
+class PayrollRecordListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List payroll records with filtering."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
     serializer_class = PayrollRecordListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -330,8 +343,10 @@ class PayrollRecordListView(generics.ListAPIView):
         return queryset
 
 
-class PayrollRecordDetailView(generics.RetrieveAPIView):
+class PayrollRecordDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Payroll record details."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
     serializer_class = PayrollRecordListSerializer
 
@@ -341,11 +356,12 @@ class PayrollRecordDetailView(generics.RetrieveAPIView):
         )
 
 
-class PayrollRecordUpdateView(generics.UpdateAPIView):
+class PayrollRecordUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PUT/PATCH: Update a payroll record (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'edit'
 
     serializer_class = PayrollRecordUpdateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return PayrollRecord.objects.select_related('period', 'employee__department')
@@ -374,10 +390,11 @@ class PayrollRecordUpdateView(generics.UpdateAPIView):
         })
 
 
-class PayrollPayRecordView(views.APIView):
+class PayrollPayRecordView(PermissionRequiredMixin, views.APIView):
     """POST: Mark a payroll record as paid (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -421,8 +438,10 @@ class PayrollPayRecordView(views.APIView):
 # Salary Advance Views
 # =============================================
 
-class SalaryAdvanceListView(generics.ListCreateAPIView):
+class SalaryAdvanceListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List salary advances. POST: Create salary advance."""
+    permission_module = 'payroll'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['employee__first_name', 'employee__last_name', 'purpose']
@@ -433,11 +452,6 @@ class SalaryAdvanceListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return SalaryAdvanceCreateSerializer
         return SalaryAdvanceListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = SalaryAdvance.objects.select_related('employee__department', 'approved_by')
@@ -461,10 +475,11 @@ class SalaryAdvanceListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class SalaryAdvanceApproveView(views.APIView):
+class SalaryAdvanceApproveView(PermissionRequiredMixin, views.APIView):
     """POST: Approve or reject a salary advance (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'approve'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -487,14 +502,8 @@ class SalaryAdvanceApproveView(views.APIView):
             )
 
         if action == 'approve':
-            monthly_deduction = serializer.validated_data.get('monthly_deduction')
-            months = serializer.validated_data.get('months')
-
-            if not monthly_deduction or not months:
-                return Response(
-                    {'error': 'يجب تحديد الخصم الشهري وعدد الأشهر عند الموافقة'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            monthly_deduction = serializer.validated_data.get('monthly_deduction') or advance.amount
+            months = serializer.validated_data.get('months') or 1
 
             advance.status = 'approved'
             advance.approved_by = request.user
@@ -519,8 +528,10 @@ class SalaryAdvanceApproveView(views.APIView):
             })
 
 
-class SalaryAdvanceDetailView(generics.RetrieveAPIView):
+class SalaryAdvanceDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Salary advance detail."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
     serializer_class = SalaryAdvanceListSerializer
 
@@ -528,10 +539,11 @@ class SalaryAdvanceDetailView(generics.RetrieveAPIView):
         return SalaryAdvance.objects.select_related('employee__department', 'approved_by')
 
 
-class SalaryAdvanceDeleteView(views.APIView):
+class SalaryAdvanceDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete a salary advance (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -548,8 +560,10 @@ class SalaryAdvanceDeleteView(views.APIView):
 # Employee Loan Views
 # =============================================
 
-class EmployeeLoanListView(generics.ListCreateAPIView):
+class EmployeeLoanListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List employee loans. POST: Create employee loan."""
+    permission_module = 'payroll'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['employee__first_name', 'employee__last_name', 'purpose']
@@ -560,11 +574,6 @@ class EmployeeLoanListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return EmployeeLoanCreateSerializer
         return EmployeeLoanListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = EmployeeLoan.objects.select_related('employee__department', 'approved_by')
@@ -588,10 +597,11 @@ class EmployeeLoanListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class EmployeeLoanApproveView(views.APIView):
+class EmployeeLoanApproveView(PermissionRequiredMixin, views.APIView):
     """POST: Approve or reject an employee loan (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'approve'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -642,8 +652,10 @@ class EmployeeLoanApproveView(views.APIView):
             })
 
 
-class EmployeeLoanDetailView(generics.RetrieveAPIView):
+class EmployeeLoanDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Employee loan detail."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
     serializer_class = EmployeeLoanListSerializer
 
@@ -651,10 +663,11 @@ class EmployeeLoanDetailView(generics.RetrieveAPIView):
         return EmployeeLoan.objects.select_related('employee__department', 'approved_by')
 
 
-class EmployeeLoanDeleteView(views.APIView):
+class EmployeeLoanDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete an employee loan (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -671,8 +684,10 @@ class EmployeeLoanDeleteView(views.APIView):
 # End of Service Views
 # =============================================
 
-class EndOfServiceListView(generics.ListCreateAPIView):
+class EndOfServiceListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List end of service benefits. POST: Create end of service benefit."""
+    permission_module = 'payroll'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['employee__first_name', 'employee__last_name']
@@ -683,11 +698,6 @@ class EndOfServiceListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return EndOfServiceBenefitCreateSerializer
         return EndOfServiceBenefitListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = EndOfServiceBenefit.objects.select_related('employee__department')
@@ -711,8 +721,10 @@ class EndOfServiceListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class EndOfServiceDetailView(generics.RetrieveAPIView):
+class EndOfServiceDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: End of service benefit detail."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
     serializer_class = EndOfServiceBenefitListSerializer
 
@@ -720,10 +732,11 @@ class EndOfServiceDetailView(generics.RetrieveAPIView):
         return EndOfServiceBenefit.objects.select_related('employee__department')
 
 
-class EndOfServiceDeleteView(views.APIView):
+class EndOfServiceDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete an end of service benefit (admin only)."""
+    permission_module = 'payroll'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -738,10 +751,11 @@ class EndOfServiceDeleteView(views.APIView):
 # Payroll Stats View
 # =============================================
 
-class PayrollStatsView(views.APIView):
+class PayrollStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Payroll statistics for dashboard."""
+    permission_module = 'payroll'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         now = timezone.now()
@@ -810,10 +824,11 @@ class PayrollStatsView(views.APIView):
 # Payroll Export View
 # =============================================
 
-class PayrollExportView(views.APIView):
+class PayrollExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export payroll records to Excel."""
+    permission_module = 'payroll'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel

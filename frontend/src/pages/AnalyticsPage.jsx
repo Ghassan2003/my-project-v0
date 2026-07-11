@@ -6,12 +6,13 @@
  */
 
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ordersAPI, accountingAPI, dashboardAPI, analyticsAPI } from '../api';
 import toast from 'react-hot-toast';
 import {
   DollarSign, TrendingDown, TrendingUp, Users, ShoppingCart, Package,
   ArrowUp, ArrowDown, BarChart3, Activity, Eye, Download, RefreshCw,
-  CreditCard, PieChart, FileText, AlertTriangle,
+  CreditCard, PieChart, FileText, AlertTriangle, BrainCircuit, UserCircle, HeartHandshake,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -26,22 +27,22 @@ const SC = {
   profit: 'bg-accent-50 text-accent-700 dark:bg-accent-900/30 dark:text-accent-400',
 };
 
-const SL = {
-  up: 'ارتفاع', down: 'انخفاض', neutral: 'مستقر',
-  revenue: 'إيرادات', expense: 'مصروفات', profit: 'أرباح',
+const SL_KEYS = {
+  up: 'analyt_trendUp', down: 'analyt_trendDown', neutral: 'analyt_trendNeutral',
+  revenue: 'analyt_revenue', expense: 'analyt_expense', profit: 'analyt_profit',
 };
 
-  const TABS = [
-  { id: 'overview', name: 'نظرة عامة', icon: BarChart3 },
+  const TABS_KEYS = [
+  { id: 'overview', nameKey: 'analyt_overview', icon: BarChart3 },
 ];
 
-const STATS = [
-  { key: 'total_revenue', label: 'إجمالي الإيرادات', icon: DollarSign, color: 'from-emerald-500 to-emerald-600' },
-  { key: 'total_expenses', label: 'إجمالي المصروفات', icon: TrendingDown, color: 'from-red-500 to-red-600' },
-  { key: 'net_profit', label: 'صافي الربح', icon: TrendingUp, color: 'from-accent-500 to-accent-600' },
-  { key: 'active_customers', label: 'العملاء النشطين', icon: Users, color: 'from-accent-500 to-accent-600' },
-  { key: 'total_orders', label: 'الطلبات', icon: ShoppingCart, color: 'from-amber-500 to-amber-600' },
-  { key: 'total_products', label: 'المنتجات', icon: Package, color: 'from-teal-500 to-teal-600' },
+const STATS_KEYS = [
+  { key: 'total_revenue', labelKey: 'analyt_totalRevenue', icon: DollarSign, color: 'from-emerald-500 to-emerald-600' },
+  { key: 'total_expenses', labelKey: 'analyt_totalExpenses', icon: TrendingDown, color: 'from-red-500 to-red-600' },
+  { key: 'net_profit', labelKey: 'analyt_netProfit', icon: TrendingUp, color: 'from-accent-500 to-accent-600' },
+  { key: 'active_customers', labelKey: 'analyt_activeCustomers', icon: Users, color: 'from-accent-500 to-accent-600' },
+  { key: 'total_orders', labelKey: 'analyt_orders', icon: ShoppingCart, color: 'from-amber-500 to-amber-600' },
+  { key: 'total_products', labelKey: 'analyt_products', icon: Package, color: 'from-teal-500 to-teal-600' },
 ];
 
 const Sp = () => (<svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>);
@@ -55,8 +56,26 @@ const activityIcons = {
   alert: <AlertTriangle className="w-4 h-4" />,
 };
 
+const activityColorClasses = {
+  emerald: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400',
+  blue:    'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400',
+  red:     'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400',
+  purple:  'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400',
+  gray:    'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400',
+};
+
 export default function AnalyticsPage() {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
+  const navigate = useNavigate();
+
+  const SL = {
+    up: t('analyt_trendUp'), down: t('analyt_trendDown'), neutral: t('analyt_trendNeutral'),
+    revenue: t('analyt_revenue'), expense: t('analyt_expense'), profit: t('analyt_profit'),
+  };
+
+  const TABS = TABS_KEYS.map(tb => ({ ...tb, name: t(tb.nameKey) }));
+
+  const STATS = STATS_KEYS.map(s => ({ ...s, label: t(s.labelKey) }));
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
   const fm = (v) => Number(v || 0).toLocaleString(nl, { minimumFractionDigits: 2 });
   const fmShort = (v) => Number(v || 0).toLocaleString(nl, { maximumFractionDigits: 0 });
@@ -121,8 +140,10 @@ export default function AnalyticsPage() {
         setMonthlyComparison(reportsData.monthly_sales);
       }
     } catch (err) {
-      console.error('Error loading analytics data:', err);
-      toast.error('خطأ في تحميل بيانات التحليلات');
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error loading analytics data:', err);
+      }
+      toast.error(t('analyt_loadError'));
       setTopProducts([]);
       setRecentActivities([]);
       setMonthlyComparison([]);
@@ -135,7 +156,7 @@ export default function AnalyticsPage() {
 
   const hExport = async () => {
     // TODO: implement actual export logic
-    toast.info('تصدير التقرير غير متاح حالياً');
+    toast.info(t('analyt_exportNotAvailable'));
   };
 
   const Modal = ({ k, title, children }) => modals[k] && (
@@ -156,7 +177,7 @@ export default function AnalyticsPage() {
       {children}
     </button>
   );
-  const CancelBtn = ({ k }) => <Btn full={false} onClick={() => setModals({ ...modals, [k]: false })} cls="bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">إلغاء</Btn>;
+  const CancelBtn = ({ k }) => <Btn full={false} onClick={() => setModals({ ...modals, [k]: false })} cls="bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600">{t('cancel')}</Btn>;
 
   const currentMonthSales = monthlyComparison.length > 0 ? monthlyComparison[monthlyComparison.length - 1] : null;
   const previousMonthSales = monthlyComparison.length > 1 ? monthlyComparison[monthlyComparison.length - 2] : null;
@@ -172,15 +193,39 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">التحليلات المتقدمة</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">نظرة شاملة على الأداء المالي والمبيعات والعمليات</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('analyt_advancedAnalytics')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('analyt_subtitle')}</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => loadDashboardData()} className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors shadow-sm text-sm">
-            {ld ? <Sp /> : <RefreshCw className="w-4 h-4" />} تحديث
+            {ld ? <Sp /> : <RefreshCw className="w-4 h-4" />} {t('refresh')}
           </button>
-          <button onClick={hExport} className="flex items-center gap-2 btn-accent text-sm"><Download className="w-4 h-4" /> تصدير التقرير</button>
+          <button onClick={hExport} className="flex items-center gap-2 btn-accent text-sm"><Download className="w-4 h-4" /> {t('analyt_exportReport')}</button>
         </div>
+      </div>
+
+      {/* Smart Analytics Navigation Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { title: t('salesForecasting'), desc: t('salesForecastingDesc'), icon: BrainCircuit, path: '/analytics/forecasting', color: 'from-violet-500 to-purple-600', bg: 'bg-violet-50 dark:bg-violet-900/20' },
+          { title: t('anomalyDetectionNav'), desc: t('anomalyDetectionNavDesc'), icon: AlertTriangle, path: '/analytics/anomalies', color: 'from-amber-500 to-orange-600', bg: 'bg-amber-50 dark:bg-amber-900/20' },
+          { title: t('customerInsightsNav'), desc: t('customerInsightsNavDesc'), icon: UserCircle, path: '/analytics/customers', color: 'from-cyan-500 to-blue-600', bg: 'bg-cyan-50 dark:bg-cyan-900/20' },
+          { title: t('crmAnalyticsNav'), desc: t('crmAnalyticsNavDesc'), icon: HeartHandshake, path: '/crm/analytics', color: 'from-pink-500 to-rose-600', bg: 'bg-pink-50 dark:bg-pink-900/20' },
+        ].map(({ title, desc, icon: I, path, color, bg }) => (
+          <button
+            key={path}
+            onClick={() => navigate(path)}
+            className={`${bg} rounded-xl p-5 border border-gray-100 dark:border-gray-700 hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 text-right group`}
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className={`p-2.5 rounded-lg bg-gradient-to-br ${color} text-white shadow-md group-hover:scale-110 transition-transform`}>
+                <I className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">{title}</h3>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{desc}</p>
+          </button>
+        ))}
       </div>
 
       {/* Stats Cards */}
@@ -196,7 +241,7 @@ export default function AnalyticsPage() {
                 <p className="text-lg font-bold text-gray-900 dark:text-gray-100">
                   {key === 'compliance_rate' ? (stats[key] || '0%')
                     : key.includes('revenue') || key.includes('expense') || key.includes('profit')
-                      ? `${fmShort(stats[key])} ر.س`
+                      ? `${fmShort(stats[key])} ${t('analyt_sar')}`
                       : (stats[key] ?? '-').toLocaleString(nl)}
                 </p>
               </div>
@@ -211,7 +256,7 @@ export default function AnalyticsPage() {
         <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-accent-600 dark:text-accent-400" />
-            <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">مقارنة المبيعات الشهرية</h2>
+            <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">{t('analyt_monthlySalesComparison')}</h2>
           </div>
         </div>
         <div className="p-4">
@@ -225,7 +270,7 @@ export default function AnalyticsPage() {
                     <div key={m.month} className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3 text-center">
                       <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{m.month}</p>
                       <p className="text-sm font-bold text-gray-900 dark:text-gray-100">{fmShort(m.sales)}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{m.orders} طلب</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{m.orders} {t('analyt_order')}</p>
                       <div className={`mt-1 flex items-center justify-center gap-0.5 text-xs font-medium ${Number(change) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                         {Number(change) >= 0 ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
                         {Math.abs(change)}%
@@ -240,14 +285,14 @@ export default function AnalyticsPage() {
                 <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-4 flex items-center gap-3">
                   <div className="p-2 rounded-lg bg-emerald-500 text-white"><DollarSign className="w-5 h-5" /></div>
                   <div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">متوسط المبيعات الشهرية</p>
-                    <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{fmShort(monthlyComparison.reduce((s, m) => s + m.sales, 0) / monthlyComparison.length)} ر.س</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{t('analyt_avgMonthlySales')}</p>
+                    <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{fmShort(monthlyComparison.reduce((s, m) => s + m.sales, 0) / monthlyComparison.length)} {t('analyt_sar')}</p>
                   </div>
                 </div>
                 <div className="bg-accent-50 dark:bg-accent-900/20 rounded-lg p-4 flex items-center gap-3">
                   <div className="p-2 rounded-lg bg-accent-500 text-white"><ShoppingCart className="w-5 h-5" /></div>
                   <div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">متوسط الطلبات الشهرية</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{t('analyt_avgMonthlyOrders')}</p>
                     <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{Math.round(monthlyComparison.reduce((s, m) => s + m.orders, 0) / monthlyComparison.length)}</p>
                   </div>
                 </div>
@@ -256,7 +301,7 @@ export default function AnalyticsPage() {
                     {Number(salesChange) >= 0 ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">تغير المبيعات عن الشهر السابق</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{t('analyt_salesChangePrevMonth')}</p>
                     <p className={`text-lg font-bold ${Number(salesChange) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                       {Number(salesChange) >= 0 ? '+' : ''}{salesChange}%
                     </p>
@@ -267,7 +312,7 @@ export default function AnalyticsPage() {
           ) : (
             <div className="p-8 text-center text-gray-400">
               <BarChart3 className="w-10 h-10 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">لا تتوفر بيانات المبيعات الشهرية</p>
+              <p className="text-sm">{t('analyt_noMonthlyData')}</p>
             </div>
           )}
         </div>
@@ -280,15 +325,15 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <PieChart className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-              <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">أفضل المنتجات مبيعاً</h2>
+              <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">{t('analyt_topProducts')}</h2>
             </div>
-            <span className="text-xs text-gray-400">أعلى 5 منتجات</span>
+            <span className="text-xs text-gray-400">{t('analyt_top5')}</span>
           </div>
           {topProducts.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                  <Th>#</Th><Th>المنتج</Th><Th>الإيرادات</Th><Th>الوحدات</Th><Th>الاتجاه</Th>
+                  <Th>#</Th><Th>{t('analyt_product')}</Th><Th>{t('analyt_revenue')}</Th><Th>{t('analyt_units')}</Th><Th>{t('analyt_trend')}</Th>
                 </tr></thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                   {topProducts.map((p, i) => (
@@ -300,7 +345,7 @@ export default function AnalyticsPage() {
                         <p className="font-medium text-gray-900 dark:text-gray-100 text-sm">{p.name}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400">{p.category || ''}</p>
                       </td>
-                      <td className="px-4 py-3 font-semibold text-gray-900 dark:text-gray-100">{fmShort(p.revenue)} ر.س</td>
+                      <td className="px-4 py-3 font-semibold text-gray-900 dark:text-gray-100">{fmShort(p.revenue)} {t('analyt_sar')}</td>
                       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{p.units}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center gap-1 ${p.trend === 'up' ? 'text-emerald-600 dark:text-emerald-400' : p.trend === 'down' ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`}>
@@ -316,8 +361,8 @@ export default function AnalyticsPage() {
           ) : (
             <div className="p-8 text-center text-gray-400">
               <PieChart className="w-10 h-10 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">لا تتوفر بيانات المنتجات بعد</p>
-              <p className="text-xs mt-1">ستظهر أفضل المنتجات مبيعاً عند توفر بيانات الطلبات</p>
+              <p className="text-sm">{t('analyt_noProductData')}</p>
+              <p className="text-xs mt-1">{t('analyt_productDataHint')}</p>
             </div>
           )}
         </div>
@@ -327,14 +372,14 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-accent-600 dark:text-accent-400" />
-              <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">النشاط الأخير</h2>
+              <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">{t('analyt_recentActivity')}</h2>
             </div>
           </div>
           {recentActivities.length > 0 ? (
             <div className="divide-y divide-gray-100 dark:divide-gray-700 max-h-[420px] overflow-y-auto">
               {recentActivities.map(a => (
                 <div key={a.id} className="flex items-start gap-3 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                  <div className={`p-2 rounded-lg bg-gray-100 dark:bg-gray-700 mt-0.5 ${a.color || ''}`}>
+                  <div className={`p-2 rounded-lg bg-gray-100 dark:bg-gray-700 mt-0.5 ${activityColorClasses[a.color] || ''}`}>
                     {activityIcons[a.type] || <Activity className="w-4 h-4" />}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -347,8 +392,8 @@ export default function AnalyticsPage() {
           ) : (
             <div className="p-8 text-center text-gray-400">
               <Activity className="w-10 h-10 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">لا تتوفر أنشطة حديثة</p>
-              <p className="text-xs mt-1">ستظهر النشاطات عند تنفيذ عمليات في النظام</p>
+              <p className="text-sm">{t('analyt_noRecentActivity')}</p>
+              <p className="text-xs mt-1">{t('analyt_activityHint')}</p>
             </div>
           )}
         </div>
@@ -359,7 +404,7 @@ export default function AnalyticsPage() {
         <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-accent-600 dark:text-accent-400" />
-            <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">الملخص المالي</h2>
+            <h2 className="text-base font-bold text-gray-900 dark:text-gray-100">{t('analyt_financialSummary')}</h2>
           </div>
         </div>
         <div className="p-4">
@@ -369,10 +414,10 @@ export default function AnalyticsPage() {
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2.5 rounded-lg bg-emerald-500 text-white"><TrendingUp className="w-5 h-5" /></div>
                 <div>
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">إجمالي الإيرادات</p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">{t('analyt_totalRevenue')}</p>
                 </div>
               </div>
-              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{fmShort(financialSummary.income)} <span className="text-sm font-normal">ر.س</span></p>
+              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{fmShort(financialSummary.income)} <span className="text-sm font-normal">{t('analyt_sar')}</span></p>
             </div>
 
             {/* Expenses */}
@@ -380,10 +425,10 @@ export default function AnalyticsPage() {
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2.5 rounded-lg bg-red-500 text-white"><TrendingDown className="w-5 h-5" /></div>
                 <div>
-                  <p className="text-xs text-red-600 dark:text-red-400 font-medium">إجمالي المصروفات</p>
+                  <p className="text-xs text-red-600 dark:text-red-400 font-medium">{t('analyt_totalExpenses')}</p>
                 </div>
               </div>
-              <p className="text-2xl font-bold text-red-700 dark:text-red-300">{fmShort(financialSummary.expenses)} <span className="text-sm font-normal">ر.س</span></p>
+              <p className="text-2xl font-bold text-red-700 dark:text-red-300">{fmShort(financialSummary.expenses)} <span className="text-sm font-normal">{t('analyt_sar')}</span></p>
             </div>
 
             {/* Profit */}
@@ -391,13 +436,13 @@ export default function AnalyticsPage() {
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2.5 rounded-lg bg-accent-500 text-white"><DollarSign className="w-5 h-5" /></div>
                 <div>
-                  <p className="text-xs text-accent-600 dark:text-accent-400 font-medium">صافي الربح</p>
+                  <p className="text-xs text-accent-600 dark:text-accent-400 font-medium">{t('analyt_netProfit')}</p>
                 </div>
               </div>
-              <p className="text-2xl font-bold text-accent-700 dark:text-accent-300">{fmShort(financialSummary.profit)} <span className="text-sm font-normal">ر.س</span></p>
+              <p className="text-2xl font-bold text-accent-700 dark:text-accent-300">{fmShort(financialSummary.profit)} <span className="text-sm font-normal">{t('analyt_sar')}</span></p>
               <div className="mt-2">
                 <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1">
-                  <span>هامش الربح</span>
+                  <span>{t('analyt_profitMargin')}</span>
                   <span className="font-medium">{financialSummary.income > 0 ? ((financialSummary.profit / financialSummary.income) * 100).toFixed(1) : 0}%</span>
                 </div>
                   <div className="w-full h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
@@ -410,7 +455,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* ─── Detail Modal ─── */}
-      <Modal k="detail" title={selMetric ? `تفاصيل: ${selMetric.label}` : 'تفاصيل'}>
+      <Modal k="detail" title={selMetric ? `${t('analyt_details')}: ${selMetric.label}` : t('analyt_details')}>
         <div className="p-5 space-y-4">
           {selMetric && (
             <>
@@ -418,18 +463,18 @@ export default function AnalyticsPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400">{selMetric.label}</p>
                 <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">
                   {selMetric.key.includes('revenue') || selMetric.key.includes('expense') || selMetric.key.includes('profit')
-                    ? `${fmShort(stats[selMetric.key])} ر.س`
+                    ? `${fmShort(stats[selMetric.key])} ${t('analyt_sar')}`
                     : (stats[selMetric.key] ?? '-').toLocaleString(nl)}
                 </p>
               </div>
               {monthlyComparison.length > 0 && (
                 <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
-                  <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">آخر 6 أشهر</h4>
+                  <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('analyt_last6Months')}</h4>
                   <div className="space-y-2">
                     {monthlyComparison.map(m => (
                       <div key={m.month} className="flex items-center justify-between text-sm">
                         <span className="text-gray-600 dark:text-gray-400">{m.month}</span>
-                        <span className="font-medium text-gray-900 dark:text-gray-100">{fmShort(m.sales)} ر.س</span>
+                        <span className="font-medium text-gray-900 dark:text-gray-100">{fmShort(m.sales)} {t('analyt_sar')}</span>
                       </div>
                     ))}
                   </div>
@@ -437,7 +482,7 @@ export default function AnalyticsPage() {
               )}
             </>
           )}
-          <div className="flex gap-3 pt-2"><Btn full={false} onClick={() => setModals({ ...modals, detail: false })}>إغلاق</Btn></div>
+          <div className="flex gap-3 pt-2"><Btn full={false} onClick={() => setModals({ ...modals, detail: false })}>{t('close')}</Btn></div>
         </div>
       </Modal>
     </div>

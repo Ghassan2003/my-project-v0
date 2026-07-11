@@ -33,47 +33,57 @@ const COLORS = {
 
 const PIE_COLORS = [COLORS.primary, COLORS.accent, COLORS.green, COLORS.purple, COLORS.blue, COLORS.teal, COLORS.amber, COLORS.red];
 
-/* ── Mock Data (realistic Arabic business data) ── */
-const generateMockData = () => ({
+/* ── Mock Data ── */
+const FORECAST_MONTH_KEYS = [
+  'forecast_month_1','forecast_month_2','forecast_month_3','forecast_month_4','forecast_month_5','forecast_month_6',
+  'forecast_month_7','forecast_month_8','forecast_month_9','forecast_month_10','forecast_month_11','forecast_month_12',
+];
+
+const FORECAST_PRODUCT_KEYS = [
+  'forecast_product_1','forecast_product_2','forecast_product_3','forecast_product_4','forecast_product_5',
+  'forecast_product_6','forecast_product_7','forecast_product_8','forecast_product_9','forecast_product_10',
+];
+
+const generateMockData = (t) => ({
   sales: [
-    { month: 'يناير', actual: 285000, predicted: 295000, lower: 265000, upper: 325000 },
-    { month: 'فبراير', actual: 312000, predicted: 308000, lower: 278000, upper: 338000 },
-    { month: 'مارس', actual: 298000, predicted: 315000, lower: 285000, upper: 345000 },
-    { month: 'أبريل', actual: 356000, predicted: 342000, lower: 310000, upper: 374000 },
-    { month: 'مايو', actual: 342000, predicted: 358000, lower: 324000, upper: 392000 },
-    { month: 'يونيو', actual: 389000, predicted: 375000, lower: 340000, upper: 410000 },
-    { month: 'يوليو', predicted: 392000, lower: 355000, upper: 429000 },
-    { month: 'أغسطس', predicted: 408000, lower: 370000, upper: 446000 },
-    { month: 'سبتمبر', predicted: 395000, lower: 358000, upper: 432000 },
-    { month: 'أكتوبر', predicted: 425000, lower: 385000, upper: 465000 },
-    { month: 'نوفمبر', predicted: 418000, lower: 379000, upper: 457000 },
-    { month: 'ديسمبر', predicted: 465000, lower: 422000, upper: 508000 },
+    { month: t('forecast_month_1'), actual: 285000, predicted: 295000, lower: 265000, upper: 325000 },
+    { month: t('forecast_month_2'), actual: 312000, predicted: 308000, lower: 278000, upper: 338000 },
+    { month: t('forecast_month_3'), actual: 298000, predicted: 315000, lower: 285000, upper: 345000 },
+    { month: t('forecast_month_4'), actual: 356000, predicted: 342000, lower: 310000, upper: 374000 },
+    { month: t('forecast_month_5'), actual: 342000, predicted: 358000, lower: 324000, upper: 392000 },
+    { month: t('forecast_month_6'), actual: 389000, predicted: 375000, lower: 340000, upper: 410000 },
+    { month: t('forecast_month_7'), predicted: 392000, lower: 355000, upper: 429000 },
+    { month: t('forecast_month_8'), predicted: 408000, lower: 370000, upper: 446000 },
+    { month: t('forecast_month_9'), predicted: 395000, lower: 358000, upper: 432000 },
+    { month: t('forecast_month_10'), predicted: 425000, lower: 385000, upper: 465000 },
+    { month: t('forecast_month_11'), predicted: 418000, lower: 379000, upper: 457000 },
+    { month: t('forecast_month_12'), predicted: 465000, lower: 422000, upper: 508000 },
   ],
   demand: [
-    { product: 'أسمنت بورتلاند', demand: 5200, current_stock: 4500, gap: 700 },
-    { product: 'حديد تسليح 12مم', demand: 3800, current_stock: 3200, gap: 600 },
-    { product: 'طوب أحمر', demand: 32000, current_stock: 28000, gap: 4000 },
-    { product: 'رمل خشن', demand: 21000, current_stock: 18000, gap: 3000 },
-    { product: 'بلاط سيراميك', demand: 6200, current_stock: 5600, gap: 600 },
-    { product: 'دهان إيمالشن', demand: 4800, current_stock: 4200, gap: 600 },
-    { product: 'أنابيب PVC', demand: 4300, current_stock: 3800, gap: 500 },
-    { product: 'كابلات كهربائية', demand: 2400, current_stock: 2100, gap: 300 },
-    { product: 'زجاج معشق', demand: 1100, current_stock: 980, gap: 120 },
-    { product: 'أبواب معدنية', demand: 400, current_stock: 340, gap: 60 },
+    { product: t('forecast_product_1'), demand: 5200, current_stock: 4500, gap: 700 },
+    { product: t('forecast_product_2'), demand: 3800, current_stock: 3200, gap: 600 },
+    { product: t('forecast_product_3'), demand: 32000, current_stock: 28000, gap: 4000 },
+    { product: t('forecast_product_4'), demand: 21000, current_stock: 18000, gap: 3000 },
+    { product: t('forecast_product_5'), demand: 6200, current_stock: 5600, gap: 600 },
+    { product: t('forecast_product_6'), demand: 4800, current_stock: 4200, gap: 600 },
+    { product: t('forecast_product_7'), demand: 4300, current_stock: 3800, gap: 500 },
+    { product: t('forecast_product_8'), demand: 2400, current_stock: 2100, gap: 300 },
+    { product: t('forecast_product_9'), demand: 1100, current_stock: 980, gap: 120 },
+    { product: t('forecast_product_10'), demand: 400, current_stock: 340, gap: 60 },
   ],
   cashflow: [
-    { month: 'يناير', inflow: 420000, outflow: 295000, net: 125000 },
-    { month: 'فبراير', inflow: 455000, outflow: 312000, net: 143000 },
-    { month: 'مارس', inflow: 438000, outflow: 305000, net: 133000 },
-    { month: 'أبريل', inflow: 498000, outflow: 340000, net: 158000 },
-    { month: 'مايو', inflow: 482000, outflow: 332000, net: 150000 },
-    { month: 'يونيو', inflow: 535000, outflow: 356000, net: 179000 },
-    { month: 'يوليو', inflow: 510000, outflow: 348000, net: 162000 },
-    { month: 'أغسطس', inflow: 548000, outflow: 372000, net: 176000 },
-    { month: 'سبتمبر', inflow: 522000, outflow: 365000, net: 157000 },
-    { month: 'أكتوبر', inflow: 575000, outflow: 395000, net: 180000 },
-    { month: 'نوفمبر', inflow: 562000, outflow: 389000, net: 173000 },
-    { month: 'ديسمبر', inflow: 615000, outflow: 420000, net: 195000 },
+    { month: t('forecast_month_1'), inflow: 420000, outflow: 295000, net: 125000 },
+    { month: t('forecast_month_2'), inflow: 455000, outflow: 312000, net: 143000 },
+    { month: t('forecast_month_3'), inflow: 438000, outflow: 305000, net: 133000 },
+    { month: t('forecast_month_4'), inflow: 498000, outflow: 340000, net: 158000 },
+    { month: t('forecast_month_5'), inflow: 482000, outflow: 332000, net: 150000 },
+    { month: t('forecast_month_6'), inflow: 535000, outflow: 356000, net: 179000 },
+    { month: t('forecast_month_7'), inflow: 510000, outflow: 348000, net: 162000 },
+    { month: t('forecast_month_8'), inflow: 548000, outflow: 372000, net: 176000 },
+    { month: t('forecast_month_9'), inflow: 522000, outflow: 365000, net: 157000 },
+    { month: t('forecast_month_10'), inflow: 575000, outflow: 395000, net: 180000 },
+    { month: t('forecast_month_11'), inflow: 562000, outflow: 389000, net: 173000 },
+    { month: t('forecast_month_12'), inflow: 615000, outflow: 420000, net: 195000 },
   ],
 });
 
@@ -152,12 +162,12 @@ export default function ForecastingPage() {
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  const cur = t('currency') || 'ر.س';
+  const cur = t('currency');
 
   const tabs = [
-    { id: 'sales', label: t('salesForecast') || 'توقعات المبيعات', icon: TrendingUp },
-    { id: 'demand', label: t('demandForecast') || 'توقعات الطلب', icon: ShoppingCart },
-    { id: 'cashflow', label: t('cashflowForecast') || 'توقعات التدفق النقدي', icon: DollarSign },
+    { id: 'sales', label: t('forecast_salesTab'), icon: TrendingUp },
+    { id: 'demand', label: t('forecast_demandTab'), icon: ShoppingCart },
+    { id: 'cashflow', label: t('forecast_cashflowTab'), icon: DollarSign },
   ];
 
   const formatValue = useCallback((val) => {
@@ -176,7 +186,7 @@ export default function ForecastingPage() {
     else setLoading(true);
     setError(null);
 
-    const mock = generateMockData();
+    const mock = generateMockData(t);
 
     try {
       const [salesRes, demandRes, cashflowRes] = await Promise.all([
@@ -259,10 +269,10 @@ export default function ForecastingPage() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
-              {t('forecasting') || 'التوقعات والتنبؤات'}
+              {t('forecast_title')}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {t('forecastingDesc') || 'تحليلات تنبؤية مدعومة بالذكاء الاصطناعي'}
+              {t('forecast_desc')}
             </p>
           </div>
         </div>
@@ -270,7 +280,7 @@ export default function ForecastingPage() {
           <button onClick={() => fetchData(true)} disabled={refreshing}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-600 hover:bg-riadah-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            {t('refresh') || 'تحديث'}
+            {t('refresh')}
           </button>
         </div>
       </div>
@@ -279,7 +289,7 @@ export default function ForecastingPage() {
       {error && !loading && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-700 dark:text-amber-300">
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span>{t('usingCachedData') || 'يتم عرض بيانات مخزنة مؤقتاً – الخادم غير متاح'}</span>
+          <span>{t('usingCachedData')}</span>
         </div>
       )}
 
@@ -307,14 +317,14 @@ export default function ForecastingPage() {
         <div className="space-y-6">
           {/* KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard label={t('totalPredicted') || 'إجمالي المتوقع'} value={formatCurrency(salesKPIs.totalPredicted)} change={salesKPIs.growthRate} icon={TrendingUp} color="primary" />
-            <KPICard label={t('avgMonthlySales') || 'متوسط المبيعات الشهرية'} value={formatCurrency(salesKPIs.avgMonthly)} icon={BarChart3} color="accent" />
-            <KPICard label={t('growthRate') || 'معدل النمو'} value={`${salesKPIs.growthRate.toFixed(1)}%`} change={salesKPIs.growthRate} icon={ArrowUpRight} color="green" />
-            <KPICard label={t('confidenceLevel') || 'مستوى الثقة'} value={`${salesKPIs.confidence}%`} icon={CalendarDays} color="purple" />
+            <KPICard label={t('forecast_totalPredicted')} value={formatCurrency(salesKPIs.totalPredicted)} change={salesKPIs.growthRate} icon={TrendingUp} color="primary" />
+            <KPICard label={t('forecast_avgMonthlySales')} value={formatCurrency(salesKPIs.avgMonthly)} icon={BarChart3} color="accent" />
+            <KPICard label={t('forecast_growthRate')} value={`${salesKPIs.growthRate.toFixed(1)}%`} change={salesKPIs.growthRate} icon={ArrowUpRight} color="green" />
+            <KPICard label={t('forecast_confidenceLevel')} value={`${salesKPIs.confidence}%`} icon={CalendarDays} color="purple" />
           </div>
 
           {/* Sales Forecast Chart with Confidence Intervals */}
-          <ChartCard title={t('monthlySalesForecast') || 'توقعات المبيعات الشهرية'} icon={TrendingUp}>
+          <ChartCard title={t('forecast_monthlySalesChart')} icon={TrendingUp}>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data.sales} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
@@ -338,29 +348,29 @@ export default function ForecastingPage() {
                   <Tooltip content={<CustomTooltip isDark={isDark} formatValue={formatCurrency} />} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   {/* Confidence Interval Area */}
-                  <Area type="monotone" dataKey="upper" stroke="none" fill="url(#confidenceBand)" name={t('upperBound') || 'الحد الأعلى'} />
-                  <Area type="monotone" dataKey="lower" stroke="none" fill="transparent" name={t('lowerBound') || 'الحد الأدنى'} />
+                  <Area type="monotone" dataKey="upper" stroke="none" fill="url(#confidenceBand)" name={t('forecast_upperBound')} />
+                  <Area type="monotone" dataKey="lower" stroke="none" fill="transparent" name={t('forecast_lowerBound')} />
                   {/* Actual sales */}
-                  <Area type="monotone" dataKey="actual" name={t('actual') || 'فعلي'} stroke={COLORS.primary} strokeWidth={2.5} fill="url(#actualGrad)" dot={{ r: 3, fill: COLORS.primary }} connectNulls={false} />
+                  <Area type="monotone" dataKey="actual" name={t('forecast_actual')} stroke={COLORS.primary} strokeWidth={2.5} fill="url(#actualGrad)" dot={{ r: 3, fill: COLORS.primary }} connectNulls={false} />
                   {/* Predicted sales */}
-                  <Area type="monotone" dataKey="predicted" name={t('predicted') || 'متوقع'} stroke={COLORS.green} strokeWidth={2.5} fill="url(#predictedGrad)" strokeDasharray="5 5" dot={{ r: 3, fill: COLORS.green }} />
+                  <Area type="monotone" dataKey="predicted" name={t('forecast_predicted')} stroke={COLORS.green} strokeWidth={2.5} fill="url(#predictedGrad)" strokeDasharray="5 5" dot={{ r: 3, fill: COLORS.green }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
 
           {/* Sales Summary Table */}
-          <ChartCard title={t('forecastDetails') || 'تفاصيل التوقعات'} icon={BarChart3}>
+          <ChartCard title={t('forecast_details')} icon={BarChart3}>
             <div className="overflow-x-auto max-h-72 overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-gray-50 dark:bg-gray-700/80">
                   <tr className="text-gray-600 dark:text-gray-300">
-                    <th className="px-4 py-2.5 text-right font-medium">{t('month') || 'الشهر'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('actual') || 'فعلي'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('predicted') || 'متوقع'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('lowerBound') || 'الحد الأدنى'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('upperBound') || 'الحد الأعلى'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('accuracy') || 'الدقة'}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('month')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_actual')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_predicted')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_lowerBound')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_upperBound')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_accuracy')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -379,7 +389,7 @@ export default function ForecastingPage() {
                               {accuracy}%
                             </span>
                           ) : (
-                            <span className="text-gray-400 text-xs">{t('forecasted') || 'متوقع'}</span>
+                            <span className="text-gray-400 text-xs">{t('forecast_forecasted')}</span>
                           )}
                         </td>
                       </tr>
@@ -397,14 +407,14 @@ export default function ForecastingPage() {
         <div className="space-y-6">
           {/* KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard label={t('totalProducts') || 'إجمالي المنتجات'} value={demandKPIs.totalProducts} icon={Package} color="primary" />
-            <KPICard label={t('totalDemandGap') || 'إجمالي فجوة الطلب'} value={formatValue(demandKPIs.totalGap)} icon={ShoppingCart} color="accent" />
-            <KPICard label={t('criticalShortage') || 'نقص حرج'} value={demandKPIs.criticalShortage} icon={ArrowUpRight} color="red" />
-            <KPICard label={t('avgDemand') || 'متوسط الطلب'} value={formatValue(demandKPIs.avgDemand)} icon={BarChart3} color="blue" />
+            <KPICard label={t('totalProducts')} value={demandKPIs.totalProducts} icon={Package} color="primary" />
+            <KPICard label={t('forecast_totalDemandGap')} value={formatValue(demandKPIs.totalGap)} icon={ShoppingCart} color="accent" />
+            <KPICard label={t('forecast_criticalShortage')} value={demandKPIs.criticalShortage} icon={ArrowUpRight} color="red" />
+            <KPICard label={t('forecast_avgDemand')} value={formatValue(demandKPIs.avgDemand)} icon={BarChart3} color="blue" />
           </div>
 
           {/* Demand Forecast Bar Chart */}
-          <ChartCard title={t('productDemandForecast') || 'توقعات الطلب حسب المنتج'} icon={ShoppingCart}>
+          <ChartCard title={t('forecast_productDemandChart')} icon={ShoppingCart}>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.demand} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
@@ -413,24 +423,24 @@ export default function ForecastingPage() {
                   <YAxis type="category" dataKey="product" tick={{ fontSize: 9, fill: isDark ? '#9ca3af' : '#6b7280' }} width={100} />
                   <Tooltip content={<CustomTooltip isDark={isDark} formatValue={formatValue} />} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="current_stock" name={t('currentStock') || 'المخزون الحالي'} fill={COLORS.primary} radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="demand" name={t('expectedDemand') || 'الطلب المتوقع'} fill={COLORS.accent} radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="current_stock" name={t('forecast_currentStock')} fill={COLORS.primary} radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="demand" name={t('forecast_expectedDemand')} fill={COLORS.accent} radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
 
           {/* Demand Gap Table */}
-          <ChartCard title={t('demandGapAnalysis') || 'تحليل فجوة الطلب'} icon={Package}>
+          <ChartCard title={t('forecast_demandGapAnalysis')} icon={Package}>
             <div className="overflow-x-auto max-h-72 overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-gray-50 dark:bg-gray-700/80">
                   <tr className="text-gray-600 dark:text-gray-300">
-                    <th className="px-4 py-2.5 text-right font-medium">{t('product') || 'المنتج'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('expectedDemand') || 'الطلب المتوقع'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('currentStock') || 'المخزون الحالي'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('gap') || 'الفجوة'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('status') || 'الحالة'}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('product')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_expectedDemand')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_currentStock')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_gap')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('status')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -444,7 +454,7 @@ export default function ForecastingPage() {
                         <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300" dir="ltr">{formatValue(row.gap)}</td>
                         <td className="px-4 py-2.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${gapPercent > 15 ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400' : gapPercent > 5 ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400' : 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'}`}>
-                            {gapPercent > 15 ? t('critical') || 'حرج' : gapPercent > 5 ? t('warning') || 'تحذير' : t('ok') || 'جيد'}
+                            {gapPercent > 15 ? t('critical') : gapPercent > 5 ? t('warning') : t('forecast_ok')}
                           </span>
                         </td>
                       </tr>
@@ -462,14 +472,14 @@ export default function ForecastingPage() {
         <div className="space-y-6">
           {/* KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard label={t('totalInflow') || 'إجمالي التدفقات الداخلة'} value={formatCurrency(cashflowKPIs.totalInflow)} icon={TrendingUp} color="green" />
-            <KPICard label={t('totalOutflow') || 'إجمالي التدفقات الخارجة'} value={formatCurrency(cashflowKPIs.totalOutflow)} icon={TrendingUp} color="red" />
-            <KPICard label={t('netCashflow') || 'صافي التدفق النقدي'} value={formatCurrency(cashflowKPIs.totalNet)} icon={DollarSign} color="primary" />
-            <KPICard label={t('avgNetMonthly') || 'متوسط صافي شهري'} value={formatCurrency(cashflowKPIs.avgNet)} icon={BarChart3} color="accent" />
+            <KPICard label={t('forecast_totalInflow')} value={formatCurrency(cashflowKPIs.totalInflow)} icon={TrendingUp} color="green" />
+            <KPICard label={t('forecast_totalOutflow')} value={formatCurrency(cashflowKPIs.totalOutflow)} icon={TrendingUp} color="red" />
+            <KPICard label={t('forecast_netCashflow')} value={formatCurrency(cashflowKPIs.totalNet)} icon={DollarSign} color="primary" />
+            <KPICard label={t('forecast_avgNetMonthly')} value={formatCurrency(cashflowKPIs.avgNet)} icon={BarChart3} color="accent" />
           </div>
 
           {/* Cash Flow Grouped Bar Chart */}
-          <ChartCard title={t('monthlyCashflowForecast') || 'توقعات التدفق النقدي الشهري'} icon={DollarSign}>
+          <ChartCard title={t('forecast_monthlyCashflowChart')} icon={DollarSign}>
             <div className="h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={data.cashflow} margin={{ top: 10, right: 10, left: -15, bottom: 5 }}>
@@ -479,25 +489,25 @@ export default function ForecastingPage() {
                   <Tooltip content={<CustomTooltip isDark={isDark} formatValue={formatCurrency} />} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   <ReferenceLine y={0} stroke={isDark ? '#4b5563' : '#d1d5db'} />
-                  <Bar dataKey="inflow" name={t('inflow') || 'تدفقات داخلة'} fill={COLORS.green} radius={[4, 4, 0, 0]} barSize={20} />
-                  <Bar dataKey="outflow" name={t('outflow') || 'تدفقات خارجة'} fill={COLORS.red} radius={[4, 4, 0, 0]} barSize={20} />
-                  <Line type="monotone" dataKey="net" name={t('netCashflow') || 'صافي'} stroke={COLORS.primary} strokeWidth={2.5} dot={{ r: 3, fill: COLORS.primary }} />
+                  <Bar dataKey="inflow" name={t('forecast_inflow')} fill={COLORS.green} radius={[4, 4, 0, 0]} barSize={20} />
+                  <Bar dataKey="outflow" name={t('forecast_outflow')} fill={COLORS.red} radius={[4, 4, 0, 0]} barSize={20} />
+                  <Line type="monotone" dataKey="net" name={t('forecast_net')} stroke={COLORS.primary} strokeWidth={2.5} dot={{ r: 3, fill: COLORS.primary }} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
 
           {/* Cash Flow Summary Table */}
-          <ChartCard title={t('cashflowDetails') || 'تفاصيل التدفق النقدي'} icon={DollarSign}>
+          <ChartCard title={t('forecast_cashflowDetails')} icon={DollarSign}>
             <div className="overflow-x-auto max-h-72 overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-gray-50 dark:bg-gray-700/80">
                   <tr className="text-gray-600 dark:text-gray-300">
-                    <th className="px-4 py-2.5 text-right font-medium">{t('month') || 'الشهر'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('inflow') || 'تدفقات داخلة'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('outflow') || 'تدفقات خارجة'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('netCashflow') || 'صافي التدفق'}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t('ratio') || 'النسبة'}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('month')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_inflow')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_outflow')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_netCashflow')}</th>
+                    <th className="px-4 py-2.5 text-right font-medium">{t('forecast_ratio')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -524,7 +534,7 @@ export default function ForecastingPage() {
 
       {/* ── Last Updated Footer ── */}
       <div className="text-center text-xs text-gray-400 dark:text-gray-500">
-        {t('lastUpdated') || 'آخر تحديث'}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+        {t('lastUpdated')}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
       </div>
     </div>
   );

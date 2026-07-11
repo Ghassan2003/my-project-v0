@@ -37,7 +37,6 @@ class ConversationAdmin(admin.ModelAdmin):
         return obj.messages.count()
 
     message_count.short_description = 'عدد الرسائل'
-    message_count.admin_order_field = 'messages__count'
 
     def get_queryset(self, request):
         """Annotate queryset with message count for ordering."""

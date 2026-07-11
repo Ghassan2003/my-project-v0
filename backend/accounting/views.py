@@ -4,7 +4,7 @@ Handles Chart of Accounts, Journal Entries, Financial Reports, and Sales Integra
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views, viewsets
+    generics, status, filters, views, viewsets
 )
 from rest_framework.response import Response
 from django.http import HttpResponse
@@ -29,7 +29,6 @@ from .serializers import (
     AccountBalanceSerializer,
     AccountingStatsSerializer,
 )
-from users.permissions import IsAccountantOrAdmin, IsSalesOrAdmin
 from core.decorators import PermissionRequiredMixin
 
 
@@ -71,10 +70,12 @@ class AccountDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     permission_action = 'view'
 
     serializer_class = AccountDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Account.objects.filter(is_active=True)
+        from django.db.models import Prefetch
+        return Account.objects.filter(is_active=True).select_related('parent').prefetch_related(
+            Prefetch('children', queryset=Account.objects.filter(is_active=True))
+        )
 
 
 class AccountCreateView(PermissionRequiredMixin, generics.CreateAPIView):
@@ -84,7 +85,6 @@ class AccountCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     permission_action = 'create'
 
     serializer_class = AccountCreateSerializer
-    permission_classes = [IsAccountantOrAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -103,7 +103,6 @@ class AccountUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     permission_action = 'edit'
 
     serializer_class = AccountUpdateSerializer
-    permission_classes = [IsAccountantOrAdmin]
 
     def get_queryset(self):
         return Account.objects.filter(is_active=True)
@@ -120,10 +119,11 @@ class AccountUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         })
 
 
-class AccountDeleteView(views.APIView):
+class AccountDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Soft-delete (deactivate) an account."""
+    permission_module = 'accounting'
+    permission_action = 'delete'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def delete(self, request, pk):
         try:
@@ -163,7 +163,22 @@ class JournalEntryListView(PermissionRequiredMixin, generics.ListAPIView):
     ordering = ['-created_at']
 
     def get_queryset(self):
-        queryset = JournalEntry.objects.select_related('created_by').prefetch_related('transactions__account')
+        queryset = JournalEntry.objects.select_related('created_by').prefetch_related('transactions__account').annotate(
+            _annotated_total_debit=Coalesce(
+                Sum(Case(
+                    When(transactions__transaction_type='debit', then=F('transactions__amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+            _annotated_total_credit=Coalesce(
+                Sum(Case(
+                    When(transactions__transaction_type='credit', then=F('transactions__amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+        )
         # Filter by type
         entry_type = self.request.query_params.get('entry_type')
         if entry_type:
@@ -194,7 +209,6 @@ class JournalEntryDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     permission_action = 'view'
 
     serializer_class = JournalEntryDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return JournalEntry.objects.select_related(
@@ -209,7 +223,6 @@ class JournalEntryCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     permission_action = 'create'
 
     serializer_class = CreateJournalEntrySerializer
-    permission_classes = [IsAccountantOrAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -221,14 +234,16 @@ class JournalEntryCreateView(PermissionRequiredMixin, generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class JournalEntryPostView(views.APIView):
+class JournalEntryPostView(PermissionRequiredMixin, views.APIView):
     """POST: Post (approve) a journal entry to update account balances."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
+    @db_transaction.atomic
     def post(self, request, pk):
         try:
-            entry = JournalEntry.objects.select_related().get(pk=pk)
+            entry = JournalEntry.objects.select_for_update().get(pk=pk)
         except JournalEntry.DoesNotExist:
             return Response(
                 {'error': 'قيد اليومية غير موجود'},
@@ -256,7 +271,6 @@ class JournalEntryUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     permission_action = 'edit'
 
     serializer_class = CreateJournalEntrySerializer
-    permission_classes = [IsAccountantOrAdmin]
 
     def get_queryset(self):
         return JournalEntry.objects.filter(
@@ -283,10 +297,11 @@ class JournalEntryUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
         })
 
 
-class JournalEntryReverseView(views.APIView):
+class JournalEntryReverseView(PermissionRequiredMixin, views.APIView):
     """POST: Reverse (cancel) a posted journal entry."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request, pk):
         try:
@@ -315,10 +330,11 @@ class JournalEntryReverseView(views.APIView):
 # Financial Reports Views
 # =============================================
 
-class IncomeStatementView(views.APIView):
+class IncomeStatementView(PermissionRequiredMixin, views.APIView):
     """GET: Generate income statement (profit and loss report)."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         # Get date range from query params
@@ -416,45 +432,84 @@ class IncomeStatementView(views.APIView):
         return Response(serializer.data)
 
 
-class BalanceSheetView(views.APIView):
+class BalanceSheetView(PermissionRequiredMixin, views.APIView):
     """GET: Generate balance sheet report."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        # Get all active accounts grouped by type
-        asset_accounts = Account.objects.filter(
-            account_type=AccountType.ASSET,
-            is_active=True,
-        )
-        liability_accounts = Account.objects.filter(
-            account_type=AccountType.LIABILITY,
-            is_active=True,
-        )
-        equity_accounts = Account.objects.filter(
-            account_type=AccountType.EQUITY,
-            is_active=True,
+        # Get date range from query params
+        date_to = request.query_params.get('date_to')
+
+        # Balance sheet is cumulative as of date_to (ignore date_from)
+        entries = JournalEntry.objects.filter(is_posted=True)
+        if date_to:
+            entries = entries.filter(entry_date__lte=date_to)
+
+        # Compute balances from transactions cumulative as of date_to
+        account_balances = Transaction.objects.filter(
+            journal_entry__in=entries,
+            account__is_active=True,
+        ).values(
+            'account_id', 'account__name', 'account__code', 'account__account_type'
+        ).annotate(
+            total_debit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='debit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+            total_credit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='credit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2))
+                ),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
         )
 
-        def get_account_list(accounts):
-            result = []
-            for acc in accounts:
-                if acc.current_balance != 0:
-                    result.append({
-                        'account_code': acc.code,
-                        'account_name': acc.name,
-                        'account_type': acc.account_type,
-                        'balance': acc.current_balance,
+        # Group by account type with proper debit/credit logic
+        asset_data = []
+        liability_data = []
+        equity_data = []
+        total_assets = Decimal('0')
+        total_liabilities = Decimal('0')
+        total_equity = Decimal('0')
+
+        for item in account_balances:
+            acc_type = item['account__account_type']
+            if acc_type == 'asset':
+                net = item['total_debit'] - item['total_credit']
+                if net != 0:
+                    asset_data.append({
+                        'account_code': item['account__code'],
+                        'account_name': item['account__name'],
+                        'account_type': acc_type,
+                        'balance': net,
                     })
-            return result
-
-        asset_data = get_account_list(asset_accounts)
-        liability_data = get_account_list(liability_accounts)
-        equity_data = get_account_list(equity_accounts)
-
-        total_assets = sum(a['balance'] for a in asset_data)
-        total_liabilities = sum(a['balance'] for a in liability_data)
-        total_equity = sum(a['balance'] for a in equity_data)
+                    total_assets += net
+            elif acc_type == 'liability':
+                net = item['total_credit'] - item['total_debit']
+                if net != 0:
+                    liability_data.append({
+                        'account_code': item['account__code'],
+                        'account_name': item['account__name'],
+                        'account_type': acc_type,
+                        'balance': net,
+                    })
+                    total_liabilities += net
+            elif acc_type == 'equity':
+                net = item['total_credit'] - item['total_debit']
+                if net != 0:
+                    equity_data.append({
+                        'account_code': item['account__code'],
+                        'account_name': item['account__name'],
+                        'account_type': acc_type,
+                        'balance': net,
+                    })
+                    total_equity += net
 
         report_data = {
             'total_assets': total_assets,
@@ -473,10 +528,11 @@ class BalanceSheetView(views.APIView):
 # Accounting Stats View
 # =============================================
 
-class AccountingStatsView(views.APIView):
+class AccountingStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Accounting statistics for dashboard."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         all_accounts = Account.objects.filter(is_active=True)
@@ -537,15 +593,6 @@ def create_sales_journal_entry(sales_order):
         raise ValueError(credit_check['message'])
 
     # Get or create default accounts
-    cash_account, _ = Account.objects.get_or_create(
-        code='1001',
-        defaults={
-            'name': 'النقدية والبنوك',
-            'name_en': 'Cash & Banks',
-            'account_type': AccountType.ASSET,
-            'description': 'حساب النقدية والبنوك الافتراضي',
-        }
-    )
     receivable_account, _ = Account.objects.get_or_create(
         code='1100',
         defaults={
@@ -710,10 +757,11 @@ def cancel_purchase_journal_entry(purchase_order):
 from .pdf_reports import generate_income_statement_pdf, generate_balance_sheet_pdf
 
 
-class IncomeStatementPDFView(views.APIView):
+class IncomeStatementPDFView(PermissionRequiredMixin, views.APIView):
     """GET: توليد تقرير قائمة الدخل بصيغة PDF."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def get(self, request):
         date_from = request.query_params.get('date_from')
@@ -727,24 +775,71 @@ class IncomeStatementPDFView(views.APIView):
             'net_income': 0,
         }
 
-        from .models import Account
-        revenue_accounts = Account.objects.filter(account_type='income', is_active=True)
-        expense_accounts = Account.objects.filter(account_type='expense', is_active=True)
+        # Filter posted journal entries by date range
+        entries = JournalEntry.objects.filter(is_posted=True)
+        if date_from:
+            entries = entries.filter(entry_date__gte=date_from)
+        if date_to:
+            entries = entries.filter(entry_date__lte=date_to)
+
+        # Compute revenue balances from transactions
+        revenue_balances = Transaction.objects.filter(
+            journal_entry__in=entries,
+            account__account_type=AccountType.INCOME,
+            account__is_active=True,
+        ).values('account__name').annotate(
+            total_credit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='credit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+            total_debit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='debit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+        )
 
         total_revenue = 0
-        for account in revenue_accounts:
-            balance = account.current_balance
-            if balance != 0:
-                income_data['revenue_items'].append({'name': account.name, 'amount': balance})
-                total_revenue += balance
+        for item in revenue_balances:
+            net = item['total_credit'] - item['total_debit']
+            if net > 0:
+                income_data['revenue_items'].append({'name': item['account__name'], 'amount': net})
+                total_revenue += net
         income_data['total_revenue'] = total_revenue
 
+        # Compute expense balances from transactions
+        expense_balances = Transaction.objects.filter(
+            journal_entry__in=entries,
+            account__account_type=AccountType.EXPENSE,
+            account__is_active=True,
+        ).values('account__name').annotate(
+            total_debit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='debit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+            total_credit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='credit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+        )
+
         total_expenses = 0
-        for account in expense_accounts:
-            balance = abs(account.current_balance)
-            if balance != 0:
-                income_data['expense_items'].append({'name': account.name, 'amount': balance})
-                total_expenses += balance
+        for item in expense_balances:
+            net = item['total_debit'] - item['total_credit']
+            if net > 0:
+                income_data['expense_items'].append({'name': item['account__name'], 'amount': net})
+                total_expenses += net
         income_data['total_expenses'] = total_expenses
 
         income_data['net_income'] = total_revenue - total_expenses
@@ -756,13 +851,45 @@ class IncomeStatementPDFView(views.APIView):
         return response
 
 
-class BalanceSheetPDFView(views.APIView):
+class BalanceSheetPDFView(PermissionRequiredMixin, views.APIView):
     """GET: توليد تقرير الميزانية العمومية بصيغة PDF."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def get(self, request):
         from .models import Account
+
+        # Get date_to from query params — balance sheet is cumulative
+        date_to = request.query_params.get('date_to')
+
+        # Filter posted journal entries cumulative as of date_to
+        entries = JournalEntry.objects.filter(is_posted=True)
+        if date_to:
+            entries = entries.filter(entry_date__lte=date_to)
+
+        # Compute balances from Transaction objects (not model current_balance)
+        account_balances = Transaction.objects.filter(
+            journal_entry__in=entries,
+            account__is_active=True,
+        ).values(
+            'account_id', 'account__name', 'account__account_type'
+        ).annotate(
+            total_debit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='debit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+            total_credit=Coalesce(
+                Sum(Case(
+                    When(transaction_type='credit', then=F('amount')),
+                    output_field=DecimalField(max_digits=16, decimal_places=2)
+                )),
+                Value(0, output_field=DecimalField(max_digits=16, decimal_places=2))
+            ),
+        )
 
         balance_data = {
             'assets': [],
@@ -772,29 +899,37 @@ class BalanceSheetPDFView(views.APIView):
             'total_liabilities_equity': 0,
         }
 
-        asset_accounts = Account.objects.filter(account_type='asset', is_active=True)
-        liability_accounts = Account.objects.filter(account_type='liability', is_active=True)
-        equity_accounts = Account.objects.filter(account_type='equity', is_active=True)
+        total_assets = Decimal('0')
+        total_le = Decimal('0')
 
-        total_assets = 0
-        for account in asset_accounts:
-            balance = account.current_balance
-            if balance != 0:
-                balance_data['assets'].append({'name': account.name, 'amount': balance})
-                total_assets += balance
+        for item in account_balances:
+            acc_type = item['account__account_type']
+            if acc_type == 'asset':
+                net = item['total_debit'] - item['total_credit']
+                if net != 0:
+                    balance_data['assets'].append({
+                        'name': item['account__name'],
+                        'amount': net,
+                    })
+                    total_assets += net
+            elif acc_type == 'liability':
+                net = item['total_credit'] - item['total_debit']
+                if net != 0:
+                    balance_data['liabilities'].append({
+                        'name': item['account__name'],
+                        'amount': net,
+                    })
+                    total_le += net
+            elif acc_type == 'equity':
+                net = item['total_credit'] - item['total_debit']
+                if net != 0:
+                    balance_data['equity'].append({
+                        'name': item['account__name'],
+                        'amount': net,
+                    })
+                    total_le += net
+
         balance_data['total_assets'] = total_assets
-
-        total_le = 0
-        for account in liability_accounts:
-            balance = abs(account.current_balance)
-            if balance != 0:
-                balance_data['liabilities'].append({'name': account.name, 'amount': balance})
-                total_le += balance
-        for account in equity_accounts:
-            balance = account.current_balance
-            if balance != 0:
-                balance_data['equity'].append({'name': account.name, 'amount': balance})
-                total_le += balance
         balance_data['total_liabilities_equity'] = total_le
 
         pdf_buffer = generate_balance_sheet_pdf(balance_data)
@@ -808,10 +943,11 @@ class BalanceSheetPDFView(views.APIView):
 # Excel Export Views
 # =============================================
 
-class AccountExportView(views.APIView):
+class AccountExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export chart of accounts to Excel."""
+    permission_module = 'accounting'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -835,10 +971,11 @@ class AccountExportView(views.APIView):
         return export_to_excel(data, columns, 'الدليل المحاسبي', 'accounts.xlsx')
 
 
-class JournalEntryExportView(views.APIView):
+class JournalEntryExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export journal entries to Excel."""
+    permission_module = 'accounting'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -870,10 +1007,11 @@ class JournalEntryExportView(views.APIView):
 # Trial Balance View
 # =============================================
 
-class TrialBalanceView(views.APIView):
+class TrialBalanceView(PermissionRequiredMixin, views.APIView):
     """GET: Generate trial balance report."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import TrialBalanceSerializer
@@ -966,10 +1104,11 @@ class TrialBalanceView(views.APIView):
 # General Ledger View
 # =============================================
 
-class GeneralLedgerView(views.APIView):
+class GeneralLedgerView(PermissionRequiredMixin, views.APIView):
     """GET: Generate general ledger report for a specific account."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import GeneralLedgerSerializer
@@ -1083,10 +1222,11 @@ class GeneralLedgerView(views.APIView):
 # Cash Flow Statement View
 # =============================================
 
-class CashFlowStatementView(views.APIView):
+class CashFlowStatementView(PermissionRequiredMixin, views.APIView):
     """GET: Generate cash flow statement report."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import CashFlowStatementSerializer
@@ -1231,10 +1371,11 @@ class CashFlowStatementView(views.APIView):
 # VAT Return View
 # =============================================
 
-class VATReturnView(views.APIView):
+class VATReturnView(PermissionRequiredMixin, views.APIView):
     """GET: Generate VAT return report for a specific month/year."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import VATReturnSerializer
@@ -1326,10 +1467,11 @@ class VATReturnView(views.APIView):
 # Accounts Receivable Aging View
 # =============================================
 
-class ARAgingView(views.APIView):
+class ARAgingView(PermissionRequiredMixin, views.APIView):
     """GET: Generate accounts receivable aging report."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import ARAgingSerializer
@@ -1366,8 +1508,9 @@ class ARAgingView(views.APIView):
             if outstanding <= 0:
                 continue
 
-            # Calculate aging based on order date
-            days_past = (today - order.order_date).days
+            # Calculate aging based on due date (fall back to order date)
+            aging_date = order.due_date or order.order_date
+            days_past = (today - aging_date).days
 
             if customer_id not in customer_data:
                 customer_data[customer_id] = {
@@ -1421,10 +1564,11 @@ class ARAgingView(views.APIView):
 # Accounts Payable Aging View
 # =============================================
 
-class APAgingView(views.APIView):
+class APAgingView(PermissionRequiredMixin, views.APIView):
     """GET: Generate accounts payable aging report."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from .serializers import APAgingSerializer
@@ -1437,7 +1581,7 @@ class APAgingView(views.APIView):
         # Get confirmed/received/partial purchase orders
         eligible_orders = PurchaseOrder.objects.filter(
             status__in=['confirmed', 'received', 'partial'],
-        ).select_related('supplier').prefetch_related('invoices')
+        ).select_related('supplier')
 
         # Group by supplier
         supplier_data = {}
@@ -1446,16 +1590,10 @@ class APAgingView(views.APIView):
             supplier = order.supplier
             supplier_id = supplier.id
 
-            # Calculate unpaid amount from related invoices
-            invoices = order.invoices.filter(is_active=True).exclude(status='cancelled')
-            if not invoices.exists():
-                # No invoices yet — full order amount is outstanding
-                outstanding = order.total_amount
-            else:
-                # Sum total amounts minus paid amounts from all invoices
-                total_invoiced = sum(inv.total_amount for inv in invoices)
-                total_paid = sum(inv.paid_amount for inv in invoices)
-                outstanding = max(total_invoiced - total_paid, Decimal('0'))
+            # Use order total as outstanding amount (no direct FK to Invoice from PurchaseOrder)
+            outstanding = order.total_amount
+            if hasattr(order, 'paid_amount') and order.paid_amount:
+                outstanding = max(outstanding - order.paid_amount, Decimal('0'))
 
             if outstanding <= 0:
                 continue

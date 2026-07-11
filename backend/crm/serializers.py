@@ -356,13 +356,15 @@ class LeadScoreDetailSerializer(serializers.ModelSerializer):
     score_breakdown = serializers.SerializerMethodField()
     score_grade = serializers.SerializerMethodField()
     score_grade_display = serializers.SerializerMethodField()
+    contact_name = serializers.CharField(source='contact.full_name', read_only=True, default='')
+    assigned_to_name = serializers.CharField(source='assigned_to.username', read_only=True, default='')
+    assigned_to_role = serializers.CharField(source='assigned_to.role', read_only=True, default='')
 
     class Meta:
         model = Lead
         fields = ['id', 'title', 'value', 'probability', 'lead_score',
                   'score_breakdown', 'score_grade', 'score_grade_display',
-                  'status', 'pipeline_stage', 'expected_close_date', 'contact', 'assigned_to']
-        depth = 1
+                  'status', 'pipeline_stage', 'expected_close_date', 'contact_name', 'assigned_to_name', 'assigned_to_role']
 
     def get_score_breakdown(self, obj):
         return obj.calculate_lead_score(return_breakdown=True)
@@ -904,12 +906,12 @@ class TicketCommentListSerializer(serializers.ModelSerializer):
 
 
 class TicketCommentCreateSerializer(serializers.ModelSerializer):
-    """مسلسل لإنشاء تعليق على تذكرة."""
+    """مسلسل لإنشاء تعليق على تذكرة — ticket يُعيَّن تلقائياً من URL."""
 
     class Meta:
         model = TicketComment
         fields = (
-            'ticket', 'content', 'is_internal',
+            'content', 'is_internal',
         )
 
     def validate_content(self, value):

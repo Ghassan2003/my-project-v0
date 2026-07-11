@@ -15,6 +15,8 @@ from .models import (
     ProjectPhase, ProjectMilestone, BudgetItem, ProjectRisk,
     TimeEntry, ProjectContract, ProjectDocument,
 )
+from core.decorators import PermissionRequiredMixin
+
 from .serializers import (
     ProjectListSerializer,
     ProjectCreateSerializer,
@@ -51,8 +53,11 @@ from .serializers import (
 # Project Views
 # =============================================
 
-class ProjectListView(generics.ListCreateAPIView):
+class ProjectListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List projects. POST: Create project."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'name_en', 'description']
@@ -64,13 +69,11 @@ class ProjectListView(generics.ListCreateAPIView):
             return ProjectCreateSerializer
         return ProjectListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        queryset = Project.objects.select_related('manager', 'customer')
+        queryset = Project.objects.select_related('manager', 'customer').annotate(
+            tasks_count=Count('tasks'),
+        )
         # Filter by status
         status_param = self.request.query_params.get('status')
         if status_param:
@@ -95,23 +98,26 @@ class ProjectListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectDetailView(generics.RetrieveUpdateAPIView):
+class ProjectDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Project details. PATCH: Update project (admin only)."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectUpdateSerializer
         return ProjectDetailSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
+        from django.db.models import Prefetch
         return Project.objects.select_related(
             'manager', 'customer', 'created_by'
-        ).prefetch_related('tasks', 'expenses')
+        ).prefetch_related(
+            Prefetch('tasks', queryset=ProjectTask.objects.select_related('assigned_to')),
+            Prefetch('expenses', queryset=ProjectExpense.objects.select_related('created_by')),
+        )
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
@@ -125,10 +131,12 @@ class ProjectDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectDeleteView(views.APIView):
+class ProjectDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Soft-delete a project (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -146,8 +154,11 @@ class ProjectDeleteView(views.APIView):
 # ProjectTask Views
 # =============================================
 
-class ProjectTaskListView(generics.ListCreateAPIView):
+class ProjectTaskListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List tasks. POST: Create task."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title', 'description']
@@ -159,10 +170,6 @@ class ProjectTaskListView(generics.ListCreateAPIView):
             return ProjectTaskCreateSerializer
         return ProjectTaskListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectTask.objects.select_related('project', 'assigned_to', 'created_by')
@@ -190,18 +197,17 @@ class ProjectTaskListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectTaskDetailView(generics.RetrieveUpdateAPIView):
+class ProjectTaskDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Task details. PATCH: Update task (admin only)."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectTaskUpdateSerializer
         return ProjectTaskListSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProjectTask.objects.select_related('project', 'assigned_to', 'created_by')
@@ -224,10 +230,12 @@ class ProjectTaskDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectTaskDeleteView(views.APIView):
+class ProjectTaskDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Cancel a task by setting status to cancelled (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -246,8 +254,11 @@ class ProjectTaskDeleteView(views.APIView):
 # TaskComment Views
 # =============================================
 
-class TaskCommentListView(generics.ListCreateAPIView):
+class TaskCommentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List task comments. POST: Create task comment."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ['created_at']
@@ -293,8 +304,11 @@ class TaskCommentListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TaskCommentDetailView(generics.RetrieveAPIView):
+class TaskCommentDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Task comment detail."""
+
+    permission_module = 'projects'
+    permission_action = 'view'
 
     serializer_class = TaskCommentSerializer
 
@@ -302,11 +316,13 @@ class TaskCommentDetailView(generics.RetrieveAPIView):
         return TaskComment.objects.select_related('task', 'created_by')
 
 
-class TaskCommentUpdateView(generics.UpdateAPIView):
+class TaskCommentUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PUT/PATCH: Update a task comment."""
 
+    permission_module = 'projects'
+    permission_action = 'edit'
+
     serializer_class = TaskCommentSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return TaskComment.objects.select_related('task', 'created_by')
@@ -325,10 +341,12 @@ class TaskCommentUpdateView(generics.UpdateAPIView):
         })
 
 
-class TaskCommentDeleteView(views.APIView):
+class TaskCommentDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete a task comment."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -348,8 +366,11 @@ class TaskCommentDeleteView(views.APIView):
 # ProjectExpense Views
 # =============================================
 
-class ProjectExpenseListView(generics.ListCreateAPIView):
+class ProjectExpenseListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List project expenses. POST: Create project expense."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title', 'description']
@@ -361,10 +382,6 @@ class ProjectExpenseListView(generics.ListCreateAPIView):
             return ProjectExpenseCreateSerializer
         return ProjectExpenseSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectExpense.objects.select_related('project', 'created_by')
@@ -388,8 +405,11 @@ class ProjectExpenseListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectExpenseDetailView(generics.RetrieveAPIView):
+class ProjectExpenseDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Project expense detail."""
+
+    permission_module = 'projects'
+    permission_action = 'view'
 
     serializer_class = ProjectExpenseSerializer
 
@@ -397,11 +417,13 @@ class ProjectExpenseDetailView(generics.RetrieveAPIView):
         return ProjectExpense.objects.select_related('project', 'created_by')
 
 
-class ProjectExpenseUpdateView(generics.UpdateAPIView):
+class ProjectExpenseUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PUT/PATCH: Update a project expense (admin only)."""
 
+    permission_module = 'projects'
+    permission_action = 'edit'
+
     serializer_class = ProjectExpenseSerializer
-    permission_classes = [permissions.IsAdminUser]
 
     def get_queryset(self):
         return ProjectExpense.objects.select_related('project', 'created_by')
@@ -418,10 +440,12 @@ class ProjectExpenseUpdateView(generics.UpdateAPIView):
         })
 
 
-class ProjectExpenseDeleteView(views.APIView):
+class ProjectExpenseDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete expense and recalculate project spent (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -442,10 +466,12 @@ class ProjectExpenseDeleteView(views.APIView):
 # Project Stats View
 # =============================================
 
-class ProjectStatsView(generics.GenericAPIView):
+class ProjectStatsView(PermissionRequiredMixin, generics.GenericAPIView):
     """GET: Projects statistics for dashboard."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'view'
+
     serializer_class = ProjectStatsSerializer
 
     def get(self, request):
@@ -475,10 +501,12 @@ class ProjectStatsView(generics.GenericAPIView):
 # Excel Export Views
 # =============================================
 
-class ProjectExportView(views.APIView):
+class ProjectExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export projects to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'export'
+
 
     def get(self, request):
         from core.utils import export_to_excel
@@ -518,10 +546,12 @@ class ProjectExportView(views.APIView):
 # Gantt Data View
 # =============================================
 
-class GanttDataView(views.APIView):
+class GanttDataView(PermissionRequiredMixin, views.APIView):
     """GET: بيانات مخطط جانت لمشروع محدد."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'view'
+
 
     def get(self, request):
         project_id = request.query_params.get('project_id')
@@ -555,8 +585,11 @@ class GanttDataView(views.APIView):
 # ProjectPhase Views
 # =============================================
 
-class ProjectPhaseListView(generics.ListCreateAPIView):
+class ProjectPhaseListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة المراحل. POST: إنشاء مرحلة جديدة."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'description']
@@ -568,10 +601,6 @@ class ProjectPhaseListView(generics.ListCreateAPIView):
             return ProjectPhaseCreateUpdateSerializer
         return ProjectPhaseListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectPhase.objects.select_related('project')
@@ -593,18 +622,17 @@ class ProjectPhaseListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectPhaseDetailView(generics.RetrieveUpdateAPIView):
+class ProjectPhaseDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: تفاصيل المرحلة. PATCH: تحديث المرحلة."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectPhaseCreateUpdateSerializer
         return ProjectPhaseListSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProjectPhase.objects.select_related('project')
@@ -621,10 +649,12 @@ class ProjectPhaseDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectPhaseDeleteView(views.APIView):
+class ProjectPhaseDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف مرحلة (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -642,8 +672,11 @@ class ProjectPhaseDeleteView(views.APIView):
 # ProjectMilestone Views
 # =============================================
 
-class ProjectMilestoneListView(generics.ListCreateAPIView):
+class ProjectMilestoneListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة المعالم. POST: إنشاء معلم جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'description']
@@ -655,10 +688,6 @@ class ProjectMilestoneListView(generics.ListCreateAPIView):
             return ProjectMilestoneCreateUpdateSerializer
         return ProjectMilestoneListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectMilestone.objects.select_related('project', 'phase')
@@ -680,18 +709,17 @@ class ProjectMilestoneListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectMilestoneDetailView(generics.RetrieveUpdateAPIView):
+class ProjectMilestoneDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: تفاصيل المعلم. PATCH: تحديث المعلم."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectMilestoneCreateUpdateSerializer
         return ProjectMilestoneListSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProjectMilestone.objects.select_related('project', 'phase')
@@ -714,10 +742,12 @@ class ProjectMilestoneDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectMilestoneDeleteView(views.APIView):
+class ProjectMilestoneDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف معلم (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -735,8 +765,11 @@ class ProjectMilestoneDeleteView(views.APIView):
 # BudgetItem Views
 # =============================================
 
-class BudgetItemListView(generics.ListCreateAPIView):
+class BudgetItemListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة بنود الميزانية. POST: إنشاء بند جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'description']
@@ -748,10 +781,6 @@ class BudgetItemListView(generics.ListCreateAPIView):
             return BudgetItemCreateSerializer
         return BudgetItemListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = BudgetItem.objects.select_related('project')
@@ -773,8 +802,11 @@ class BudgetItemListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class BudgetItemDetailView(generics.RetrieveAPIView):
-    """GET: تفاصيل بند الميزانية."""
+class BudgetItemDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
+    """GET/PATCH: تفاصيل وتعديل بند الميزانية."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'patch': 'edit'}
 
     serializer_class = BudgetItemListSerializer
 
@@ -782,10 +814,12 @@ class BudgetItemDetailView(generics.RetrieveAPIView):
         return BudgetItem.objects.select_related('project')
 
 
-class BudgetItemDeleteView(views.APIView):
+class BudgetItemDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف بند ميزانية (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -803,10 +837,12 @@ class BudgetItemDeleteView(views.APIView):
 # ProjectBudgetStats View
 # =============================================
 
-class ProjectBudgetStatsView(views.APIView):
+class ProjectBudgetStatsView(PermissionRequiredMixin, views.APIView):
     """GET: ملخص الميزانية لمشروع (مخطط مقابل فعلي لكل فئة)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'view'
+
 
     def get(self, request):
         project_id = request.query_params.get('project_id')
@@ -864,8 +900,11 @@ class ProjectBudgetStatsView(views.APIView):
 # ProjectRisk Views
 # =============================================
 
-class ProjectRiskListView(generics.ListCreateAPIView):
+class ProjectRiskListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة المخاطر. POST: إنشاء خطر جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['risk_name', 'response_plan', 'notes']
@@ -877,10 +916,6 @@ class ProjectRiskListView(generics.ListCreateAPIView):
             return ProjectRiskCreateUpdateSerializer
         return ProjectRiskListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectRisk.objects.select_related('project', 'owner')
@@ -905,18 +940,17 @@ class ProjectRiskListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectRiskDetailView(generics.RetrieveUpdateAPIView):
+class ProjectRiskDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: تفاصيل الخطر. PATCH: تحديث الخطر."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectRiskCreateUpdateSerializer
         return ProjectRiskListSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProjectRisk.objects.select_related('project', 'owner')
@@ -939,10 +973,12 @@ class ProjectRiskDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectRiskDeleteView(views.APIView):
+class ProjectRiskDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف خطر (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -960,10 +996,12 @@ class ProjectRiskDeleteView(views.APIView):
 # RiskMatrix View
 # =============================================
 
-class RiskMatrixView(views.APIView):
+class RiskMatrixView(PermissionRequiredMixin, views.APIView):
     """GET: بيانات مصفوفة المخاطر لمشروع محدد (مصفوفة 5×5)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'view'
+
 
     def get(self, request):
         project_id = request.query_params.get('project_id')
@@ -1017,8 +1055,11 @@ class RiskMatrixView(views.APIView):
 # TimeEntry Views
 # =============================================
 
-class TimeEntryListView(generics.ListCreateAPIView):
+class TimeEntryListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة سجلات الوقت. POST: إنشاء سجل وقت جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['description']
@@ -1030,10 +1071,6 @@ class TimeEntryListView(generics.ListCreateAPIView):
             return TimeEntryCreateSerializer
         return TimeEntryListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAuthenticated()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = TimeEntry.objects.select_related('project', 'task', 'user')
@@ -1061,8 +1098,11 @@ class TimeEntryListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TimeEntryDetailView(generics.RetrieveAPIView):
+class TimeEntryDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: تفاصيل سجل الوقت."""
+
+    permission_module = 'projects'
+    permission_action = 'view'
 
     serializer_class = TimeEntryListSerializer
 
@@ -1070,10 +1110,12 @@ class TimeEntryDetailView(generics.RetrieveAPIView):
         return TimeEntry.objects.select_related('project', 'task', 'user')
 
 
-class TimeEntryDeleteView(views.APIView):
+class TimeEntryDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف سجل وقت (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -1091,10 +1133,12 @@ class TimeEntryDeleteView(views.APIView):
 # TimeEntryReport View
 # =============================================
 
-class TimeEntryReportView(views.APIView):
+class TimeEntryReportView(PermissionRequiredMixin, views.APIView):
     """GET: تقرير الوقت لمشروع محدد (إجمالي الساعات لكل مستخدم وكل مهمة)."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'projects'
+    permission_action = 'view'
+
 
     def get(self, request):
         project_id = request.query_params.get('project_id')
@@ -1174,8 +1218,11 @@ class TimeEntryReportView(views.APIView):
 # ProjectContract Views
 # =============================================
 
-class ProjectContractListView(generics.ListCreateAPIView):
+class ProjectContractListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة العقود. POST: إنشاء عقد جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['contract_number', 'notes']
@@ -1187,10 +1234,6 @@ class ProjectContractListView(generics.ListCreateAPIView):
             return ProjectContractCreateUpdateSerializer
         return ProjectContractListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectContract.objects.select_related('project', 'customer')
@@ -1212,18 +1255,17 @@ class ProjectContractListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectContractDetailView(generics.RetrieveUpdateAPIView):
+class ProjectContractDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: تفاصيل العقد. PATCH: تحديث العقد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ProjectContractCreateUpdateSerializer
         return ProjectContractListSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [permissions.IsAdminUser()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProjectContract.objects.select_related('project', 'customer')
@@ -1240,10 +1282,12 @@ class ProjectContractDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class ProjectContractDeleteView(views.APIView):
+class ProjectContractDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف عقد (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -1261,8 +1305,11 @@ class ProjectContractDeleteView(views.APIView):
 # ProjectDocument Views
 # =============================================
 
-class ProjectDocumentListView(generics.ListCreateAPIView):
+class ProjectDocumentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: قائمة المستندات. POST: إنشاء مستند جديد."""
+
+    permission_module = 'projects'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title', 'description']
@@ -1274,10 +1321,6 @@ class ProjectDocumentListView(generics.ListCreateAPIView):
             return ProjectDocumentCreateSerializer
         return ProjectDocumentListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [permissions.IsAuthenticated()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = ProjectDocument.objects.select_related('project', 'uploaded_by')
@@ -1299,8 +1342,11 @@ class ProjectDocumentListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectDocumentDetailView(generics.RetrieveAPIView):
+class ProjectDocumentDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: تفاصيل المستند."""
+
+    permission_module = 'projects'
+    permission_action = 'view'
 
     serializer_class = ProjectDocumentListSerializer
 
@@ -1308,10 +1354,12 @@ class ProjectDocumentDetailView(generics.RetrieveAPIView):
         return ProjectDocument.objects.select_related('project', 'uploaded_by')
 
 
-class ProjectDocumentDeleteView(views.APIView):
+class ProjectDocumentDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف مستند (مدير فقط)."""
 
-    permission_classes = [permissions.IsAdminUser]
+    permission_module = 'projects'
+    permission_action = 'delete'
+
 
     def delete(self, request, pk):
         try:
@@ -1329,9 +1377,11 @@ class ProjectDocumentDeleteView(views.APIView):
 # EVM (Earned Value Management) View
 # =============================================
 
-class ProjectEVMView(views.APIView):
+class ProjectEVMView(PermissionRequiredMixin, views.APIView):
     """عرض التحليل بالقيمة المكتسبة (EVM) لمشروع محدد أو لجميع المشاريع"""
-    permission_classes = [permissions.IsAuthenticated]
+
+    permission_module = 'projects'
+    permission_action = 'view'
 
     def get(self, request, pk=None):
         if pk:

@@ -35,32 +35,17 @@ const CATEGORIES_MAP = {
 };
 
 const CATEGORY_KEYS = {
-  ar: {
-    getting_started: 'categoryGettingStarted',
-    sales: 'categorySales',
-    purchases: 'categoryPurchases',
-    accounting: 'categoryAccounting',
-    hr: 'categoryHr',
-    documents: 'categoryDocuments',
-    projects: 'categoryProjects',
-    reports: 'categoryReports',
-    settings: 'categorySettings',
-    advanced: 'categoryAdvanced',
-    troubleshooting: 'categoryTroubleshooting',
-  },
-  en: {
-    getting_started: 'Getting Started',
-    sales: 'Sales',
-    purchases: 'Purchases',
-    accounting: 'Accounting',
-    hr: 'Human Resources',
-    documents: 'Documents',
-    projects: 'Projects',
-    reports: 'Reports',
-    settings: 'Settings',
-    advanced: 'Advanced',
-    troubleshooting: 'Troubleshooting',
-  },
+  getting_started: 'categoryGettingStarted',
+  sales: 'categorySales',
+  purchases: 'categoryPurchases',
+  accounting: 'categoryAccounting',
+  hr: 'categoryHr',
+  documents: 'categoryDocuments',
+  projects: 'categoryProjects',
+  reports: 'categoryReports',
+  settings: 'categorySettings',
+  advanced: 'categoryAdvanced',
+  troubleshooting: 'categoryTroubleshooting',
 };
 
 export default function VideoInstructionsPage() {
@@ -120,7 +105,9 @@ export default function VideoInstructionsPage() {
       });
       setUserProgress(progressMap);
     } catch (err) {
-      console.error('Error fetching videos:', err);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error fetching videos:', err);
+      }
     } finally {
       setLoading(false);
     }
@@ -136,7 +123,9 @@ export default function VideoInstructionsPage() {
       const commentsRes = await videoCommentsAPI.list(video.id);
       setComments(commentsRes.data.results || commentsRes.data || []);
     } catch (err) {
-      console.error('Error loading video details:', err);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Error loading video details:', err);
+      }
       setSelectedVideoDetail(video);
     }
   };
@@ -195,7 +184,7 @@ export default function VideoInstructionsPage() {
           likes_count: prev.likes_count + 1,
         }));
       }
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   // Add comment
@@ -216,7 +205,7 @@ export default function VideoInstructionsPage() {
     try {
       await videoCommentsAPI.delete(commentId);
       setComments(prev => prev.filter(c => c.id !== commentId));
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   // Delete video (admin)
@@ -255,9 +244,19 @@ export default function VideoInstructionsPage() {
     try {
       const formData = new FormData();
       Object.entries(uploadForm).forEach(([key, val]) => {
-        if (val !== null && val !== undefined) {
-          formData.append(key, val);
+        if (val === null || val === undefined) return;
+        if (key === 'tags') {
+          // tags is a JSONField — send as JSON array or skip if empty
+          if (val && typeof val === 'string' && val.trim()) {
+            formData.append(key, JSON.stringify(val.split(',').map(t => t.trim()).filter(Boolean)));
+          }
+          return;
         }
+        if (key === 'is_featured') {
+          formData.append(key, val ? 'true' : 'false');
+          return;
+        }
+        formData.append(key, val);
       });
       await videosAPI.create(formData);
       toast.success(t('videoCreated'));
@@ -292,8 +291,8 @@ export default function VideoInstructionsPage() {
 
   // Get category display name
   const getCategoryName = (catKey) => {
-    const keyMap = CATEGORY_KEYS[locale] || CATEGORY_KEYS.en;
-    return keyMap[catKey] || catKey;
+    const translationKey = CATEGORY_KEYS[catKey] || catKey;
+    return t(translationKey);
   };
 
   if (loading) {
@@ -607,7 +606,8 @@ export default function VideoInstructionsPage() {
                         src={`${youtubeUrl}?autoplay=1&rel=0`}
                         title={selectedVideo.title_ar}
                         className="w-full h-full"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        sandbox="allow-same-origin allow-scripts allow-presentation allow-forms"
+                        allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
                     );
@@ -641,7 +641,7 @@ export default function VideoInstructionsPage() {
                   return (
                     <div className="w-full h-full flex flex-col items-center justify-center text-gray-500 bg-gray-900">
                       <AlertCircle className="w-12 h-12 mb-2" />
-                      <p>No video source available</p>
+                      <p>{t('vid_noSource')}</p>
                     </div>
                   );
                 })()}
@@ -720,7 +720,7 @@ export default function VideoInstructionsPage() {
                         navigator.share({ title: selectedVideo.title_ar, url: window.location.href });
                       } else {
                         navigator.clipboard.writeText(window.location.href);
-                        toast.success(locale === 'ar' ? 'تم نسخ الرابط' : 'Link copied');
+                        toast.success(t('vid_linkCopied'));
                       }
                     }}
                     className="flex items-center gap-1.5 px-4 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-riadah-50 dark:hover:bg-riadah-900/20 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-accent-500 transition-all"
@@ -748,7 +748,7 @@ export default function VideoInstructionsPage() {
               {/* Add comment */}
               <div className="flex gap-3 mb-6">
                 <div className="w-8 h-8 rounded-full bg-gradient-to-br from-riadah-300 to-riadah-500 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
-                  {user?.first_name?.[0] || user?.username?.[0] || 'م'}
+                  {user?.first_name?.[0] || user?.username?.[0] || t('vid_defaultAvatar')}
                 </div>
                 <div className="flex-1 flex gap-2">
                   <input
@@ -776,7 +776,7 @@ export default function VideoInstructionsPage() {
                   {comments.map(comment => (
                     <div key={comment.id} className="flex gap-3 group">
                       <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-600 flex items-center justify-center text-xs font-bold text-gray-600 dark:text-gray-300 flex-shrink-0">
-                        {(comment.user_name || comment.user_username || 'م')[0]}
+                        {(comment.user_name || comment.user_username || t('vid_defaultAvatar'))[0]}
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
@@ -864,7 +864,7 @@ export default function VideoInstructionsPage() {
             <form onSubmit={handleUpload} className="p-6 space-y-4">
               {/* Title Arabic */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoTitle')} (عربي)</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoTitle')} ({t('vid_inArabic')})</label>
                 <input
                   type="text"
                   required
@@ -875,7 +875,7 @@ export default function VideoInstructionsPage() {
               </div>
               {/* Title English */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoTitle')} (English)</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoTitle')} ({t('vid_inEnglish')})</label>
                 <input
                   type="text"
                   value={uploadForm.title_en}
@@ -886,7 +886,7 @@ export default function VideoInstructionsPage() {
               </div>
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoDescription')} (عربي)</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoDescription')} ({t('vid_inArabic')})</label>
                 <textarea
                   rows={3}
                   value={uploadForm.description_ar}
@@ -936,7 +936,7 @@ export default function VideoInstructionsPage() {
               </div>
               {/* Duration */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoDuration')} ({locale === 'ar' ? 'بالثواني' : 'in seconds'})</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('videoDuration')} ({t('vid_inSeconds')})</label>
                 <input
                   type="number"
                   min="0"
@@ -952,7 +952,7 @@ export default function VideoInstructionsPage() {
                   type="text"
                   value={uploadForm.tags}
                   onChange={(e) => setUploadForm(prev => ({ ...prev, tags: e.target.value }))}
-                  placeholder={locale === 'ar' ? 'مفصولة بفواصل: مخزون, منتجات, رصيد' : 'comma separated: inventory, products, balance'}
+                  placeholder={t('vid_tagsPlaceholder')}
                   className="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none text-gray-900 dark:text-white"
                 />
               </div>

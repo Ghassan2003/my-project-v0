@@ -8,6 +8,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
+import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../api';
 import { Eye, EyeOff, Loader2, Building2, UserPlus, ShieldAlert, ArrowLeft, CheckCircle, User, Mail, Phone, Lock, Crown, Users, MailOpen, ShieldCheck, Package } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -37,6 +38,7 @@ const permissionIcons = {
 
 export default function RegisterPage() {
   const { t, isRTL, isDark } = useI18n();
+  const { restoreSession } = useAuth();
   const navigate = useNavigate();
 
   const [registrationAvailable, setRegistrationAvailable] = useState(true);
@@ -80,7 +82,7 @@ export default function RegisterPage() {
     if (!formData.username.trim()) newErrors.username = t('usernameRequired');
     if (!formData.email.trim()) newErrors.email = t('required');
     if (!formData.password) newErrors.password = t('passwordRequired');
-    else if (formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters';
+    else if (formData.password.length < 8) newErrors.password = t('passwordMinLength');
     if (!formData.password_confirm) newErrors.password_confirm = t('required');
     else if (formData.password !== formData.password_confirm) newErrors.password_confirm = t('passwordMismatch');
     setErrors(newErrors);
@@ -101,9 +103,9 @@ export default function RegisterPage() {
       const { access, refresh } = response.data;
       localStorage.setItem('access_token', access);
       localStorage.setItem('refresh_token', refresh);
-      setSuccess(true);
       toast.success(t('registerSuccess'));
-      setTimeout(() => navigate('/dashboard'), 2000);
+      restoreSession();
+      navigate('/dashboard', { replace: true });
     } catch (error) {
       const errorData = error.response?.data;
       let errorMsg = t('error');

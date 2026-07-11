@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useI18n } from '../i18n/I18nContext';
+import { useTheme } from '../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
 import { salesAPI, dashboardAPI, invoicingAPI, crmAPI, notificationsAPI } from '../api';
 import {
@@ -70,7 +71,7 @@ export default function SalesDashboard() {
   const [liveData, setLiveData] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  const isDark = document.documentElement.classList.contains('dark');
+  const isDark = useTheme().theme === 'dark';
 
   const fmt = useCallback((val) =>
     Number(val || 0).toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
@@ -156,16 +157,16 @@ export default function SalesDashboard() {
 
   const crmPipelineData = useMemo(() => {
     return [
-      { name: t('activeLeads') || 'عملاء محتملون نشط', value: crmStats.active_leads || 0 },
-      { name: t('wonDeals') || 'صفقات رابحة', value: crmStats.won_leads || 0 },
+      { name: t('activeLeads'), value: crmStats.active_leads || 0 },
+      { name: t('wonDeals'), value: crmStats.won_leads || 0 },
     ].filter(s => s.value > 0);
   }, [crmStats, t]);
 
   const invoicingStatusData = useMemo(() => {
     return [
-      { name: t('paid') || 'مدفوعة', value: invoicingStats.total_paid || 0 },
-      { name: t('unpaid') || 'غير مدفوعة', value: invoicingStats.total_unpaid || 0 },
-      { name: t('overdue') || 'متأخرة', value: invoicingStats.total_overdue || 0 },
+      { name: t('paid'), value: invoicingStats.total_paid || 0 },
+      { name: t('unpaid'), value: invoicingStats.total_unpaid || 0 },
+      { name: t('overdue'), value: invoicingStats.total_overdue || 0 },
     ].filter(s => s.value > 0);
   }, [invoicingStats, t]);
 
@@ -174,7 +175,7 @@ export default function SalesDashboard() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -233,12 +234,12 @@ export default function SalesDashboard() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalProducts') || 'إجمالي الطلبات', value: ss.total_orders ?? 0, icon: ShoppingCart, color: 'blue', sub: `${ss.confirmed_orders ?? 0} ${t('confirmedOrders')}`, path: '/orders' },
-    { title: t('totalSales') || 'إجمالي المبيعات', value: `${fmt(ss.total_sales)} ${cur}`, icon: DollarSign, color: 'green', sub: ss.this_month_sales > 0 ? `${t('thisMonth')}: ${fmt(ss.this_month_sales)} ${cur}` : '-', path: '/orders' },
-    { title: t('confirmedOrders') || 'الطلبات المؤكدة', value: ss.confirmed_orders ?? 0, icon: Check, color: 'teal', sub: `${t('of')} ${ss.total_orders ?? 0} ${t('total')}`, path: '/orders' },
-    { title: t('todaySales') || 'مبيعات اليوم', value: `${fmt(ss.today_sales)} ${cur}`, icon: TrendingUp, color: 'yellow', sub: t('today'), path: '/orders' },
-    { title: t('unpaidInvoices') || 'فواتير غير مدفوعة', value: fmt(inv.total_unpaid || 0), icon: Receipt, color: 'red', sub: `${t('total')}: ${fmt(inv.total_invoices || 0)}`, path: '/invoices' },
-    { title: t('activeLeads') || 'عملاء محتملون نشط', value: crm.active_leads ?? 0, icon: Users, color: 'violet', sub: `${t('pipeline')}: ${fmt(crm.total_pipeline_value || 0)} ${cur}`, path: '/crm/leads' },
+    { title: t('totalProducts'), value: ss.total_orders ?? 0, icon: ShoppingCart, color: 'blue', sub: `${ss.confirmed_orders ?? 0} ${t('confirmedOrders')}`, path: '/orders' },
+    { title: t('totalSales'), value: `${fmt(ss.total_sales)} ${cur}`, icon: DollarSign, color: 'green', sub: ss.this_month_sales > 0 ? `${t('thisMonth')}: ${fmt(ss.this_month_sales)} ${cur}` : '-', path: '/orders' },
+    { title: t('confirmedOrders'), value: ss.confirmed_orders ?? 0, icon: Check, color: 'teal', sub: `${t('of')} ${ss.total_orders ?? 0} ${t('total')}`, path: '/orders' },
+    { title: t('todaySales'), value: `${fmt(ss.today_sales)} ${cur}`, icon: TrendingUp, color: 'yellow', sub: t('today'), path: '/orders' },
+    { title: t('unpaidInvoices'), value: fmt(inv.total_unpaid || 0), icon: Receipt, color: 'red', sub: `${t('total')}: ${fmt(inv.total_invoices || 0)}`, path: '/invoices' },
+    { title: t('activeLeads'), value: crm.active_leads ?? 0, icon: Users, color: 'violet', sub: `${t('pipeline')}: ${fmt(crm.total_pipeline_value || 0)} ${cur}`, path: '/crm/leads' },
   ];
 
   return (
@@ -248,7 +249,7 @@ export default function SalesDashboard() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-              {t('salesDashboard') || 'لوحة تحكم المبيعات'}
+              {t('salesDashboard')}
               {/* Live indicator */}
               <span className="relative flex items-center justify-center" title={`${t('liveStats')} - ${t('lastUpdated')}: ${formatLastUpdated()}`}>
                 <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-green-400 opacity-75 animate-ping" />
@@ -256,7 +257,7 @@ export default function SalesDashboard() {
               </span>
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('salesDashboard') || 'نظرة شاملة على المبيعات والإيرادات'}
+              {t('salesOverview')}
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
               <span className="text-xs">{t('lastUpdated')}: {formatLastUpdated()}</span>
             </p>
@@ -286,7 +287,7 @@ export default function SalesDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
-            title: t('ordersToday') || 'طلبات اليوم',
+            title: t('ordersToday'),
             value: ld.orders_today ?? ss.total_orders ?? 0,
             icon: ShoppingCart,
             color: '#FF6600',
@@ -295,7 +296,7 @@ export default function SalesDashboard() {
             path: '/orders',
           },
           {
-            title: t('revenueThisMonth') || 'إيرادات الشهر',
+            title: t('revenueThisMonth'),
             value: `${fmt(ld.revenue_this_month ?? ss.this_month_sales ?? 0)} ${cur}`,
             icon: DollarSign,
             color: '#10b981',
@@ -304,7 +305,7 @@ export default function SalesDashboard() {
             path: '/reports',
           },
           {
-            title: t('pendingOrders') || 'طلبات معلقة',
+            title: t('pendingOrders'),
             value: ss.pending_orders ?? ld.pending_orders ?? 0,
             icon: Clock,
             color: '#ef4444',
@@ -313,7 +314,7 @@ export default function SalesDashboard() {
             path: '/orders',
           },
           {
-            title: t('crmPipeline') || 'خط أنابيب المبيعات',
+            title: t('crmPipeline'),
             value: `${fmt(crm.total_pipeline_value || 0)} ${cur}`,
             icon: TrendingUp,
             color: '#3b82f6',
@@ -447,7 +448,7 @@ export default function SalesDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* CRM Pipeline Donut */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('crmPipeline') || 'خط أنابيب المبيعات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('crmPipeline')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -467,10 +468,10 @@ export default function SalesDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {[
-                { label: t('activeLeads') || 'عملاء محتملون نشط', value: crm.active_leads || 0, color: '#3b82f6' },
-                { label: t('wonDeals') || 'صفقات رابحة', value: crm.won_leads || 0, color: '#10b981' },
-                { label: t('totalContacts') || 'إجمالي جهات الاتصال', value: crm.total_contacts || 0, color: '#8b5cf6' },
-                { label: t('totalLeads') || 'إجمالي العملاء المحتملين', value: crm.total_leads || 0, color: '#f59e0b' },
+                { label: t('activeLeads'), value: crm.active_leads || 0, color: '#3b82f6' },
+                { label: t('wonDeals'), value: crm.won_leads || 0, color: '#10b981' },
+                { label: t('totalContacts'), value: crm.total_contacts || 0, color: '#8b5cf6' },
+                { label: t('totalLeads'), value: crm.total_leads || 0, color: '#f59e0b' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -480,7 +481,7 @@ export default function SalesDashboard() {
               ))}
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">{t('pipeline') || 'خط الأنابيب'}</span>
+                  <span className="text-xs text-gray-500">{t('pipeline')}</span>
                   <span className="font-bold text-sm text-gray-900 dark:text-gray-100" dir="ltr">{fmt(crm.total_pipeline_value || 0)} {cur}</span>
                 </div>
               </div>
@@ -490,7 +491,7 @@ export default function SalesDashboard() {
 
         {/* Invoicing Status Donut */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('invoicingStatus') || 'حالة الفواتير'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('invoicingStatus')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -510,10 +511,10 @@ export default function SalesDashboard() {
             </div>
             <div className="space-y-3 text-sm flex-1 min-w-0">
               {[
-                { label: t('totalRevenue') || 'إجمالي الإيرادات', value: fmt(inv.total_revenue || 0), color: '#10b981' },
-                { label: t('totalInvoices') || 'إجمالي الفواتير', value: inv.total_invoices || 0, color: '#3b82f6' },
-                { label: t('unpaid') || 'غير مدفوعة', value: inv.total_unpaid || 0, color: '#f59e0b' },
-                { label: t('overdue') || 'متأخرة', value: inv.total_overdue || 0, color: '#ef4444' },
+                { label: t('totalRevenue'), value: fmt(inv.total_revenue || 0), color: '#10b981' },
+                { label: t('totalInvoices'), value: inv.total_invoices || 0, color: '#3b82f6' },
+                { label: t('unpaid'), value: inv.total_unpaid || 0, color: '#f59e0b' },
+                { label: t('overdue'), value: inv.total_overdue || 0, color: '#ef4444' },
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
@@ -529,10 +530,10 @@ export default function SalesDashboard() {
       {/* ── Quick Summary Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('totalRevenue') || 'إجمالي الإيرادات', value: inv.total_revenue || 0, color: 'green', icon: DollarSign },
-          { label: t('unpaidInvoices') || 'فواتير غير مدفوعة', value: inv.total_unpaid || 0, color: 'red', icon: Receipt },
-          { label: t('totalContacts') || 'جهات الاتصال', value: crm.total_contacts || 0, color: 'blue', icon: Users },
-          { label: t('wonDeals') || 'صفقات رابحة', value: crm.won_leads || 0, color: 'emerald', icon: ArrowUpRight },
+          { label: t('totalRevenue'), value: inv.total_revenue || 0, color: 'green', icon: DollarSign },
+          { label: t('unpaidInvoices'), value: inv.total_unpaid || 0, color: 'red', icon: Receipt },
+          { label: t('totalContacts'), value: crm.total_contacts || 0, color: 'blue', icon: Users },
+          { label: t('wonDeals'), value: crm.won_leads || 0, color: 'emerald', icon: ArrowUpRight },
         ].map((item, i) => {
           const colorClasses = {
             green: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300',
@@ -579,7 +580,7 @@ export default function SalesDashboard() {
               })}
             </div>
           ) : (
-            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-sm">{t('noRecentOrders') || 'لا توجد طلبات حديثة'}</div>
+            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-sm">{t('noRecentOrders')}</div>
           )}
         </div>
 
@@ -607,21 +608,21 @@ export default function SalesDashboard() {
               ))}
             </div>
           ) : (
-            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-sm">{t('noNotifications') || 'لا توجد إشعارات'}</div>
+            <div className="p-8 text-center text-gray-400 dark:text-gray-500 text-sm">{t('noNotifications')}</div>
           )}
         </div>
 
         {/* Quick Actions */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('quickActions') || 'إجراءات سريعة'}</h3>
+            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('quickActions')}</h3>
           </div>
           <div className="p-4 grid grid-cols-2 gap-2">
             {[
-              { title: t('salesOrders') || 'أوامر البيع', icon: ShoppingCart, path: '/orders', color: 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' },
-              { title: t('customers') || 'العملاء', icon: Users, path: '/customers', color: 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' },
-              { title: t('invoicing') || 'الفوترة', icon: Receipt, path: '/invoices', color: 'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400' },
-              { title: t('crm') || 'إدارة العملاء', icon: Users, path: '/crm/leads', color: 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' },
+              { title: t('salesOrders'), icon: ShoppingCart, path: '/orders', color: 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' },
+              { title: t('customers'), icon: Users, path: '/customers', color: 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' },
+              { title: t('invoicing'), icon: Receipt, path: '/invoices', color: 'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400' },
+              { title: t('crm'), icon: Users, path: '/crm/leads', color: 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' },
             ].map((action, i) => {
               const Icon = action.icon;
               return (

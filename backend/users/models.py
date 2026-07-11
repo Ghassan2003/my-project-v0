@@ -1,3 +1,5 @@
+import logging
+
 """
 Custom User model with role-based access control.
 Roles: admin, sales, accountant, hr, purchasing, project_manager
@@ -5,9 +7,14 @@ Includes: 2FA (TOTP), Password Policy, Granular Permissions
 """
 
 from django.contrib.auth.models import AbstractUser, UserManager as BaseUserManager
+from django.contrib.auth.hashers import make_password, check_password as django_check_password
+from django.core.signing import Signer
 from django.db import models
+import hashlib
 import pyotp
 import secrets
+
+logger = logging.getLogger(__name__)
 
 
 class UserManager(BaseUserManager):
@@ -144,35 +151,60 @@ class User(AbstractUser):
 
     @property
     def is_password_expired(self):
-        """Check if password has expired based on system policy (90 days)."""
+        """Check if password has expired based on system policy."""
         if not self.password_changed_at:
             return False
         from django.utils import timezone
         from datetime import timedelta
-        expiry_days = 90
+        try:
+            expiry_days = int(SystemSetting.get('password_expiry_days', '90'))
+        except (ValueError, TypeError, AttributeError):
+            expiry_days = 90
         return timezone.now() > self.password_changed_at + timedelta(days=expiry_days)
 
     @property
     def days_until_password_expiry(self):
         """Days remaining until password expires."""
         if not self.password_changed_at:
-            return 90
+            try:
+                return int(SystemSetting.get('password_expiry_days', '90'))
+            except (ValueError, TypeError, AttributeError):
+                return 90
         from django.utils import timezone
         from datetime import timedelta
-        expiry_days = 90
+        try:
+            expiry_days = int(SystemSetting.get('password_expiry_days', '90'))
+        except (ValueError, TypeError, AttributeError):
+            expiry_days = 90
         remaining = (self.password_changed_at + timedelta(days=expiry_days)) - timezone.now()
         return max(0, remaining.days)
+
+    def set_totp_secret(self, secret):
+        """Encrypt TOTP secret before storing."""
+        signer = Signer()
+        self.totp_secret = signer.sign(secret)
+
+    def get_totp_secret(self):
+        """Decrypt TOTP secret for verification."""
+        if not self.totp_secret:
+            return None
+        signer = Signer()
+        try:
+            return signer.unsign(self.totp_secret)
+        except Exception as e:
+            logger.warning('TOTP secret decryption failed (user_id=%s): %s', self.id, e)
+            return None  # Force 2FA re-setup instead of using potentially tampered value
 
     def generate_totp_secret(self):
         """Generate a new TOTP secret for 2FA."""
         secret = pyotp.random_base32()
-        self.totp_secret = secret
+        self.set_totp_secret(secret)
         self.save(update_fields=['totp_secret'])
         return secret
 
     def get_totp_uri(self, secret=None):
         """Get otpauth:// URI for QR code generation."""
-        s = secret or self.totp_secret
+        s = secret or self.get_totp_secret()
         if not s:
             return ''
         totp = pyotp.TOTP(s)
@@ -183,16 +215,18 @@ class User(AbstractUser):
 
     def verify_totp(self, code):
         """Verify a TOTP code."""
-        if not self.totp_secret:
+        secret = self.get_totp_secret()
+        if not secret:
             return False
-        totp = pyotp.TOTP(self.totp_secret)
+        totp = pyotp.TOTP(secret)
         return totp.verify(code, valid_window=1)
 
     def verify_backup_code(self, code):
         """Verify and consume a backup code."""
+        code_hash = hashlib.sha256(code.encode()).hexdigest()
         codes = self.two_factor_backup_codes or []
-        if code in codes:
-            codes.remove(code)
+        if code_hash in codes:
+            codes.remove(code_hash)
             self.two_factor_backup_codes = codes
             self.save(update_fields=['two_factor_backup_codes'])
             return True
@@ -200,10 +234,10 @@ class User(AbstractUser):
 
     def generate_backup_codes(self, count=10):
         """Generate backup codes for 2FA."""
-        codes = [secrets.token_hex(4).upper() for _ in range(count)]
-        self.two_factor_backup_codes = codes
+        raw_codes = [secrets.token_hex(4).upper() for _ in range(count)]
+        self.two_factor_backup_codes = [hashlib.sha256(c.encode()).hexdigest() for c in raw_codes]
         self.save(update_fields=['two_factor_backup_codes'])
-        return codes
+        return raw_codes
 
     def record_password_change(self, raw_password=None):
         """Record a password change for history and policy tracking."""
@@ -213,9 +247,7 @@ class User(AbstractUser):
         # Save password hash to history (keep last 5)
         history = list(self.password_history or [])
         if raw_password:
-            # Store a hash for comparison, not the raw password
-            import hashlib
-            pw_hash = hashlib.sha256(raw_password.encode()).hexdigest()
+            pw_hash = make_password(raw_password)
             history.append(pw_hash)
             history = history[-5:]  # Keep only last 5
         self.password_history = history
@@ -223,9 +255,10 @@ class User(AbstractUser):
 
     def is_password_in_history(self, raw_password):
         """Check if a password was recently used."""
-        import hashlib
-        pw_hash = hashlib.sha256(raw_password.encode()).hexdigest()
-        return pw_hash in (self.password_history or [])
+        for old_hash in (self.password_history or []):
+            if django_check_password(raw_password, old_hash):
+                return True
+        return False
 
 
 class Permission(models.Model):
@@ -250,6 +283,14 @@ class Permission(models.Model):
         ('payroll', 'الرواتب والأجور'),
         ('payments', 'المدفوعات'),
         ('videos', 'الفيديوهات التعليمية'),
+        ('tenders', 'المناقصات'),
+        ('importexport', 'الاستيراد والتصدير'),
+        ('equipmaint', 'صيانة المعدات'),
+        ('analytics', 'التحليلات'),
+        ('chatbot', 'المساعد الذكي'),
+        ('startup_finance', 'تمويل الريادة'),
+        ('warehouse', 'المستودعات'),
+        ('crm', 'إدارة العلاقات'),
     )
 
     ACTION_CHOICES = (
@@ -347,7 +388,6 @@ class Invitation(models.Model):
     )
 
     email = models.EmailField(
-        unique=True,
         verbose_name='البريد الإلكتروني',
     )
     role = models.CharField(

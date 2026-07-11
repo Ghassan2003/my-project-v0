@@ -13,10 +13,9 @@ export function useWebSocket(path = 'notifications/') {
   const connect = useCallback(() => {
     if (!isAuthenticated || !user) return;
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.host;
+    const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8000';
     const token = localStorage.getItem('access_token');
-    const wsUrl = `${protocol}//${host}/ws/${path}`;
+    const wsUrl = `${wsBaseUrl}/ws/${path}`;
 
     try {
       const ws = new WebSocket(wsUrl);
@@ -24,8 +23,10 @@ export function useWebSocket(path = 'notifications/') {
       ws.onopen = () => {
         setIsConnected(true);
         reconnectAttemptsRef.current = 0;
-        // Send auth token after connection
-        ws.send(JSON.stringify({ type: 'auth', token }));
+        // Send auth token via first message instead of URL query parameter
+        if (token) {
+          ws.send(JSON.stringify({ type: 'auth', token }));
+        }
       };
 
       ws.onmessage = (event) => {
@@ -33,7 +34,9 @@ export function useWebSocket(path = 'notifications/') {
           const data = JSON.parse(event.data);
           setLastMessage(data);
         } catch (e) {
-          console.error('WS parse error:', e);
+          if (process.env.NODE_ENV === 'development') {
+            console.error('WS parse error:', e);
+          }
         }
       };
 
@@ -53,7 +56,9 @@ export function useWebSocket(path = 'notifications/') {
 
       wsRef.current = ws;
     } catch (e) {
-      console.error('WS connection error:', e);
+      if (process.env.NODE_ENV === 'development') {
+        console.error('WS connection error:', e);
+      }
     }
   }, [isAuthenticated, user, path]);
 

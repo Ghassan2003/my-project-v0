@@ -26,20 +26,20 @@ import {
 
 /* ── Pipeline stages ── */
 const PIPELINE_STAGES = [
-  { key: 'lead',        label: 'عميل محتمل',  color: '#6366f1', bg: 'bg-indigo-100 dark:bg-indigo-900/30', text: 'text-indigo-700 dark:text-indigo-400' },
-  { key: 'qualified',   label: 'مؤهل',        color: '#3b82f6', bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400' },
-  { key: 'proposal',    label: 'عرض سعر',     color: '#8b5cf6', bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-purple-700 dark:text-purple-400' },
-  { key: 'negotiation', label: 'تفاوض',       color: '#f59e0b', bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400' },
-  { key: 'closed_won',  label: 'رابح',        color: '#10b981', bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400' },
-  { key: 'closed_lost', label: 'خاسر',        color: '#ef4444', bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400' },
+  { key: 'lead',        lk: 'crmpipe_stageLead',  color: '#6366f1', bg: 'bg-indigo-100 dark:bg-indigo-900/30', text: 'text-indigo-700 dark:text-indigo-400' },
+  { key: 'qualified',   lk: 'crmpipe_stageQualified',        color: '#3b82f6', bg: 'bg-blue-100 dark:bg-blue-900/30', text: 'text-blue-700 dark:text-blue-400' },
+  { key: 'proposal',    lk: 'crmpipe_stageProposal',     color: '#8b5cf6', bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-purple-700 dark:text-purple-400' },
+  { key: 'negotiation', lk: 'crmpipe_stageNegotiation',       color: '#f59e0b', bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400' },
+  { key: 'closed_won',  lk: 'crmpipe_stageClosedWon',        color: '#10b981', bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400' },
+  { key: 'closed_lost', lk: 'crmpipe_stageClosedLost',        color: '#ef4444', bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400' },
 ];
 
 const ACTIVITY_TYPES = [
-  { key: 'call',    label: 'مكالمة',   icon: Phone,          color: 'text-green-500',    bg: 'bg-green-100 dark:bg-green-900/30' },
-  { key: 'email',   label: 'بريد',     icon: Mail,           color: 'text-blue-500',     bg: 'bg-blue-100 dark:bg-blue-900/30' },
-  { key: 'meeting', label: 'اجتماع',   icon: UsersIcon,      color: 'text-purple-500',   bg: 'bg-purple-100 dark:bg-purple-900/30' },
-  { key: 'task',    label: 'مهمة',     icon: ClipboardList,  color: 'text-amber-500',    bg: 'bg-amber-100 dark:bg-amber-900/30' },
-  { key: 'note',    label: 'ملاحظة',   icon: StickyNote,     color: 'text-gray-500',     bg: 'bg-gray-100 dark:bg-gray-700' },
+  { key: 'call',    lk: 'lead_actCall',   icon: Phone,          color: 'text-green-500',    bg: 'bg-green-100 dark:bg-green-900/30' },
+  { key: 'email',   lk: 'lead_actEmail',     icon: Mail,           color: 'text-blue-500',     bg: 'bg-blue-100 dark:bg-blue-900/30' },
+  { key: 'meeting', lk: 'lead_actMeeting',   icon: UsersIcon,      color: 'text-purple-500',   bg: 'bg-purple-100 dark:bg-purple-900/30' },
+  { key: 'task',    lk: 'lead_actTask',     icon: ClipboardList,  color: 'text-amber-500',    bg: 'bg-amber-100 dark:bg-amber-900/30' },
+  { key: 'note',    lk: 'lead_actNote',   icon: StickyNote,     color: 'text-gray-500',     bg: 'bg-gray-100 dark:bg-gray-700' },
 ];
 
 const Sp = () => (
@@ -52,7 +52,7 @@ const Sp = () => (
 export default function LeadDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
   const isDark = document.documentElement.classList.contains('dark');
 
@@ -84,7 +84,7 @@ export default function LeadDetailPage() {
       const res = await crmAPI.getLead(id);
       setLead(res.data);
     } catch {
-      toast.error('خطأ في تحميل بيانات الفرصة');
+      toast.error(t('lead_errLoad'));
       navigate('/crm/pipeline');
     } finally {
       setLoading(false);
@@ -110,17 +110,17 @@ export default function LeadDetailPage() {
   const handleAddActivity = async (e) => {
     e.preventDefault();
     if (!actForm.subject && !actForm.description) {
-      toast.error('يرجى إدخال الموضوع أو الوصف');
+      toast.error(t('lead_errEnterTitleOrDesc'));
       return;
     }
     setSaving(true);
     try {
       await crmAPI.completeLeadActivity(id, { ...actForm });
-      toast.success('تمت إضافة النشاط بنجاح');
+      toast.success(t('lead_activityAdded'));
       setActForm({ type: 'note', subject: '', description: '', scheduled_date: '' });
       fetchActivities();
     } catch {
-      toast.error('خطأ في إضافة النشاط');
+      toast.error(t('lead_errAddActivity'));
     } finally {
       setSaving(false);
     }
@@ -131,12 +131,12 @@ export default function LeadDetailPage() {
     if (!noteText.trim()) return;
     setNoteSaving(true);
     try {
-      await crmAPI.completeLeadActivity(id, { type: 'note', subject: 'ملاحظة', description: noteText });
-      toast.success('تمت إضافة الملاحظة بنجاح');
+      await crmAPI.completeLeadActivity(id, { type: 'note', subject: t('notes'), description: noteText });
+      toast.success(t('lead_noteAdded'));
       setNoteText('');
       fetchActivities();
     } catch {
-      toast.error('خطأ في إضافة الملاحظة');
+      toast.error(t('lead_errAddNote'));
     } finally {
       setNoteSaving(false);
     }
@@ -151,7 +151,7 @@ export default function LeadDetailPage() {
 
     const newIndex = currentIndex + direction;
     if (newIndex < 0 || newIndex >= PIPELINE_STAGES.length) {
-      toast.error('لا يمكن الانتقال إلى هذه المرحلة');
+      toast.error(t('lead_cantMove'));
       return;
     }
     const newStage = PIPELINE_STAGES[newIndex].key;
@@ -159,10 +159,10 @@ export default function LeadDetailPage() {
     setSaving(true);
     try {
       await crmAPI.changeLeadStatus(id, { status: newStage });
-      toast.success(`تم نقل الفرصة إلى "${PIPELINE_STAGES[newIndex].label}"`);
+      toast.success(`${t('lead_stageMoved')} "${t(PIPELINE_STAGES[newIndex].lk)}"`);
       setLead(prev => ({ ...prev, status: newStage }));
     } catch {
-      toast.error('خطأ في تغيير المرحلة');
+      toast.error(t('lead_errChangeStage'));
     } finally {
       setSaving(false);
     }
@@ -174,10 +174,10 @@ export default function LeadDetailPage() {
     setConverting(true);
     try {
       await crmAPI.convertLead(id);
-      toast.success('تم تحويل الفرصة إلى عميل بنجاح');
+      toast.success(t('lead_converted'));
       setLead(prev => ({ ...prev, is_converted: true }));
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'خطأ في تحويل الفرصة إلى عميل');
+      toast.error(err.response?.data?.detail || t('lead_errConvert'));
     } finally {
       setConverting(false);
     }
@@ -191,8 +191,8 @@ export default function LeadDetailPage() {
 
   /* ── Probability chart data ── */
   const probChartData = lead ? [
-    { name: 'القيمة', value: Number(lead.value) || 0, fill: '#3b82f6' },
-    { name: 'القيمة المتوقعة', value: Math.round((Number(lead.value) || 0) * ((Number(lead.probability) || 0) / 100)), fill: '#10b981' },
+    { name: t('crm_value'), value: Number(lead.value) || 0, fill: '#3b82f6' },
+    { name: t('crmpipe_expectedValue'), value: Math.round((Number(lead.value) || 0) * ((Number(lead.probability) || 0) / 100)), fill: '#10b981' },
   ] : [];
 
   /* ── Loading state ── */
@@ -200,7 +200,7 @@ export default function LeadDetailPage() {
     return (
       <div dir="rtl" className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-blue-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">جاري تحميل بيانات الفرصة...</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('lead_loading')}</p>
       </div>
     );
   }
@@ -209,9 +209,9 @@ export default function LeadDetailPage() {
     return (
       <div dir="rtl" className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <AlertCircle className="w-10 h-10 text-gray-400" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">لم يتم العثور على الفرصة</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('lead_notFound')}</p>
         <button onClick={() => navigate('/crm/pipeline')} className="text-blue-500 hover:text-blue-600 text-sm font-medium">
-          العودة إلى خط الأنابيب
+          {t('lead_backToPipeline')}
         </button>
       </div>
     );
@@ -222,7 +222,7 @@ export default function LeadDetailPage() {
       {/* ── Breadcrumb / Back ── */}
       <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
         <button onClick={() => navigate('/crm/pipeline')} className="hover:text-blue-500 transition-colors">
-          خط أنابيب المبيعات
+          {t('crmpipe_title')}
         </button>
         <ArrowLeft className="w-4 h-4 rotate-180" />
         <span className="text-gray-900 dark:text-gray-100 font-medium">{lead.title}</span>
@@ -235,11 +235,11 @@ export default function LeadDetailPage() {
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{lead.title}</h1>
               <span className={`px-3 py-1 rounded-full text-xs font-medium ${currentStageInfo.bg} ${currentStageInfo.text}`}>
-                {currentStageInfo.label}
+                {t(currentStageInfo.lk)}
               </span>
               {lead.is_converted && (
                 <span className="px-3 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
-                  تم التحويل
+                  {t('lead_convertedBadge')}
                 </span>
               )}
             </div>
@@ -262,14 +262,14 @@ export default function LeadDetailPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium disabled:opacity-50"
             >
               <ArrowRight className="w-4 h-4" />
-              المرحلة السابقة
+              {t('lead_prevStage')}
             </button>
             <button
               onClick={() => handleChangeStage(1)}
               disabled={!canMoveNext || saving}
               className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50"
             >
-              المرحلة التالية
+              {t('lead_nextStage')}
               <ArrowLeft className="w-4 h-4" />
             </button>
             {!lead.is_converted && (
@@ -279,7 +279,7 @@ export default function LeadDetailPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm font-medium disabled:opacity-50"
               >
                 <UserCheck className="w-4 h-4" />
-                {converting ? 'جاري التحويل...' : 'تحويل إلى عميل'}
+                {converting ? t('lead_converting') : t('lead_convertToCustomer')}
               </button>
             )}
           </div>
@@ -296,7 +296,7 @@ export default function LeadDetailPage() {
                 <span className={`text-[9px] font-medium ${
                   i === currentStageIndex ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'
                 }`}>
-                  {stage.label}
+                  {t(stage.lk)}
                 </span>
               </div>
             ))}
@@ -307,11 +307,11 @@ export default function LeadDetailPage() {
       {/* ── KPI Row ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">قيمة الفرصة</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('lead_oppValue')}</p>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100" dir="ltr">{fmt(lead.value)}</p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">الاحتمالية</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('crm_probability')}</p>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{lead.probability != null ? `${lead.probability}%` : '-'}</p>
           <div className="mt-2 h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
             <div
@@ -323,13 +323,13 @@ export default function LeadDetailPage() {
           </div>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">القيمة المتوقعة</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('crmpipe_expectedValue')}</p>
           <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400" dir="ltr">
             {fmt((Number(lead.value) || 0) * ((Number(lead.probability) || 0) / 100))}
           </p>
         </div>
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">تاريخ الإغلاق المتوقع</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('lead_expectedClose')}</p>
           <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{lead.expected_close_date || '-'}</p>
         </div>
       </div>
@@ -341,9 +341,9 @@ export default function LeadDetailPage() {
           {/* ── Tabs ── */}
           <div className="flex gap-2 bg-white dark:bg-gray-800 rounded-xl p-1.5 shadow-sm border border-gray-100 dark:border-gray-700">
             {[
-              { key: 'activities', label: 'سجل النشاطات', icon: MessageSquare },
-              { key: 'notes', label: 'الملاحظات', icon: StickyNote },
-              { key: 'chart', label: 'التحليل', icon: TrendingUp },
+              { key: 'activities', lk: 'lead_activityLog', icon: MessageSquare },
+              { key: 'notes', lk: 'lead_tabNotes', icon: StickyNote },
+              { key: 'chart', lk: 'lead_tabAnalysis', icon: TrendingUp },
             ].map(tab => {
               const Icon = tab.icon;
               return (
@@ -357,7 +357,7 @@ export default function LeadDetailPage() {
                   }`}
                 >
                   <Icon className="w-4 h-4" />
-                  {tab.label}
+                  {t(tab.lk)}
                 </button>
               );
             })}
@@ -369,43 +369,43 @@ export default function LeadDetailPage() {
               {/* Add Activity Form */}
               <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
                 <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> إضافة نشاط
+                  <Plus className="w-4 h-4" /> {t('lead_addActivity')}
                 </h3>
                 <form onSubmit={handleAddActivity} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">النوع</label>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t('type')}</label>
                       <select value={actForm.type} onChange={e => setActForm({ ...actForm, type: e.target.value })}
                         className={`${ic} bg-white dark:bg-gray-700`}>
                         {ACTIVITY_TYPES.map(t => (
-                          <option key={t.key} value={t.key}>{t.label}</option>
+                          <option key={t.key} value={t.key}>{t(t.lk)}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">الموعد</label>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t('lead_schedule')}</label>
                       <input type="datetime-local" value={actForm.scheduled_date}
                         onChange={e => setActForm({ ...actForm, scheduled_date: e.target.value })} className={ic} />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">الموضوع</label>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t('crm_titleCol')}</label>
                     <input type="text" value={actForm.subject}
                       onChange={e => setActForm({ ...actForm, subject: e.target.value })}
-                      placeholder="موضوع النشاط" className={ic} />
+                      placeholder={t('lead_activitySubjectPh')} className={ic} />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">الوصف</label>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t('description')}</label>
                     <textarea value={actForm.description}
                       onChange={e => setActForm({ ...actForm, description: e.target.value })}
-                      placeholder="وصف النشاط..." rows={3}
+                      placeholder={t('lead_activityDescPh')} rows={3}
                       className={`${ic} resize-none`} />
                   </div>
                   <div className="flex justify-end">
                     <button type="submit" disabled={saving}
                       className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50">
                       {saving ? <Sp /> : <Send className="w-4 h-4" />}
-                      إضافة
+                      {t('add')}
                     </button>
                   </div>
                 </form>
@@ -414,14 +414,14 @@ export default function LeadDetailPage() {
               {/* Activity Timeline */}
               <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
                 <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">سجل النشاطات</h3>
+                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t('lead_activityLog')}</h3>
                 </div>
                 {actLoading ? (
-                  <div className="p-8 text-center text-gray-400 flex items-center justify-center gap-2"><Sp /> جاري التحميل...</div>
+                  <div className="p-8 text-center text-gray-400 flex items-center justify-center gap-2"><Sp /> {t('loading')}</div>
                 ) : activities.length === 0 ? (
                   <div className="p-8 text-center">
                     <MessageSquare className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                    <p className="text-sm text-gray-500 dark:text-gray-400">لا توجد نشاطات مسجلة</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('lead_noActivities')}</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-50 dark:divide-gray-700/50 max-h-96 overflow-y-auto">
@@ -437,7 +437,7 @@ export default function LeadDetailPage() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between">
                                 <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                  {act.subject || typeInfo.label}
+                                  {act.subject || t(typeInfo.lk)}
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                   {act.is_completed && (
@@ -473,13 +473,13 @@ export default function LeadDetailPage() {
             <div className="space-y-4">
               <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
                 <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                  <StickyNote className="w-4 h-4" /> إضافة ملاحظة
+                  <StickyNote className="w-4 h-4" /> {t('lead_addNote')}
                 </h3>
                 <div className="space-y-3">
                   <textarea
                     value={noteText}
                     onChange={e => setNoteText(e.target.value)}
-                    placeholder="اكتب ملاحظتك هنا..."
+                    placeholder={t('lead_notePh')}
                     rows={4}
                     className={`${ic} resize-none`}
                   />
@@ -490,7 +490,7 @@ export default function LeadDetailPage() {
                       className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-50"
                     >
                       {noteSaving ? <Sp /> : <Send className="w-4 h-4" />}
-                      حفظ الملاحظة
+                      {t('lead_saveNote')}
                     </button>
                   </div>
                 </div>
@@ -499,12 +499,12 @@ export default function LeadDetailPage() {
               {/* Notes List (filtered from activities) */}
               <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
                 <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
-                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">جميع الملاحظات</h3>
+                  <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t('lead_allNotes')}</h3>
                 </div>
                 {activities.filter(a => a.type === 'note').length === 0 ? (
                   <div className="p-8 text-center">
                     <StickyNote className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                    <p className="text-sm text-gray-500 dark:text-gray-400">لا توجد ملاحظات</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{t('lead_noNotes')}</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-50 dark:divide-gray-700/50 max-h-96 overflow-y-auto">
@@ -537,7 +537,7 @@ export default function LeadDetailPage() {
           {/* ── Chart Tab ── */}
           {activeTab === 'chart' && (
             <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">تحليل القيمة والاحتمالية</h3>
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('lead_valueAnalysisTitle')}</h3>
               <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={probChartData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
@@ -552,7 +552,7 @@ export default function LeadDetailPage() {
                         fontSize: '12px',
                         color: isDark ? '#e5e7eb' : '#1f2937',
                       }}
-                      formatter={(value) => `${fmt(value)} ر.س`}
+                      formatter={(value) => `${fmt(value)} ${t('crmpipe_currency')}`}
                     />
                     <Bar dataKey="value" radius={[8, 8, 0, 0]} animationDuration={800}>
                       {probChartData.map((entry, i) => (
@@ -564,13 +564,13 @@ export default function LeadDetailPage() {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-4">
                 <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-center">
-                  <p className="text-xs text-blue-600 dark:text-blue-400 mb-1">القيمة الإجمالية</p>
-                  <p className="text-lg font-bold text-blue-700 dark:text-blue-300" dir="ltr">{fmt(lead.value)} ر.س</p>
+                  <p className="text-xs text-blue-600 dark:text-blue-400 mb-1">{t('lead_totalValue')}</p>
+                  <p className="text-lg font-bold text-blue-700 dark:text-blue-300" dir="ltr">{fmt(lead.value)} {t('crmpipe_currency')}</p>
                 </div>
                 <div className="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-3 text-center">
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400 mb-1">القيمة المتوقعة</p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 mb-1">{t('crmpipe_expectedValue')}</p>
                   <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
-                    {fmt((Number(lead.value) || 0) * ((Number(lead.probability) || 0) / 100))} ر.س
+                    {fmt((Number(lead.value) || 0) * ((Number(lead.probability) || 0) / 100))} {t('crmpipe_currency')}
                   </p>
                 </div>
               </div>
@@ -584,19 +584,19 @@ export default function LeadDetailPage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
             <div className="px-4 py-3 bg-gradient-to-l from-blue-600 to-indigo-600 text-white">
               <h3 className="text-sm font-semibold flex items-center gap-2">
-                <User className="w-4 h-4" /> معلومات جهة الاتصال
+                <User className="w-4 h-4" /> {t('crmpipe_contactInfo')}
               </h3>
             </div>
             <div className="p-4 space-y-3">
               {[
-                { icon: User, label: 'الاسم', value: lead.contact_name },
-                { icon: Mail, label: 'البريد', value: lead.contact_email },
-                { icon: Phone, label: 'الهاتف', value: lead.contact_phone },
-                { icon: Building2, label: 'الشركة', value: lead.company },
-                { icon: Target, label: 'المصدر', value: lead.source },
-                { icon: Calendar, label: 'تاريخ الإنشاء', value: lead.created_at ? lead.created_at.slice(0, 10) : null },
-                { icon: Calendar, label: 'تاريخ الإغلاق', value: lead.expected_close_date },
-                { icon: UsersIcon, label: 'المسؤول', value: lead.assigned_to_name },
+                { icon: User, lk: 'name', value: lead.contact_name },
+                { icon: Mail, lk: 'email', value: lead.contact_email },
+                { icon: Phone, lk: 'phone', value: lead.contact_phone },
+                { icon: Building2, lk: 'crm_company', value: lead.company },
+                { icon: Target, lk: 'crm_source', value: lead.source },
+                { icon: Calendar, lk: 'lead_createdAt', value: lead.created_at ? lead.created_at.slice(0, 10) : null },
+                { icon: Calendar, lk: 'lead_closeDate', value: lead.expected_close_date },
+                { icon: UsersIcon, lk: 'crmticket_colAssignee', value: lead.assigned_to_name },
               ].map((item, i) => {
                 const Icon = item.icon;
                 return (
@@ -605,7 +605,7 @@ export default function LeadDetailPage() {
                       <Icon className="w-4 h-4 text-gray-400" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] text-gray-400 dark:text-gray-500">{item.label}</p>
+                      <p className="text-[10px] text-gray-400 dark:text-gray-500">{t(item.lk)}</p>
                       <p className="text-sm text-gray-900 dark:text-gray-100 truncate" dir={item.icon === Mail || item.icon === Phone ? 'ltr' : 'rtl'}>
                         {item.value || '-'}
                       </p>
@@ -618,7 +618,7 @@ export default function LeadDetailPage() {
 
           {/* Pipeline Stage Quick View */}
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4">
-            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">مراحل الخط</h3>
+            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('lead_pipelineStages')}</h3>
             <div className="space-y-2">
               {PIPELINE_STAGES.map((stage, i) => (
                 <div
@@ -635,7 +635,7 @@ export default function LeadDetailPage() {
                       ? stage.text
                       : i <= currentStageIndex ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400 dark:text-gray-500'
                   }`}>
-                    {stage.label}
+                    {t(stage.lk)}
                   </span>
                   {stage.key === (lead.status || lead.stage) && (
                     <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mr-auto" />
@@ -649,7 +649,7 @@ export default function LeadDetailPage() {
           {lead.description && (
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4">
               <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2">
-                <FileText className="w-4 h-4" /> الوصف
+                <FileText className="w-4 h-4" /> {t('description')}
               </h3>
               <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{lead.description}</p>
             </div>

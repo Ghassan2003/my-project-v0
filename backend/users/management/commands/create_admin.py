@@ -1,9 +1,10 @@
 """
 Management command to create a default admin user for initial setup.
-Usage: python manage.py create_admin
+Usage: python manage.py create_admin [--username USERNAME] [--email EMAIL]
 """
 
-from django.core.management.base import BaseCommand
+import getpass
+from django.core.management.base import BaseCommand, CommandError
 from users.models import User
 
 
@@ -19,21 +20,25 @@ class Command(BaseCommand):
             '--email', type=str, default='admin@erp-system.com',
             help='Admin email (default: admin@erp-system.com)'
         )
-        parser.add_argument(
-            '--password', type=str, default='admin123',
-            help='Admin password (default: admin123)'
-        )
 
     def handle(self, *args, **options):
         username = options['username']
         email = options['email']
-        password = options['password']
 
         if User.objects.filter(username=username).exists():
             self.stdout.write(
                 self.style.WARNING(f'User "{username}" already exists. Skipping.')
             )
             return
+
+        password = getpass.getpass('Password: ')
+        password_confirm = getpass.getpass('Password (again): ')
+
+        if password != password_confirm:
+            raise CommandError('Passwords do not match!')
+
+        if len(password) < 8:
+            raise CommandError('Password must be at least 8 characters.')
 
         user = User.objects.create_superuser(
             username=username,
@@ -43,11 +48,11 @@ class Command(BaseCommand):
             first_name='مدير',
             last_name='النظام',
         )
+        user.record_password_change(password)
         self.stdout.write(
             self.style.SUCCESS(
                 f'Admin user created successfully!\n'
                 f'  Username: {username}\n'
-                f'  Email: {email}\n'
-                f'  Password: {password}'
+                f'  Email: {email}'
             )
         )

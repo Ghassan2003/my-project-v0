@@ -200,11 +200,6 @@ class MaintenanceWorkOrderCreateSerializer(serializers.ModelSerializer):
             'description', 'assigned_to',
         )
 
-    def validate_work_order_number(self, value):
-        if MaintenanceWorkOrder.objects.filter(work_order_number=value).exists():
-            raise serializers.ValidationError('رقم أمر العمل موجود مسبقاً')
-        return value
-
 
 class MaintenanceWorkOrderApproveSerializer(serializers.Serializer):
     """Serializer for approving work orders."""

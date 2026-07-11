@@ -3,7 +3,13 @@
  * Login once and reuse the session across all tests for speed.
  */
 
-const { test: setup, expect } = require('@playwright/test');
+import { test as setup, expect, chromium } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // ─── Authentication Helpers ────────────────────────────────────────────
 
@@ -40,7 +46,6 @@ async function authenticate(page, username = 'admin', password = 'admin123') {
  * Save authentication state to a file for reuse.
  */
 async function globalSetup() {
-  const { chromium } = require('@playwright/test');
   const browser = await chromium.launch();
   const context = await browser.newContext({ locale: 'ar' });
   const page = await context.newPage();
@@ -63,10 +68,6 @@ async function globalSetup() {
  * Project-specific setup to create storage state before tests.
  */
 async function setupAuthState() {
-  const { chromium } = require('@playwright/test');
-  const fs = require('fs');
-  const path = require('path');
-
   const authDir = path.join(__dirname, '.auth');
   if (!fs.existsSync(authDir)) {
     fs.mkdirSync(authDir, { recursive: true });
@@ -78,11 +79,11 @@ async function setupAuthState() {
 
   try {
     await authenticate(page);
-    await context.storageState({ path: path.join(authDir, 'admin.json' });
+    await context.storageState({ path: path.join(authDir, 'admin.json') });
   } catch (error) {
     console.warn(`⚠️ Warning: Could not save auth state: ${error.message}`);
     // Create minimal state so tests using it fail gracefully
-    await context.storageState({ path: path.join(authDir, 'admin.json' });
+    await context.storageState({ path: path.join(authDir, 'admin.json') });
   } finally {
     await browser.close();
   }
@@ -104,7 +105,7 @@ async function loginAs(page, username = 'admin', password = 'admin123') {
 
   // Handle potential 2FA screen - if present, skip
   try {
-    await page.waitForSelector('text=المصادقة الثنائية', { timeout: 3000 });
+    await expect(page.getByText('المصادقة الثنائية').first()).toBeVisible({ timeout: 3000 });
     // 2FA is required - tests using this should handle it
     console.warn('⚠️ 2FA is enabled for this user. Tests may need adjustment.');
   } catch {
@@ -137,7 +138,7 @@ async function waitForApiSettle(page, timeout = 5000) {
 }
 
 // Export for use in test files
-module.exports = {
+export {
   authenticate,
   loginAs,
   clearAuth,

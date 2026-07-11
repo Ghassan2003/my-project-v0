@@ -1,13 +1,17 @@
+import logging
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import models
+from django.db import models, IntegrityError, transaction as db_transaction
 from django.utils import timezone
 
-from sales.models import SalesOrder, Customer
-from purchases.models import Supplier
-# InvoiceItem.product FK removed (inventory module not available)
-# from inventory.models import Product
-from users.models import User
+logger = logging.getLogger(__name__)
+
+from django.contrib.auth import get_user_model
+User = get_user_model()
+
+# String references used in FK fields to avoid circular imports
+# from sales.models import SalesOrder, Customer
+# from purchases.models import Supplier
 
 
 class Invoice(models.Model):
@@ -38,15 +42,15 @@ class Invoice(models.Model):
     invoice_number = models.CharField(max_length=50, unique=True, verbose_name='رقم الفاتورة')
     invoice_type = models.CharField(max_length=20, choices=INVOICE_TYPE_CHOICES, verbose_name='نوع الفاتورة')
     sales_order = models.ForeignKey(
-        SalesOrder, on_delete=models.SET_NULL, null=True, blank=True,
+        'sales.SalesOrder', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='invoices', verbose_name='أمر البيع'
     )
     customer = models.ForeignKey(
-        Customer, on_delete=models.SET_NULL, null=True, blank=True,
+        'sales.Customer', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='invoices', verbose_name='العميل'
     )
     supplier = models.ForeignKey(
-        Supplier, on_delete=models.SET_NULL, null=True, blank=True,
+        'purchases.Supplier', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='invoices', verbose_name='المورد'
     )
     issue_date = models.DateField(verbose_name='تاريخ الإصدار')
@@ -70,7 +74,7 @@ class Invoice(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', verbose_name='الحالة')
 
     tax_number = models.CharField(max_length=30, blank=True, verbose_name='الرقم الضريبي (العميل/المورد)')
-    company_tax_number = models.CharField(max_length=30, default='300000000000003', verbose_name='الرقم الضريبي للشركة')
+    company_tax_number = models.CharField(max_length=30, default='', verbose_name='الرقم الضريبي للشركة')
 
     notes = models.TextField(blank=True, verbose_name='ملاحظات')
     terms_conditions = models.TextField(blank=True, verbose_name='الشروط والأحكام')
@@ -94,7 +98,37 @@ class Invoice(models.Model):
     def save(self, *args, **kwargs):
         # Auto-generate invoice number if blank
         if not self.invoice_number:
-            self.invoice_number = self._generate_invoice_number()
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.invoice_number = self._generate_invoice_number()
+                        # Compute totals inside the atomic block before saving
+                        if self.discount_type == 'percentage' and self.discount_value:
+                            self.discount_amount = (self.subtotal * self.discount_value / Decimal('100')).quantize(
+                                Decimal('0.01'), rounding=ROUND_HALF_UP
+                            )
+                        elif self.discount_type == 'fixed':
+                            self.discount_amount = self.discount_value
+                        else:
+                            self.discount_amount = Decimal('0')
+
+                        self.total_after_discount = (self.subtotal - self.discount_amount).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+
+                        self.vat_amount = (self.total_after_discount * self.vat_rate / Decimal('100')).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+
+                        self.total_amount = (self.total_after_discount + self.vat_amount).quantize(
+                            Decimal('0.01'), rounding=ROUND_HALF_UP
+                        )
+
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique Invoice number after 5 attempts")
 
         # Compute discount amount
         if self.discount_type == 'percentage' and self.discount_value:
@@ -132,9 +166,10 @@ class Invoice(models.Model):
     def _generate_invoice_number(self):
         today = timezone.now().strftime('%Y%m%d')
         prefix = 'INV'
+        # Lock the row with the highest invoice_number for today to prevent duplicates
         last_invoice = Invoice.objects.filter(
             invoice_number__startswith=f'{prefix}-{today}'
-        ).order_by('-invoice_number').first()
+        ).select_for_update().order_by('-invoice_number').first()
 
         if last_invoice:
             try:
@@ -148,9 +183,18 @@ class Invoice(models.Model):
         return f'{prefix}-{today}-{new_seq:04d}'
 
     def recalculate_totals(self):
-        """Recalculate subtotal from items and then compute all totals."""
-        from django.db.models import Sum, F
+        """Recalculate each item's computed fields, then aggregate and save invoice totals.
 
+        Uses skip_invoice_recalc=True on each InvoiceItem.save() to prevent
+        infinite recursion:  item.save() -> recalculate_totals() -> item.save() -> ...
+        """
+        # Re-save each item so its computed fields (subtotal, vat_amount, total)
+        # are refreshed (e.g. if unit_price or quantity changed outside .save()).
+        for item in self.items.all():
+            item.save(skip_invoice_recalc=True)
+
+        # Aggregate refreshed item totals
+        from django.db.models import Sum, F
         items_subtotal = self.items.aggregate(
             total=Sum(F('total'))
         )['total'] or Decimal('0')
@@ -228,11 +272,19 @@ class InvoiceItem(models.Model):
             Decimal('0.01'), rounding=ROUND_HALF_UP
         )
 
+        skip_recalc = kwargs.pop('skip_invoice_recalc', False)
         super().save(*args, **kwargs)
 
-        # Recalculate parent invoice totals
-        if self.invoice:
+        # Recalculate parent invoice totals (skip when called from Invoice.recalculate_totals)
+        if self.invoice_id and not skip_recalc:
             self.invoice.recalculate_totals()
+
+    def delete(self, *args, **kwargs):
+        invoice = self.invoice
+        super().delete(*args, **kwargs)
+        # Recalculate invoice totals after item deletion
+        if invoice and invoice.pk:
+            invoice.recalculate_totals()
 
 
 class Payment(models.Model):
@@ -273,24 +325,36 @@ class Payment(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.payment_number:
-            self.payment_number = self._generate_payment_number()
-        super().save(*args, **kwargs)
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.payment_number = self._generate_payment_number()
+                        super().save(*args, **kwargs)
+                        # Update invoice paid amount and payment status (row-locked inside atomic)
+                        self._update_invoice_payment()
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique Payment number after 5 attempts")
 
-        # Update invoice paid amount and payment status
-        self._update_invoice_payment()
+        with db_transaction.atomic():
+            super().save(*args, **kwargs)
+            # Update invoice paid amount and payment status
+            self._update_invoice_payment()
 
     def delete(self, *args, **kwargs):
-        # Reduce invoice paid amount before deleting
-        invoice = self.invoice
-        super().delete(*args, **kwargs)
-        self._reduce_invoice_payment(invoice)
+        with db_transaction.atomic():
+            invoice = Invoice.objects.select_for_update().get(pk=self.invoice_id)
+            super().delete(*args, **kwargs)
+            self._reduce_invoice_payment(invoice)
 
     def _generate_payment_number(self):
         today = timezone.now().strftime('%Y%m%d')
         prefix = 'PAY'
+        # Lock the row with the highest payment_number for today to prevent duplicates
         last_payment = Payment.objects.filter(
             payment_number__startswith=f'{prefix}-{today}'
-        ).order_by('-payment_number').first()
+        ).select_for_update().order_by('-payment_number').first()
 
         if last_payment:
             try:
@@ -304,9 +368,15 @@ class Payment(models.Model):
         return f'{prefix}-{today}-{new_seq:04d}'
 
     def _update_invoice_payment(self):
-        """Update invoice paid_amount and payment_status after a payment is created."""
-        invoice = self.invoice
+        """Update invoice paid_amount and payment_status after a payment is created.
+
+        IMPORTANT: The caller MUST wrap this call inside a ``db_transaction.atomic()``
+        block so that the invoice row is properly locked and the update is atomic.
+        """
         from django.db.models import Sum
+
+        # Re-fetch the invoice with a row-level lock to prevent concurrent payment updates
+        invoice = Invoice.objects.select_for_update().get(pk=self.invoice_id)
         total_paid = invoice.payments.aggregate(
             total=Sum('amount')
         )['total'] or Decimal('0')
@@ -314,11 +384,11 @@ class Payment(models.Model):
 
         if invoice.paid_amount >= invoice.total_amount:
             invoice.payment_status = 'paid'
-            if invoice.status not in ('cancelled',):
+            if invoice.status != 'cancelled':
                 invoice.status = 'paid'
         elif invoice.paid_amount > Decimal('0'):
             invoice.payment_status = 'partially_paid'
-            if invoice.status not in ('cancelled',):
+            if invoice.status != 'cancelled':
                 invoice.status = 'partially_paid'
         else:
             invoice.payment_status = 'unpaid'
@@ -326,8 +396,13 @@ class Payment(models.Model):
         invoice.save(update_fields=['paid_amount', 'payment_status', 'status', 'updated_at'])
 
     def _reduce_invoice_payment(self, invoice):
-        """Reduce invoice paid_amount after a payment is deleted."""
+        """Reduce invoice paid_amount after a payment is deleted.
+
+        IMPORTANT: The caller MUST pass an invoice instance that was fetched with
+        ``select_for_update()`` inside an ``atomic()`` block.
+        """
         from django.db.models import Sum
+        # Re-aggregate from DB (the payment is already deleted)
         total_paid = invoice.payments.aggregate(
             total=Sum('amount')
         )['total'] or Decimal('0')
@@ -335,11 +410,11 @@ class Payment(models.Model):
 
         if invoice.paid_amount >= invoice.total_amount:
             invoice.payment_status = 'paid'
-            if invoice.status not in ('cancelled',):
+            if invoice.status != 'cancelled':
                 invoice.status = 'paid'
         elif invoice.paid_amount > Decimal('0'):
             invoice.payment_status = 'partially_paid'
-            if invoice.status not in ('cancelled',):
+            if invoice.status != 'cancelled':
                 invoice.status = 'partially_paid'
         else:
             invoice.payment_status = 'unpaid'

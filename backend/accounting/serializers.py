@@ -47,7 +47,7 @@ class AccountDetailSerializer(AccountListSerializer):
         )
 
     def get_children(self, obj):
-        children = obj.children.filter(is_active=True)
+        children = obj.children.all()
         return AccountListSerializer(children, many=True).data
 
 
@@ -63,6 +63,31 @@ class AccountCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('رمز الحساب موجود مسبقاً')
         return value
 
+    def validate_parent(self, value):
+        if value is None:
+            return value
+        if hasattr(self, 'instance') and self.instance and value.pk == self.instance.pk:
+            raise serializers.ValidationError('لا يمكن أن يكون الحساب أباً لنفسه')
+        seen = set()
+        current = value
+        while current is not None:
+            if hasattr(self, 'instance') and self.instance and current.pk == self.instance.pk:
+                raise serializers.ValidationError('يوجد مرجع دائري في التسلسل الهرمي للحسابات')
+            if current.pk in seen:
+                raise serializers.ValidationError('يوجد مرجع دائري في التسلسل الهرمي للحسابات')
+            seen.add(current.pk)
+            current = current.parent if hasattr(current, 'parent') else None
+        return value
+
+    def validate(self, attrs):
+        parent = attrs.get('parent')
+        account_type = attrs.get('account_type')
+        if parent and account_type and parent.account_type != account_type:
+            raise serializers.ValidationError(
+                {'account_type': 'نوع الحساب يجب أن يطابق الحساب الأب (%s)' % parent.get_account_type_display()}
+            )
+        return attrs
+
 
 class AccountUpdateSerializer(serializers.ModelSerializer):
     """Serializer for updating account info."""
@@ -70,6 +95,21 @@ class AccountUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Account
         fields = ('name', 'name_en', 'parent', 'description', 'is_active')
+
+    def validate(self, attrs):
+        parent = attrs.get('parent')
+        # For update, fall back to instance fields if not in attrs
+        if parent is None and hasattr(self, 'instance') and self.instance:
+            parent = self.instance.parent
+        # account_type is not in update fields, get from instance
+        account_type = None
+        if hasattr(self, 'instance') and self.instance:
+            account_type = self.instance.account_type
+        if parent and account_type and parent.account_type != account_type:
+            raise serializers.ValidationError(
+                {'parent': 'نوع الحساب يجب أن يطابق الحساب الأب (%s)' % parent.get_account_type_display()}
+            )
+        return attrs
 
 
 # =============================================
@@ -135,9 +175,15 @@ class JournalEntryListSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'entry_number', 'created_at')
 
     def get_total_debit(self, obj):
+        annotated = getattr(obj, '_annotated_total_debit', None)
+        if annotated is not None:
+            return annotated
         return sum(t.amount for t in obj.transactions.all() if t.transaction_type == 'debit')
 
     def get_total_credit(self, obj):
+        annotated = getattr(obj, '_annotated_total_credit', None)
+        if annotated is not None:
+            return annotated
         return sum(t.amount for t in obj.transactions.all() if t.transaction_type == 'credit')
 
 

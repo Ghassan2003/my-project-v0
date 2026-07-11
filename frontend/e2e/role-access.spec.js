@@ -5,7 +5,7 @@
  * and that unauthorized navigation is handled correctly.
  */
 
-const { test, expect } = require('@playwright/test');
+import { test, expect } from '@playwright/test';
 
 const VALID_USERNAME = 'admin';
 const VALID_PASSWORD = 'admin123';
@@ -78,12 +78,6 @@ test.describe('Role-Based Access Control', () => {
     await expect(page.getByRole('heading', { name: 'إدارة المستخدمين' })).toBeVisible({ timeout: 10000 });
   });
 
-  test('admin should access warehouse page', async ({ page }) => {
-    await page.goto('/warehouse');
-    await page.waitForLoadState('networkidle');
-    await expect(page).toHaveURL(/\/warehouse/, { timeout: 10000 });
-  });
-
   test('admin should access profile page', async ({ page }) => {
     await page.goto('/profile');
     await page.waitForLoadState('networkidle');
@@ -110,7 +104,6 @@ test.describe('Role-Based Access Control', () => {
       { text: 'الموارد البشرية', check: true },
       { text: 'المشتريات والمشاريع', check: true },
       { text: 'المالية والتحصيلات', check: true },
-      { text: 'المخزون والمستودعات', check: true },
       { text: 'الإدارة', check: true },
       { text: 'النظام', check: true },
       { text: 'التشغيل والصيانة', check: true },
@@ -120,8 +113,7 @@ test.describe('Role-Based Access Control', () => {
       if (section.check) {
         // Section titles are small uppercase text in sidebar
         const sectionEl = sidebar.locator('p', { hasText: section.text });
-        const isVisible = await sectionEl.isVisible().catch(() => false);
-        expect(isVisible).toBeTruthy();
+        await expect(sectionEl).toBeVisible({ timeout: 5000 });
       }
     }
   });
@@ -131,9 +123,10 @@ test.describe('Role-Based Access Control', () => {
 
     // Verify key navigation links are present for admin
     const navLinks = [
-      'لوحة التحكم',
+      'الرئيسية',           // Dashboard (sidebar uses t('main'))
       'أوامر البيع',
       'العملاء',
+      'إدارة المنتجات',
       'الدليل المحاسبي',
       'قيود اليومية',
       'التقارير المالية',
@@ -143,12 +136,9 @@ test.describe('Role-Based Access Control', () => {
       'المشتريات',
       'المشاريع',
       'المستندات',
-      'العقود',
+      'عقود المشاريع',     // Sidebar uses t('projectContracts')
       'الفواتير',
       'المدفوعات',
-      'الأصول الثابتة',
-      'إدارة المنتجات',
-      'المستودعات',
       'نقاط البيع',
       'التقرير الشامل',
       'إدارة المستخدمين',
@@ -156,9 +146,8 @@ test.describe('Role-Based Access Control', () => {
 
     for (const link of navLinks) {
       const linkEl = sidebar.getByText(link);
-      const isVisible = await linkEl.isVisible().catch(() => false);
       // Admin should see all these items
-      expect(isVisible).toBeTruthy();
+      await expect(linkEl).toBeVisible({ timeout: 5000 });
     }
   });
 

@@ -15,26 +15,26 @@ import { useI18n } from '../i18n/I18nContext';
 
 /* ─── الثوابت ─── */
 const TABS = [
-  { key: 'education', labelAr: 'تعليم', labelEn: 'Education', icon: GraduationCap },
-  { key: 'experience', labelAr: 'خبرة', labelEn: 'Experience', icon: Briefcase },
-  { key: 'skills', labelAr: 'مهارات', labelEn: 'Skills', icon: Code },
-  { key: 'languages', labelAr: 'لغات', labelEn: 'Languages', icon: Globe },
-  { key: 'certifications', labelAr: 'شهادات', labelEn: 'Certifications', icon: Award },
+  { key: 'education', labelKey: 'hrqual_tab_education', icon: GraduationCap },
+  { key: 'experience', labelKey: 'hrqual_tab_experience', icon: Briefcase },
+  { key: 'skills', labelKey: 'hrqual_tab_skills', icon: Code },
+  { key: 'languages', labelKey: 'hrqual_tab_languages', icon: Globe },
+  { key: 'certifications', labelKey: 'hrqual_tab_certifications', icon: Award },
 ];
 
 const SKILL_LEVELS = [
-  { value: 'beginner', labelAr: 'مبتدئ', labelEn: 'Beginner' },
-  { value: 'intermediate', labelAr: 'متوسط', labelEn: 'Intermediate' },
-  { value: 'advanced', labelAr: 'متقدم', labelEn: 'Advanced' },
-  { value: 'expert', labelAr: 'خبير', labelEn: 'Expert' },
+  { value: 'beginner', labelKey: 'hrqual_level_beginner' },
+  { value: 'intermediate', labelKey: 'hrqual_level_intermediate' },
+  { value: 'advanced', labelKey: 'hrqual_level_advanced' },
+  { value: 'expert', labelKey: 'hrqual_level_expert' },
 ];
 
 const LANGUAGE_PROFICIENCY = [
-  { value: 'basic', labelAr: 'أساسي', labelEn: 'Basic' },
-  { value: 'intermediate', labelAr: 'متوسط', labelEn: 'Intermediate' },
-  { value: 'advanced', labelAr: 'متقدم', labelEn: 'Advanced' },
-  { value: 'fluent', labelAr: 'متمكن', labelEn: 'Fluent' },
-  { value: 'native', labelAr: 'لغة أم', labelEn: 'Native' },
+  { value: 'basic', labelKey: 'hrqual_prof_basic' },
+  { value: 'intermediate', labelKey: 'hrqual_prof_intermediate' },
+  { value: 'advanced', labelKey: 'hrqual_prof_advanced' },
+  { value: 'fluent', labelKey: 'hrqual_prof_fluent' },
+  { value: 'native', labelKey: 'hrqual_prof_native' },
 ];
 
 const LEVEL_COLORS = {
@@ -48,11 +48,11 @@ const LEVEL_COLORS = {
 };
 
 const EMPTY_FORMS = {
-  education: { employee: '', institution: '', degree: '', field: '', start_date: '', end_date: '' },
-  experience: { employee: '', company: '', position: '', start_date: '', end_date: '', responsibilities: '' },
-  skills: { employee: '', name: '', level: 'intermediate', years_experience: '' },
+  education: { employee: '', institution: '', degree: '', major: '', graduation_date: '' },
+  experience: { employee: '', company_name: '', position: '', start_date: '', end_date: '', responsibilities: '' },
+  skills: { employee: '', skill_name: '', proficiency_level: 'intermediate', years_of_experience: '' },
   languages: { employee: '', language: '', proficiency: 'intermediate' },
-  certifications: { employee: '', name: '', issuing_body: '', issue_date: '', expiry_date: '', certificate_number: '' },
+  certifications: { employee: '', name: '', issuing_organization: '', issue_date: '', expiry_date: '', certificate_number: '' },
 };
 
 /* ─── Spinner ─── */
@@ -120,7 +120,7 @@ export default function HRQualificationsPage() {
       else if (activeTab === 'languages') setLanguages(data);
       else if (activeTab === 'certifications') setCertifications(data);
     } catch {
-      toast.error(t('errorLoadingData') || 'خطأ في تحميل البيانات');
+      toast.error(t('hrqual_error_loading'));
     } finally {
       setLoading(false);
     }
@@ -145,7 +145,7 @@ export default function HRQualificationsPage() {
   const getLevelLabel = (value) => {
     const all = [...SKILL_LEVELS, ...LANGUAGE_PROFICIENCY];
     const found = all.find((l) => l.value === value);
-    return found ? (locale === 'ar' ? found.labelAr : found.labelEn) : value;
+    return found ? t(found.labelKey) : value;
   };
 
   const filterBySearch = (items) => {
@@ -168,7 +168,7 @@ export default function HRQualificationsPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!form.employee) {
-      toast.error(t('selectEmployee') || 'يرجى اختيار موظف');
+      toast.error(t('selectEmployee'));
       return;
     }
     setSaving(true);
@@ -181,11 +181,11 @@ export default function HRQualificationsPage() {
         certifications: qualificationsAPI.addCertification,
       };
       await apiMap[activeTab](form);
-      toast.success(t('savedSuccessfully') || 'تم الحفظ بنجاح');
+      toast.success(t('hrqual_saved_success'));
       setShowCreateModal(false);
       fetchTabData();
     } catch {
-      toast.error(t('errorSavingData') || 'خطأ في حفظ البيانات');
+      toast.error(t('errorSavingData'));
     } finally {
       setSaving(false);
     }
@@ -200,22 +200,21 @@ export default function HRQualificationsPage() {
   // ──────────────────────── Render Table Rows ────────────────────────
 
   const renderEducationRows = (items) => items.length === 0 ? (
-    <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+    <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
   ) : items.map((item) => (
     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
       <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.institution || '-'}</td>
       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.degree || '-'}</td>
-      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.field || '-'}</td>
-      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.start_date || '-'}</td>
-      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.end_date || '-'}</td>
+      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.major || '-'}</td>
+      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.graduation_date || '-'}</td>
     </tr>
   ));
 
   const renderExperienceRows = (items) => items.length === 0 ? (
-    <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+    <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
   ) : items.map((item) => (
     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.company || '-'}</td>
+      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.company_name || '-'}</td>
       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.position || '-'}</td>
       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.start_date || '-'}</td>
       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.end_date || '-'}</td>
@@ -224,22 +223,22 @@ export default function HRQualificationsPage() {
   ));
 
   const renderSkillsRows = (items) => items.length === 0 ? (
-    <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+    <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
   ) : items.map((item) => (
     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.name || '-'}</td>
+      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.skill_name || '-'}</td>
       <td className="px-4 py-3">
-        <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${LEVEL_COLORS[item.level] || ''}`}>
-          {getLevelLabel(item.level)}
+        <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${LEVEL_COLORS[item.proficiency_level] || ''}`}>
+          {getLevelLabel(item.proficiency_level)}
         </span>
       </td>
-      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.years_experience ? Number(item.years_experience).toLocaleString(numLocale) : '-'}</td>
-      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{(locale === 'ar' ? 'سنة' : 'years')}</td>
+      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.years_of_experience ? Number(item.years_of_experience).toLocaleString(numLocale) : '-'}</td>
+      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{t('hrqual_years')}</td>
     </tr>
   ));
 
   const renderLanguagesRows = (items) => items.length === 0 ? (
-    <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+    <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
   ) : items.map((item) => (
     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
       <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.language || '-'}</td>
@@ -248,16 +247,16 @@ export default function HRQualificationsPage() {
           {getLevelLabel(item.proficiency)}
         </span>
       </td>
-      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{item.certificate || '-'}</td>
+      <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{item.certificate_name || '-'}</td>
     </tr>
   ));
 
   const renderCertificationsRows = (items) => items.length === 0 ? (
-    <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+    <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
   ) : items.map((item) => (
     <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
       <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.name || '-'}</td>
-      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.issuing_body || '-'}</td>
+      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.issuing_organization || '-'}</td>
       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.issue_date || '-'}</td>
       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-sm">{item.expiry_date || '-'}</td>
       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 font-mono text-xs">{item.certificate_number || '-'}</td>
@@ -268,24 +267,24 @@ export default function HRQualificationsPage() {
     switch (activeTab) {
       case 'education':
         return [
-          t('institution') || 'المؤسسة', t('degree') || 'الدرجة', t('field') || 'التخصص',
-          t('startDate') || 'تاريخ البداية', t('endDate') || 'تاريخ النهاية',
+          t('institution'), t('degree'), t('major'),
+          t('graduationDate'),
         ];
       case 'experience':
         return [
-          t('company') || 'الشركة', t('position') || 'المنصب',
-          t('startDate') || 'تاريخ البداية', t('endDate') || 'تاريخ النهاية',
-          t('responsibilities') || 'المهام',
+          t('hrqual_company'), t('position'),
+          t('startDate'), t('endDate'),
+          t('hrqual_responsibilities'),
         ];
       case 'skills':
-        return [t('skillName') || 'المهارة', t('level') || 'المستوى', t('yearsExperience') || 'سنوات الخبرة', ''];
+        return [t('skillName'), t('hrqual_level_label'), t('hrqual_years_of_experience'), ''];
       case 'languages':
-        return [t('language') || 'اللغة', t('proficiency') || 'الإتقان', t('certificate') || 'الشهادة'];
+        return [t('language'), t('proficiency'), t('hrqual_certificate')];
       case 'certifications':
         return [
-          t('certificateName') || 'اسم الشهادة', t('issuingBody') || 'الجهة المانحة',
-          t('issueDate') || 'تاريخ الإصدار', t('expiryDate') || 'تاريخ الانتهاء',
-          t('certificateNumber') || 'رقم الشهادة',
+          t('hrqual_cert_name'), t('issuingOrganization'),
+          t('hrqual_issue_date'), t('hrqual_expiry_date'),
+          t('certificateNumber'),
         ];
       default: return [];
     }
@@ -310,28 +309,22 @@ export default function HRQualificationsPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('institution') || 'المؤسسة'} *</label>
+              <label className={labelCls}>{t('institution')} *</label>
               <input type="text" value={form.institution} onChange={(e) => updateField('institution', e.target.value)} required className={inputCls} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('degree') || 'الدرجة'} *</label>
+                <label className={labelCls}>{t('degree')} *</label>
                 <input type="text" value={form.degree} onChange={(e) => updateField('degree', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('field') || 'التخصص'}</label>
-                <input type="text" value={form.field} onChange={(e) => updateField('field', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('major')}</label>
+                <input type="text" value={form.major} onChange={(e) => updateField('major', e.target.value)} className={inputCls} />
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className={labelCls}>{t('startDate') || 'تاريخ البداية'}</label>
-                <input type="date" value={form.start_date} onChange={(e) => updateField('start_date', e.target.value)} className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>{t('endDate') || 'تاريخ النهاية'}</label>
-                <input type="date" value={form.end_date} onChange={(e) => updateField('end_date', e.target.value)} className={inputCls} />
-              </div>
+            <div>
+              <label className={labelCls}>{t('graduationDate')}</label>
+              <input type="date" value={form.graduation_date} onChange={(e) => updateField('graduation_date', e.target.value)} className={inputCls} />
             </div>
           </div>
         );
@@ -340,26 +333,26 @@ export default function HRQualificationsPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('company') || 'الشركة'} *</label>
-                <input type="text" value={form.company} onChange={(e) => updateField('company', e.target.value)} required className={inputCls} />
+                <label className={labelCls}>{t('hrqual_company')} *</label>
+                <input type="text" value={form.company_name} onChange={(e) => updateField('company_name', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('position') || 'المنصب'} *</label>
+                <label className={labelCls}>{t('position')} *</label>
                 <input type="text" value={form.position} onChange={(e) => updateField('position', e.target.value)} required className={inputCls} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('startDate') || 'تاريخ البداية'}</label>
+                <label className={labelCls}>{t('startDate')}</label>
                 <input type="date" value={form.start_date} onChange={(e) => updateField('start_date', e.target.value)} className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('endDate') || 'تاريخ النهاية'}</label>
+                <label className={labelCls}>{t('endDate')}</label>
                 <input type="date" value={form.end_date} onChange={(e) => updateField('end_date', e.target.value)} className={inputCls} />
               </div>
             </div>
             <div>
-              <label className={labelCls}>{t('responsibilities') || 'المهام'}</label>
+              <label className={labelCls}>{t('hrqual_responsibilities')}</label>
               <textarea value={form.responsibilities} onChange={(e) => updateField('responsibilities', e.target.value)} rows={3}
                 className={`${inputCls} resize-none`} />
             </div>
@@ -369,21 +362,21 @@ export default function HRQualificationsPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('skillName') || 'اسم المهارة'} *</label>
-              <input type="text" value={form.name} onChange={(e) => updateField('name', e.target.value)} required className={inputCls} />
+              <label className={labelCls}>{t('skillName')} *</label>
+              <input type="text" value={form.skill_name} onChange={(e) => updateField('skill_name', e.target.value)} required className={inputCls} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('level') || 'المستوى'}</label>
-                <select value={form.level} onChange={(e) => updateField('level', e.target.value)} className={selectCls}>
+                <label className={labelCls}>{t('hrqual_level_label')}</label>
+                <select value={form.proficiency_level} onChange={(e) => updateField('proficiency_level', e.target.value)} className={selectCls}>
                   {SKILL_LEVELS.map((l) => (
-                    <option key={l.value} value={l.value}>{locale === 'ar' ? l.labelAr : l.labelEn}</option>
+                    <option key={l.value} value={l.value}>{t(l.labelKey)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className={labelCls}>{t('yearsExperience') || 'سنوات الخبرة'}</label>
-                <input type="number" min="0" value={form.years_experience} onChange={(e) => updateField('years_experience', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('hrqual_years_of_experience')}</label>
+                <input type="number" min="0" value={form.years_of_experience} onChange={(e) => updateField('years_of_experience', e.target.value)} className={inputCls} />
               </div>
             </div>
           </div>
@@ -392,14 +385,14 @@ export default function HRQualificationsPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('language') || 'اللغة'} *</label>
+              <label className={labelCls}>{t('language')} *</label>
               <input type="text" value={form.language} onChange={(e) => updateField('language', e.target.value)} required className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>{t('proficiency') || 'مستوى الإتقان'}</label>
+              <label className={labelCls}>{t('proficiency')}</label>
               <select value={form.proficiency} onChange={(e) => updateField('proficiency', e.target.value)} className={selectCls}>
                 {LANGUAGE_PROFICIENCY.map((l) => (
-                  <option key={l.value} value={l.value}>{locale === 'ar' ? l.labelAr : l.labelEn}</option>
+                  <option key={l.value} value={l.value}>{t(l.labelKey)}</option>
                 ))}
               </select>
             </div>
@@ -410,25 +403,25 @@ export default function HRQualificationsPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('certificateName') || 'اسم الشهادة'} *</label>
+                <label className={labelCls}>{t('hrqual_cert_name')} *</label>
                 <input type="text" value={form.name} onChange={(e) => updateField('name', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('issuingBody') || 'الجهة المانحة'}</label>
-                <input type="text" value={form.issuing_body} onChange={(e) => updateField('issuing_body', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('issuingOrganization')}</label>
+                <input type="text" value={form.issuing_organization} onChange={(e) => updateField('issuing_organization', e.target.value)} className={inputCls} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className={labelCls}>{t('issueDate') || 'تاريخ الإصدار'}</label>
+                <label className={labelCls}>{t('hrqual_issue_date')}</label>
                 <input type="date" value={form.issue_date} onChange={(e) => updateField('issue_date', e.target.value)} className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('expiryDate') || 'تاريخ الانتهاء'}</label>
+                <label className={labelCls}>{t('hrqual_expiry_date')}</label>
                 <input type="date" value={form.expiry_date} onChange={(e) => updateField('expiry_date', e.target.value)} className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('certificateNumber') || 'رقم الشهادة'}</label>
+                <label className={labelCls}>{t('certificateNumber')}</label>
                 <input type="text" value={form.certificate_number} onChange={(e) => updateField('certificate_number', e.target.value)} className={inputCls} />
               </div>
             </div>
@@ -449,8 +442,8 @@ export default function HRQualificationsPage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('qualifications') || 'المؤهلات'}</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('manageQualifications') || 'إدارة مؤهلات وخبرات الموظفين'}</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('qualifications')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('hrqual_manage_desc')}</p>
         </div>
       </div>
 
@@ -458,24 +451,24 @@ export default function HRQualificationsPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
         <div className="flex flex-col sm:flex-row gap-3 items-end">
           <div className="flex-1">
-            <label className={labelCls}>{t('selectEmployee') || 'اختر الموظف'} *</label>
+            <label className={labelCls}>{t('selectEmployee')} *</label>
             <select
               value={selectedEmployee}
               onChange={(e) => handleEmployeeChange(e.target.value)}
               className={selectCls}
             >
-              <option value="">{t('allEmployees') || 'جميع الموظفين'}</option>
+              <option value="">{t('hrqual_all_employees')}</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>{emp.full_name || emp.employee_number}</option>
               ))}
             </select>
           </div>
           <div className="flex-1">
-            <label className={labelCls}>{t('search') || 'بحث'}</label>
+            <label className={labelCls}>{t('search')}</label>
             <div className="relative">
               <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
               <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('search') || 'بحث...'}
+                placeholder={t('search')}
                 className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-riadah-500 focus:border-transparent outline-none" />
             </div>
           </div>
@@ -483,7 +476,7 @@ export default function HRQualificationsPage() {
             <button onClick={openCreateModal}
               className="flex items-center gap-2 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-600 transition-colors shadow-sm font-medium whitespace-nowrap">
               <Plus className="w-4 h-4" />
-              {t('addNew') || 'إضافة جديد'}
+              {t('hrqual_add_new')}
             </button>
           )}
         </div>
@@ -505,7 +498,7 @@ export default function HRQualificationsPage() {
               }`}
             >
               <Icon className="w-4 h-4" />
-              {locale === 'ar' ? tab.labelAr : tab.labelEn}
+              {t(tab.labelKey)}
             </button>
           );
         })}
@@ -516,11 +509,11 @@ export default function HRQualificationsPage() {
         {!selectedEmployee ? (
           <div className="flex flex-col items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
             <Users className="w-12 h-12" />
-            <p>{t('selectEmployeeFirst') || 'يرجى اختيار موظف لعرض المؤهلات'}</p>
+            <p>{t('hrqual_select_first')}</p>
           </div>
         ) : loading ? (
           <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-            <Spinner /><span>{t('loading') || 'جاري التحميل...'}</span>
+            <Spinner /><span>{t('loading')}</span>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -545,7 +538,7 @@ export default function HRQualificationsPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Plus className="w-5 h-5 text-riadah-500" />
-                {t('addNew') || 'إضافة جديد'} - {locale === 'ar' ? TABS.find((t) => t.key === activeTab)?.labelAr : TABS.find((t) => t.key === activeTab)?.labelEn}
+                {t('hrqual_add_new')} - {(() => { const tb = TABS.find((tb) => tb.key === activeTab); return tb ? t(tb.labelKey) : ''; })()}
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
@@ -555,9 +548,9 @@ export default function HRQualificationsPage() {
               {/* Employee selector in form if not pre-selected */}
               {!selectedEmployee && (
                 <div className="mb-4">
-                  <label className={labelCls}>{t('selectEmployee') || 'اختر الموظف'} *</label>
+                  <label className={labelCls}>{t('selectEmployee')} *</label>
                   <select value={form.employee} onChange={(e) => updateField('employee', e.target.value)} required className={selectCls}>
-                    <option value="">{t('selectEmployee') || 'اختر الموظف'}</option>
+                    <option value="">{t('selectEmployee')}</option>
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>{emp.full_name}</option>
                     ))}
@@ -568,11 +561,11 @@ export default function HRQualificationsPage() {
               <div className="flex gap-3 pt-4 mt-4 border-t dark:border-gray-700">
                 <button type="submit" disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-600 transition-colors disabled:opacity-50 font-medium flex items-center justify-center gap-2">
-                  {saving ? <><Spinner /> {t('saving') || 'جاري الحفظ...'}</> : t('create') || 'إنشاء'}
+                  {saving ? <><Spinner /> {t('saving')}</> : t('create')}
                 </button>
                 <button type="button" onClick={() => setShowCreateModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium">
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </form>

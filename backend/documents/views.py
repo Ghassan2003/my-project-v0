@@ -3,10 +3,12 @@ API views for the Documents module.
 Handles document upload, listing, detail, soft delete, and download URL retrieval.
 """
 
-from rest_framework import generics, status, permissions, filters, views
+from rest_framework import generics, status, filters, views
 from rest_framework.response import Response
 from django.db.models import Count, Q
 from django.conf import settings
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import DocumentCategory, Document
 from .serializers import (
@@ -18,15 +20,14 @@ from .serializers import (
     DocumentUpdateSerializer,
     DocumentDetailSerializer,
 )
-from users.permissions import IsAdmin
-
-
 # =============================================
 # DocumentCategory Views
 # =============================================
 
-class DocumentCategoryListView(generics.ListCreateAPIView):
+class DocumentCategoryListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List document categories. POST: Create category (admin only)."""
+    permission_module = 'documents'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'name_en']
@@ -37,11 +38,6 @@ class DocumentCategoryListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return DocumentCategoryCreateSerializer
         return DocumentCategoryListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return DocumentCategory.objects.all()
@@ -56,18 +52,15 @@ class DocumentCategoryListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class DocumentCategoryDetailView(generics.RetrieveUpdateAPIView):
+class DocumentCategoryDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Category details. PATCH: Update category (admin only)."""
+    permission_module = 'documents'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return DocumentCategoryCreateSerializer
         return DocumentCategoryDetailSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return DocumentCategory.objects.all()
@@ -88,8 +81,10 @@ class DocumentCategoryDetailView(generics.RetrieveUpdateAPIView):
 # Document Views
 # =============================================
 
-class DocumentListView(generics.ListAPIView):
+class DocumentListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List documents with filtering by module, category, date range, and search."""
+    permission_module = 'documents'
+    permission_action = 'view'
 
     serializer_class = DocumentListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -121,21 +116,23 @@ class DocumentListView(generics.ListAPIView):
         return queryset
 
 
-class DocumentDetailView(generics.RetrieveAPIView):
+class DocumentDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Retrieve detailed document information."""
+    permission_module = 'documents'
+    permission_action = 'view'
 
     serializer_class = DocumentDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return Document.objects.select_related('category', 'uploaded_by')
 
 
-class DocumentUploadView(generics.CreateAPIView):
+class DocumentUploadView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Upload a new document (any authenticated user)."""
+    permission_module = 'documents'
+    permission_action = 'create'
 
     serializer_class = DocumentUploadSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -147,10 +144,11 @@ class DocumentUploadView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class DocumentCategoryDeleteView(views.APIView):
+class DocumentCategoryDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Soft-delete a document category (admin only)."""
+    permission_module = 'documents'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -173,11 +171,12 @@ class DocumentCategoryDeleteView(views.APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class DocumentUpdateView(generics.UpdateAPIView):
+class DocumentUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PATCH: Update document metadata (title, description, category, module)."""
+    permission_module = 'documents'
+    permission_action = 'edit'
 
     serializer_class = DocumentUpdateSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return Document.objects.select_related('category', 'uploaded_by')
@@ -194,10 +193,11 @@ class DocumentUpdateView(generics.UpdateAPIView):
         })
 
 
-class DocumentDeleteView(views.APIView):
+class DocumentDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Soft-delete a document (admin or owner only)."""
+    permission_module = 'documents'
+    permission_action = 'delete'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, pk):
         try:
@@ -225,10 +225,11 @@ class DocumentDeleteView(views.APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class DocumentDownloadView(views.APIView):
+class DocumentDownloadView(PermissionRequiredMixin, views.APIView):
     """GET: Return the download URL for a document."""
+    permission_module = 'documents'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:

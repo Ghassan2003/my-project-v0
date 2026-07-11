@@ -5,13 +5,16 @@ TenderAwards, stats, and export.
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views,
+    generics, status, filters, views,
 )
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value
+from django.db import transaction as db_transaction
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.http import HttpResponse
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import (
     Tender,
@@ -38,17 +41,17 @@ from .serializers import (
     TenderAwardApproveSerializer,
     TenderStatsSerializer,
 )
-from users.permissions import IsAdmin
 
 
 # =============================================
 # Tender Views
 # =============================================
 
-class TenderStatsView(views.APIView):
+class TenderStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Tender statistics for dashboard."""
+    permission_module = 'tenders'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         stats = {
@@ -80,8 +83,10 @@ class TenderStatsView(views.APIView):
         return Response(serializer.data)
 
 
-class TenderListView(generics.ListCreateAPIView):
+class TenderListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List tenders. POST: Create tender (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title', 'tender_number', 'description']
@@ -93,13 +98,11 @@ class TenderListView(generics.ListCreateAPIView):
             return TenderCreateSerializer
         return TenderListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
-        queryset = Tender.objects.select_related('department', 'project', 'created_by')
+        queryset = Tender.objects.select_related('department', 'project', 'created_by').annotate(
+            bids_count=Count('bids'),
+            documents_count=Count('documents'),
+        )
         # Filter by status
         tender_status = self.request.query_params.get('status')
         if tender_status:
@@ -128,18 +131,15 @@ class TenderListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TenderDetailView(generics.RetrieveUpdateAPIView):
+class TenderDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Tender details. PATCH: Update tender (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return TenderUpdateSerializer
         return TenderDetailSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return Tender.objects.select_related('department', 'project', 'created_by')
@@ -156,10 +156,11 @@ class TenderDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class TenderDeleteView(views.APIView):
+class TenderDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete a tender (admin only)."""
+    permission_module = 'tenders'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -178,10 +179,11 @@ class TenderDeleteView(views.APIView):
         return Response({'message': 'تم حذف المناقصة بنجاح'})
 
 
-class TenderPublishView(views.APIView):
+class TenderPublishView(PermissionRequiredMixin, views.APIView):
     """POST: Publish a tender (admin only). Changes status to published."""
+    permission_module = 'tenders'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -206,7 +208,7 @@ class TenderPublishView(views.APIView):
 
         tender.status = 'published'
         tender.publish_date = timezone.now().date()
-        tender.save()
+        tender.save(update_fields=['status', 'publish_date', 'updated_at'])
 
         return Response({
             'message': 'تم نشر المناقصة بنجاح',
@@ -218,8 +220,10 @@ class TenderPublishView(views.APIView):
 # Tender Document Views
 # =============================================
 
-class TenderDocumentListView(generics.ListCreateAPIView):
+class TenderDocumentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List tender documents. POST: Upload tender document (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['title']
@@ -230,11 +234,6 @@ class TenderDocumentListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return TenderDocumentCreateSerializer
         return TenderDocumentListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = TenderDocument.objects.select_related('tender')
@@ -254,15 +253,12 @@ class TenderDocumentListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TenderDocumentDetailView(generics.RetrieveDestroyAPIView):
+class TenderDocumentDetailView(PermissionRequiredMixin, generics.RetrieveDestroyAPIView):
     """GET: Tender document details. DELETE: Delete tender document (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
 
     serializer_class = TenderDocumentListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'DELETE':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return TenderDocument.objects.select_related('tender')
@@ -272,8 +268,10 @@ class TenderDocumentDetailView(generics.RetrieveDestroyAPIView):
 # Tender Bid Views
 # =============================================
 
-class TenderBidListView(generics.ListCreateAPIView):
+class TenderBidListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List tender bids. POST: Create tender bid (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['bid_number', 'supplier__name']
@@ -285,13 +283,10 @@ class TenderBidListView(generics.ListCreateAPIView):
             return TenderBidCreateSerializer
         return TenderBidListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
-        queryset = TenderBid.objects.select_related('tender', 'supplier')
+        queryset = TenderBid.objects.select_related('tender', 'supplier').annotate(
+            evaluations_count=Count('evaluations'),
+        )
         # Filter by tender
         tender = self.request.query_params.get('tender')
         if tender:
@@ -316,18 +311,15 @@ class TenderBidListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TenderBidDetailView(generics.RetrieveUpdateAPIView):
+class TenderBidDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Tender bid details. PATCH: Update tender bid (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return TenderBidUpdateSerializer
         return TenderBidListSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return TenderBid.objects.select_related('tender', 'supplier')
@@ -344,10 +336,11 @@ class TenderBidDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class TenderBidDisqualifyView(views.APIView):
+class TenderBidDisqualifyView(PermissionRequiredMixin, views.APIView):
     """POST: Disqualify a tender bid (admin only)."""
+    permission_module = 'tenders'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -385,8 +378,10 @@ class TenderBidDisqualifyView(views.APIView):
 # Tender Evaluation Views
 # =============================================
 
-class TenderEvaluationListView(generics.ListCreateAPIView):
+class TenderEvaluationListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List tender evaluations. POST: Create tender evaluation (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['criterion']
@@ -397,11 +392,6 @@ class TenderEvaluationListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return TenderEvaluationCreateSerializer
         return TenderEvaluationListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = TenderEvaluation.objects.select_related('bid__supplier', 'bid__tender', 'evaluator')
@@ -421,18 +411,15 @@ class TenderEvaluationListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TenderEvaluationDetailView(generics.RetrieveUpdateDestroyAPIView):
+class TenderEvaluationDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """GET: Tender evaluation details. PATCH: Update. DELETE: Delete (admin only)."""
+    permission_module = 'tenders'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return TenderEvaluationUpdateSerializer
         return TenderEvaluationListSerializer
-
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH', 'DELETE'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return TenderEvaluation.objects.select_related('bid__supplier', 'bid__tender', 'evaluator')
@@ -458,15 +445,16 @@ class TenderEvaluationDetailView(generics.RetrieveUpdateDestroyAPIView):
 # Tender Award Views
 # =============================================
 
-class TenderAwardListView(generics.ListAPIView):
+class TenderAwardListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List tender awards."""
+    permission_module = 'tenders'
+    permission_action = 'view'
 
     serializer_class = TenderAwardListSerializer
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ['contract_value', 'status', 'created_at']
     ordering = ['-created_at']
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         queryset = TenderAward.objects.select_related(
@@ -483,11 +471,12 @@ class TenderAwardListView(generics.ListAPIView):
         return queryset
 
 
-class TenderAwardDetailView(generics.RetrieveAPIView):
+class TenderAwardDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Tender award details."""
+    permission_module = 'tenders'
+    permission_action = 'view'
 
     serializer_class = TenderAwardListSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return TenderAward.objects.select_related(
@@ -495,25 +484,28 @@ class TenderAwardDetailView(generics.RetrieveAPIView):
         )
 
 
-class TenderAwardCreateView(views.APIView):
+class TenderAwardCreateView(PermissionRequiredMixin, views.APIView):
     """POST: Create a tender award (admin only)."""
+    permission_module = 'tenders'
+    permission_action = 'create'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request):
         serializer = TenderAwardCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        award = serializer.save()
 
-        # Update tender status to awarded
-        tender = award.tender
-        tender.status = 'awarded'
-        tender.save()
+        with db_transaction.atomic():
+            award = serializer.save()
 
-        # Update bid status to selected
-        bid = award.bid
-        bid.status = 'selected'
-        bid.save()
+            # Update tender status to awarded
+            tender = award.tender
+            tender.status = 'awarded'
+            tender.save()
+
+            # Update bid status to selected
+            bid = award.bid
+            bid.status = 'selected'
+            bid.save()
 
         return Response({
             'message': 'تم إنشاء الترسية بنجاح',
@@ -521,10 +513,11 @@ class TenderAwardCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class TenderAwardApproveView(views.APIView):
+class TenderAwardApproveView(PermissionRequiredMixin, views.APIView):
     """POST: Approve or reject a tender award (admin only)."""
+    permission_module = 'tenders'
+    permission_action = 'approve'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -536,6 +529,9 @@ class TenderAwardApproveView(views.APIView):
                 {'error': 'الترسية غير موجودة'},
                 status=status.HTTP_404_NOT_FOUND,
             )
+
+        if award.tender.created_by_id == request.user.id:
+            return Response({'error': 'لا يمكنك الموافقة على مناقصتك الخاصة'}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = TenderAwardApproveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -549,27 +545,29 @@ class TenderAwardApproveView(views.APIView):
             )
 
         if action == 'approve':
-            award.status = 'approved'
-            award.approved_by = request.user
-            award.save()
+            with db_transaction.atomic():
+                award.status = 'approved'
+                award.approved_by = request.user
+                award.save()
 
             return Response({
                 'message': 'تمت الموافقة على الترسية',
                 'award': TenderAwardListSerializer(award).data,
             })
         else:
-            award.status = 'rejected'
-            award.approved_by = request.user
-            award.save()
+            with db_transaction.atomic():
+                award.status = 'rejected'
+                award.approved_by = request.user
+                award.save()
 
-            # Revert tender and bid statuses
-            tender = award.tender
-            tender.status = 'evaluation'
-            tender.save()
+                # Revert tender and bid statuses
+                tender = award.tender
+                tender.status = 'evaluation'
+                tender.save()
 
-            bid = award.bid
-            bid.status = 'submitted'
-            bid.save()
+                bid = award.bid
+                bid.status = 'submitted'
+                bid.save()
 
             return Response({
                 'message': 'تم رفض الترسية',
@@ -581,16 +579,19 @@ class TenderAwardApproveView(views.APIView):
 # Tender Export View
 # =============================================
 
-class TenderExportView(views.APIView):
+class TenderExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export tenders to Excel."""
+    permission_module = 'tenders'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel
 
         queryset = Tender.objects.select_related(
             'department', 'project', 'created_by'
+        ).annotate(
+            bids_count=Count('bids'),
         ).order_by('-created_at')
 
         # Filter by status
@@ -624,7 +625,7 @@ class TenderExportView(views.APIView):
                 'estimated_value': str(t.estimated_value),
                 'department': t.department.name if t.department else '',
                 'project': t.project.name if t.project else '',
-                'bids_count': t.bids.count(),
+                'bids_count': t.bids_count,
                 'created_by': t.created_by.username if t.created_by else '',
                 'created_at': str(t.created_at.strftime('%Y-%m-%d %H:%M')) if t.created_at else '',
             })

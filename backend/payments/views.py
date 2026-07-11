@@ -4,13 +4,15 @@ Handles Payment Accounts, Financial Transactions, Cheques, Reconciliations, Stat
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views
+    generics, status, filters, views
 )
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.db import transaction as db_transaction
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import PaymentAccount, FinancialTransaction, Cheque, Reconciliation
 from .serializers import (
@@ -30,15 +32,14 @@ from .serializers import (
     ReconciliationDetailSerializer,
     PaymentStatsSerializer,
 )
-from users.permissions import IsAdmin
-
-
 # =============================================
 # Payment Account Views
 # =============================================
 
-class PaymentAccountListView(generics.ListCreateAPIView):
+class PaymentAccountListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List payment accounts. POST: Create payment account (admin only)."""
+    permission_module = 'payments'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['account_name', 'bank_name', 'account_number']
@@ -50,13 +51,10 @@ class PaymentAccountListView(generics.ListCreateAPIView):
             return PaymentAccountCreateSerializer
         return PaymentAccountListSerializer
 
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
-        queryset = PaymentAccount.objects.all()
+        queryset = PaymentAccount.objects.annotate(
+            transaction_count=Count('transactions'),
+        )
         account_type = self.request.query_params.get('account_type')
         if account_type:
             queryset = queryset.filter(account_type=account_type)
@@ -75,21 +73,23 @@ class PaymentAccountListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class PaymentAccountDetailView(generics.RetrieveUpdateAPIView):
+class PaymentAccountDetailView(PermissionRequiredMixin, generics.RetrieveUpdateAPIView):
     """GET: Payment account details. PATCH: Update payment account (admin only)."""
+    permission_module = 'payments'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return PaymentAccountUpdateSerializer
         return PaymentAccountDetailSerializer
 
-    def get_permissions(self):
-        if self.request.method in ('PUT', 'PATCH'):
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
-
     def get_queryset(self):
-        return PaymentAccount.objects.prefetch_related('transactions')
+        from django.db.models import Prefetch
+        return PaymentAccount.objects.prefetch_related(
+            Prefetch('transactions', queryset=FinancialTransaction.objects.select_related(
+                'account', 'to_account', 'customer', 'supplier', 'created_by'
+            ).order_by('-created_at'))
+        )
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
@@ -103,11 +103,12 @@ class PaymentAccountDetailView(generics.RetrieveUpdateAPIView):
         })
 
 
-class PaymentAccountCreateView(generics.CreateAPIView):
+class PaymentAccountCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a payment account (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'create'
 
     serializer_class = PaymentAccountCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -119,11 +120,12 @@ class PaymentAccountCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class PaymentAccountUpdateView(generics.UpdateAPIView):
+class PaymentAccountUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PUT/PATCH: Update a payment account (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'edit'
 
     serializer_class = PaymentAccountUpdateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return PaymentAccount.objects.all()
@@ -140,10 +142,11 @@ class PaymentAccountUpdateView(generics.UpdateAPIView):
         })
 
 
-class PaymentAccountDeleteView(views.APIView):
+class PaymentAccountDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Deactivate a payment account (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -161,8 +164,10 @@ class PaymentAccountDeleteView(views.APIView):
 # Financial Transaction Views
 # =============================================
 
-class FinancialTransactionListView(generics.ListAPIView):
+class FinancialTransactionListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List financial transactions with filtering."""
+    permission_module = 'payments'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     serializer_class = FinancialTransactionListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -215,36 +220,21 @@ class FinancialTransactionListView(generics.ListAPIView):
         return queryset
 
 
-class FinancialTransactionCreateView(generics.CreateAPIView):
+class FinancialTransactionCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a financial transaction (admin only). Updates account balances."""
+    permission_module = 'payments'
+    permission_action = 'create'
 
     serializer_class = FinancialTransactionCreateSerializer
-    permission_classes = [IsAdmin]
 
     @db_transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        trx = serializer.save()
+        trx = serializer.save(created_by=request.user)
 
-        # Update account balances based on transaction type (only for completed transactions)
-        account = trx.account
-        trx_type = trx.transaction_type
-
-        if trx.status == 'completed':
-            if trx_type == 'receipt' and account:
-                account.current_balance += trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
-            elif trx_type == 'payment' and account:
-                account.current_balance -= trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
-            elif trx_type == 'transfer' and account and trx.to_account:
-                # Decrease from source account
-                account.current_balance -= trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
-                # Increase in destination account
-                trx.to_account.current_balance += trx.amount
-                trx.to_account.save(update_fields=['current_balance', 'updated_at'])
+        # Balance update is handled by FinancialTransaction.save() → _update_account_balance()
+        # Transfer destination account update handled by transfer view if applicable.
 
         return Response({
             'message': 'تم إنشاء العملية المالية بنجاح',
@@ -252,13 +242,12 @@ class FinancialTransactionCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class FinancialTransactionDetailView(generics.RetrieveAPIView):
+class FinancialTransactionDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Financial transaction details."""
+    permission_module = 'payments'
+    permission_action = 'view'
 
     serializer_class = FinancialTransactionDetailSerializer
-
-    def get_permissions(self):
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return FinancialTransaction.objects.select_related(
@@ -266,10 +255,11 @@ class FinancialTransactionDetailView(generics.RetrieveAPIView):
         )
 
 
-class FinancialTransactionDeleteView(views.APIView):
+class FinancialTransactionDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Cancel a financial transaction (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     @db_transaction.atomic
     def delete(self, request, pk):
@@ -295,16 +285,20 @@ class FinancialTransactionDeleteView(views.APIView):
 
         if trx.status == 'completed':
             if trx_type == 'receipt' and account:
-                account.current_balance -= trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
+                PaymentAccount.objects.filter(pk=account.pk).update(
+                    current_balance=F('current_balance') - trx.amount
+                )
             elif trx_type == 'payment' and account:
-                account.current_balance += trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
+                PaymentAccount.objects.filter(pk=account.pk).update(
+                    current_balance=F('current_balance') + trx.amount
+                )
             elif trx_type == 'transfer' and account and trx.to_account:
-                account.current_balance += trx.amount
-                account.save(update_fields=['current_balance', 'updated_at'])
-                trx.to_account.current_balance -= trx.amount
-                trx.to_account.save(update_fields=['current_balance', 'updated_at'])
+                PaymentAccount.objects.filter(pk=account.pk).update(
+                    current_balance=F('current_balance') + trx.amount
+                )
+                PaymentAccount.objects.filter(pk=trx.to_account.pk).update(
+                    current_balance=F('current_balance') - trx.amount
+                )
 
         trx.status = 'cancelled'
         trx.save(update_fields=['status', 'updated_at'])
@@ -318,8 +312,10 @@ class FinancialTransactionDeleteView(views.APIView):
 # Cheque Views
 # =============================================
 
-class ChequeListView(generics.ListCreateAPIView):
+class ChequeListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List cheques. POST: Create a cheque (admin only)."""
+    permission_module = 'payments'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['cheque_number', 'bank_name', 'payer_name', 'payee_name']
@@ -330,11 +326,6 @@ class ChequeListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return ChequeCreateSerializer
         return ChequeListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = Cheque.objects.select_related('customer', 'supplier', 'transaction')
@@ -359,11 +350,12 @@ class ChequeListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ChequeCreateView(generics.CreateAPIView):
+class ChequeCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a cheque (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'create'
 
     serializer_class = ChequeCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -375,10 +367,11 @@ class ChequeCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ChequeStatusUpdateView(views.APIView):
+class ChequeStatusUpdateView(PermissionRequiredMixin, views.APIView):
     """POST: Update cheque status (deposit/clear/bounce/cancel)."""
+    permission_module = 'payments'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -440,8 +433,10 @@ class ChequeStatusUpdateView(views.APIView):
         })
 
 
-class ChequeDetailView(generics.RetrieveAPIView):
+class ChequeDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Cheque detail."""
+    permission_module = 'payments'
+    permission_action = 'view'
 
     serializer_class = ChequeDetailSerializer
 
@@ -449,10 +444,11 @@ class ChequeDetailView(generics.RetrieveAPIView):
         return Cheque.objects.select_related('customer', 'supplier', 'transaction')
 
 
-class ChequeDeleteView(views.APIView):
+class ChequeDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Cancel a cheque (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -473,8 +469,10 @@ class ChequeDeleteView(views.APIView):
 # Reconciliation Views
 # =============================================
 
-class ReconciliationListView(generics.ListAPIView):
+class ReconciliationListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List reconciliations with filtering."""
+    permission_module = 'payments'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     serializer_class = ReconciliationListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -492,11 +490,12 @@ class ReconciliationListView(generics.ListAPIView):
         return queryset
 
 
-class ReconciliationCreateView(generics.CreateAPIView):
+class ReconciliationCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create a reconciliation (admin only). Auto-calculates system balance from transactions."""
+    permission_module = 'payments'
+    permission_action = 'create'
 
     serializer_class = ReconciliationCreateSerializer
-    permission_classes = [IsAdmin]
 
     @db_transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -567,8 +566,10 @@ class ReconciliationCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ReconciliationDetailView(generics.RetrieveAPIView):
+class ReconciliationDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Reconciliation detail."""
+    permission_module = 'payments'
+    permission_action = 'view'
 
     serializer_class = ReconciliationDetailSerializer
 
@@ -576,11 +577,12 @@ class ReconciliationDetailView(generics.RetrieveAPIView):
         return Reconciliation.objects.select_related('account', 'reconciled_by')
 
 
-class ReconciliationUpdateView(generics.UpdateAPIView):
+class ReconciliationUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """PUT/PATCH: Update a reconciliation (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'edit'
 
     serializer_class = ReconciliationCreateSerializer
-    permission_classes = [IsAdmin]
 
     def get_queryset(self):
         return Reconciliation.objects.select_related('account', 'reconciled_by')
@@ -602,10 +604,11 @@ class ReconciliationUpdateView(generics.UpdateAPIView):
         })
 
 
-class ReconciliationDeleteView(views.APIView):
+class ReconciliationDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: Delete a reconciliation (admin only)."""
+    permission_module = 'payments'
+    permission_action = 'delete'
 
-    permission_classes = [IsAdmin]
 
     def delete(self, request, pk):
         try:
@@ -620,10 +623,11 @@ class ReconciliationDeleteView(views.APIView):
 # Payment Stats View
 # =============================================
 
-class PaymentStatsView(views.APIView):
+class PaymentStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Payment statistics for dashboard."""
+    permission_module = 'payments'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         today = timezone.now().date()
@@ -685,10 +689,11 @@ class PaymentStatsView(views.APIView):
 # Excel Export View
 # =============================================
 
-class PaymentExportView(views.APIView):
+class PaymentExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export financial transactions to Excel."""
+    permission_module = 'payments'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel

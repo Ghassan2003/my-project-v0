@@ -11,9 +11,13 @@
 =============================================
 """
 
-from django.db import models
+import logging
+
+from django.db import models, transaction, IntegrityError
 from django.utils import timezone
 from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
 
 
 # =============================================
@@ -402,8 +406,8 @@ class Lead(models.Model):
             for field in self._SCORING_FIELDS:
                 if old[field] != getattr(self, field):
                     return True
-        except Exception:
-            # If anything goes wrong reading old values, recalculate to be safe
+        except Exception as e:
+            logger.warning("Lead._should_recalculate_score: failed to read old values, will recalculate: %s", e, exc_info=True)
             return True
 
         return False
@@ -461,7 +465,8 @@ class Lead(models.Model):
                 breakdown['employee_points'] = 0
             score += company_points
             breakdown['company_points'] = company_points
-        except Exception:
+        except Exception as e:
+            logger.warning("Lead.calculate_lead_score: failed to read company data for scoring: %s", e, exc_info=True)
             breakdown['revenue_points'] = 0
             breakdown['employee_points'] = 0
             breakdown['company_points'] = 0
@@ -483,8 +488,8 @@ class Lead(models.Model):
         try:
             if self.contact and self.contact.company_account and self.contact.company_account.industry:
                 self.industry_match = self.contact.company_account.industry
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Lead.calculate_lead_score: failed to set industry_match: %s", e, exc_info=True)
         return score
 
     def save(self, *args, **kwargs):
@@ -942,6 +947,37 @@ class Ticket(models.Model):
         verbose_name = 'تذكرة دعم'
         verbose_name_plural = 'تذاكر الدعم'
 
+    def generate_ticket_number(self):
+        """توليد رقم تذكرة فريد: TK-YYYYMMDD-XXXX"""
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'TK-{today}-'
+        # البحث عن آخر رقم مستخدم اليوم
+        last_ticket = Ticket.objects.filter(
+            ticket_number__startswith=prefix
+        ).select_for_update().order_by('-ticket_number').first()
+        if last_ticket:
+            try:
+                last_seq = int(last_ticket.ticket_number.split('-')[-1])
+                next_seq = last_seq + 1
+            except (ValueError, IndexError):
+                next_seq = 1
+        else:
+            next_seq = 1
+        return f'{prefix}{next_seq:04d}'
+
+    def save(self, *args, **kwargs):
+        if not self.ticket_number:
+            for attempt in range(5):
+                try:
+                    with transaction.atomic():
+                        self.ticket_number = self.generate_ticket_number()
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique Ticket number after 5 attempts")
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f'{self.ticket_number} - {self.subject}'
 
@@ -1109,6 +1145,36 @@ class Quotation(models.Model):
         ordering = ['-created_at']
         verbose_name = 'عرض سعر'
         verbose_name_plural = 'عروض الأسعار'
+
+    def generate_quote_number(self):
+        """توليد رقم عرض سعر فريد: QT-YYYYMMDD-XXXX"""
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'QT-{today}-'
+        last_quotation = Quotation.objects.filter(
+            quote_number__startswith=prefix
+        ).select_for_update().order_by('-quote_number').first()
+        if last_quotation:
+            try:
+                last_seq = int(last_quotation.quote_number.split('-')[-1])
+                next_seq = last_seq + 1
+            except (ValueError, IndexError):
+                next_seq = 1
+        else:
+            next_seq = 1
+        return f'{prefix}{next_seq:04d}'
+
+    def save(self, *args, **kwargs):
+        if not self.quote_number:
+            for attempt in range(5):
+                try:
+                    with transaction.atomic():
+                        self.quote_number = self.generate_quote_number()
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique Quotation number after 5 attempts")
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.quote_number

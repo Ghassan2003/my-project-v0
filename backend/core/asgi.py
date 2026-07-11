@@ -6,8 +6,8 @@ Supports both HTTP (Django) and WebSocket (Channels) protocols.
 import os
 from django.core.asgi import get_asgi_application
 from channels.routing import ProtocolTypeRouter
-from channels.auth import AuthMiddlewareStack
 from channels.routing import URLRouter
+from .auth_ws import JWTWSAuthMiddlewareStack
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 
@@ -26,8 +26,8 @@ application = ProtocolTypeRouter({
     # HTTP requests are handled by Django's standard ASGI application.
     "http": django_asgi_app,
 
-    # WebSocket requests are routed through Channels with auth middleware.
-    "websocket": AuthMiddlewareStack(
+    # WebSocket requests are routed through Channels with JWT auth middleware.
+    "websocket": JWTWSAuthMiddlewareStack(
         URLRouter(websocket_urlpatterns)
     ),
 })

@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -92,7 +92,6 @@ function AnimatedSection({ children, className = '', delay = 0 }) {
 export default function LandingPage() {
   const { t, locale, setLocale } = useI18n();
   const { isDark, toggleTheme } = useTheme();
-  const navigate = useNavigate();
   const [mobileMenu, setMobileMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeFaq, setActiveFaq] = useState(null);
@@ -145,7 +144,7 @@ export default function LandingPage() {
       </div>
 
       {/* ════════ SCROLL TO TOP ════════ */}
-      <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="العودة للأعلى"
+      <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label={t('landing_scroll_top')}
         className={`fixed bottom-6 left-6 z-50 w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-orange-600 text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:-translate-y-1 active:scale-95 flex items-center justify-center transition-all duration-300 ${showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}>
         <ArrowUp className="w-5 h-5" />
       </button>
@@ -183,7 +182,7 @@ export default function LandingPage() {
                 {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
               <button onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')} className="hidden sm:flex px-3 py-1.5 text-xs font-bold rounded-lg border border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-                {locale === 'ar' ? 'EN' : 'عربي'}
+                {locale === 'ar' ? 'EN' : t('landing_lang_ar')}
               </button>
               <Link to="/login" className="hidden md:inline-flex px-5 py-2 text-sm font-bold rounded-xl bg-gradient-to-l from-blue-600 to-orange-600 text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 hover:-translate-y-0.5 transition-all">
                 {t('landing.navLogin')}

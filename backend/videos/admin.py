@@ -3,6 +3,7 @@ Admin configuration for the Videos module.
 """
 
 from django.contrib import admin
+from django.db.models import Count, Q
 from .models import VideoCategory, VideoInstruction, VideoProgress, VideoComment
 
 
@@ -18,6 +19,16 @@ class VideoCategoryAdmin(admin.ModelAdmin):
     search_fields = ('name_ar', 'name_en', 'description_ar', 'description_en')
     list_editable = ('order', 'is_active')
     ordering = ('order', 'id')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            _video_count=Count('videos', filter=Q(videos__is_active=True))
+        )
+
+    def video_count(self, obj):
+        return getattr(obj, '_video_count', 0)
+    video_count.admin_order_field = '_video_count'
+    video_count.short_description = 'عدد الفيديوهات'
 
     fieldsets = (
         ('معلومات التصنيف', {

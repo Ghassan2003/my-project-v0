@@ -17,6 +17,7 @@ urlpatterns = [
 
     # Import Items
     path('import-items/', views.ImportItemListView.as_view(), name='import-items'),
+    path('import-items/create/', views.ImportItemCreateView.as_view(), name='import-item-create'),
     path('import-items/<int:pk>/', views.ImportItemDetailView.as_view(), name='import-item-detail'),
 
     # Export Orders
@@ -27,6 +28,7 @@ urlpatterns = [
 
     # Export Items
     path('export-items/', views.ExportItemListView.as_view(), name='export-items'),
+    path('export-items/create/', views.ExportItemCreateView.as_view(), name='export-item-create'),
     path('export-items/<int:pk>/', views.ExportItemDetailView.as_view(), name='export-item-detail'),
 
     # Customs Declarations

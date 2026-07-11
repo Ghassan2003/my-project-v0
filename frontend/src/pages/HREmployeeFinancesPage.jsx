@@ -13,12 +13,12 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
-/* ─── الثوابت ─── */
+/* ─── Constants ─── */
 const TABS = [
-  { key: 'loans', labelAr: 'قروض', labelEn: 'Loans', icon: Landmark },
-  { key: 'loanPayments', labelAr: 'سداد القروض', labelEn: 'Loan Payments', icon: CreditCard },
-  { key: 'advances', labelAr: 'سلف', labelEn: 'Salary Advances', icon: Banknote },
-  { key: 'overtime', labelAr: 'وقت إضافي', labelEn: 'Overtime', icon: Clock },
+  { key: 'loans', labelKey: 'hrfin_tabLoans', icon: Landmark },
+  { key: 'loanPayments', labelKey: 'hrfin_tabLoanPayments', icon: CreditCard },
+  { key: 'advances', labelKey: 'hrfin_tabAdvances', icon: Banknote },
+  { key: 'overtime', labelKey: 'hrfin_tabOvertime', icon: Clock },
 ];
 
 const STATUS_COLORS = {
@@ -31,19 +31,15 @@ const STATUS_COLORS = {
   partially_paid: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
 };
 
-const STATUS_LABELS_AR = {
-  pending: 'معلق', approved: 'مقبول', active: 'نشط', rejected: 'مرفوض',
-  paid: 'مدفوع', completed: 'مكتمل', partially_paid: 'مدفوع جزئياً',
-};
-const STATUS_LABELS_EN = {
-  pending: 'Pending', approved: 'Approved', active: 'Active', rejected: 'Rejected',
-  paid: 'Paid', completed: 'Completed', partially_paid: 'Partially Paid',
+const STATUS_KEY_MAP = {
+  pending: 'hrfin_statusPending', approved: 'hrfin_statusApproved', active: 'hrfin_statusActive', rejected: 'hrfin_statusRejected',
+  paid: 'hrfin_statusPaid', completed: 'hrfin_statusCompleted', partially_paid: 'hrfin_statusPartiallyPaid',
 };
 
 const EMPTY_FORMS = {
-  loans: { employee: '', amount: '', monthly_installment: '', start_date: '', status: 'pending' },
-  advances: { employee: '', amount: '', reason: '', date: '', status: 'pending' },
-  overtime: { employee: '', hours: '', date: '', rate: '', status: 'pending' },
+  loans: { employee: '', amount: '', loan_type: 'personal', repayment_period_months: '', start_date: '', status: 'pending' },
+  advances: { employee: '', amount: '', reason: '', request_date: '', status: 'pending' },
+  overtime: { employee: '', date: '', start_time: '', end_time: '', status: 'pending' },
 };
 
 /* ─── Spinner ─── */
@@ -88,8 +84,7 @@ export default function HREmployeeFinancesPage() {
   const formatAmount = (val) => Number(val || 0).toLocaleString(numLocale, { minimumFractionDigits: 2 });
 
   const getStatusLabel = (status) => {
-    if (locale === 'ar') return STATUS_LABELS_AR[status] || status;
-    return STATUS_LABELS_EN[status] || status;
+    return t(STATUS_KEY_MAP[status]) || status;
   };
 
   const filterBySearch = (items) => {
@@ -149,7 +144,7 @@ export default function HREmployeeFinancesPage() {
         }
       }
     } catch {
-      toast.error(t('errorLoadingData') || 'خطأ في تحميل البيانات');
+      toast.error(t('hrfin_errorLoading'));
     } finally {
       setLoading(false);
     }
@@ -171,9 +166,7 @@ export default function HREmployeeFinancesPage() {
     try {
       const data = { ...form };
       if (data.amount) data.amount = parseFloat(data.amount) || 0;
-      if (data.monthly_installment) data.monthly_installment = parseFloat(data.monthly_installment) || 0;
-      if (data.hours) data.hours = parseFloat(data.hours) || 0;
-      if (data.rate) data.rate = parseFloat(data.rate) || 0;
+      if (data.repayment_period_months) data.repayment_period_months = parseInt(data.repayment_period_months) || 0;
 
       const apiMap = {
         loans: employeeFinancesAPI.createLoan,
@@ -182,12 +175,12 @@ export default function HREmployeeFinancesPage() {
       };
       if (apiMap[activeTab]) {
         await apiMap[activeTab](data);
-        toast.success(t('savedSuccessfully') || 'تم الحفظ بنجاح');
+        toast.success(t('hrfin_savedSuccessfully'));
         setShowCreateModal(false);
         fetchTabData();
       }
     } catch {
-      toast.error(t('errorSavingData') || 'خطأ في حفظ البيانات');
+      toast.error(t('errorSavingData'));
     } finally {
       setSaving(false);
     }
@@ -197,10 +190,10 @@ export default function HREmployeeFinancesPage() {
     setApproving(id);
     try {
       await employeeFinancesAPI.approveOvertime(id);
-      toast.success(t('approved') || 'تمت الموافقة');
+      toast.success(t('hrfin_approved'));
       fetchTabData();
     } catch {
-      toast.error(t('errorSavingData') || 'خطأ في حفظ البيانات');
+      toast.error(t('errorSavingData'));
     } finally {
       setApproving(null);
     }
@@ -219,9 +212,9 @@ export default function HREmployeeFinancesPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('employee') || 'الموظف'} *</label>
+              <label className={labelCls}>{t('hrfin_employee')} *</label>
               <select value={form.employee} onChange={(e) => updateField('employee', e.target.value)} required className={selectCls}>
-                <option value="">{t('selectEmployee') || 'اختر الموظف'}</option>
+                <option value="">{t('selectEmployee')}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>{emp.full_name}</option>
                 ))}
@@ -229,17 +222,29 @@ export default function HREmployeeFinancesPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('loanAmount') || 'مبلغ القرض'} *</label>
+                <label className={labelCls}>{t('loanAmount')} *</label>
                 <input type="number" step="0.01" value={form.amount} onChange={(e) => updateField('amount', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('monthlyInstallment') || 'القسط الشهري'}</label>
-                <input type="number" step="0.01" value={form.monthly_installment} onChange={(e) => updateField('monthly_installment', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('loanType')}</label>
+                <select value={form.loan_type} onChange={(e) => updateField('loan_type', e.target.value)} className={selectCls}>
+                  <option value="personal">{t('loanTypePersonal')}</option>
+                  <option value="emergency">{t('loanTypeEmergency')}</option>
+                  <option value="housing">{t('loanTypeHousing')}</option>
+                  <option value="education">{t('loanTypeEducation')}</option>
+                  <option value="other">{t('loanTypeOther')}</option>
+                </select>
               </div>
             </div>
-            <div>
-              <label className={labelCls}>{t('startDate') || 'تاريخ البداية'}</label>
-              <input type="date" value={form.start_date} onChange={(e) => updateField('start_date', e.target.value)} className={inputCls} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelCls}>{t('repaymentPeriodMonths')}</label>
+                <input type="number" min="1" value={form.repayment_period_months} onChange={(e) => updateField('repayment_period_months', e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>{t('startDate')}</label>
+                <input type="date" value={form.start_date} onChange={(e) => updateField('start_date', e.target.value)} className={inputCls} />
+              </div>
             </div>
           </div>
         );
@@ -247,9 +252,9 @@ export default function HREmployeeFinancesPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('employee') || 'الموظف'} *</label>
+              <label className={labelCls}>{t('hrfin_employee')} *</label>
               <select value={form.employee} onChange={(e) => updateField('employee', e.target.value)} required className={selectCls}>
-                <option value="">{t('selectEmployee') || 'اختر الموظف'}</option>
+                <option value="">{t('selectEmployee')}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>{emp.full_name}</option>
                 ))}
@@ -257,16 +262,16 @@ export default function HREmployeeFinancesPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelCls}>{t('advanceAmount') || 'مبلغ السلفة'} *</label>
+                <label className={labelCls}>{t('advanceAmount')} *</label>
                 <input type="number" step="0.01" value={form.amount} onChange={(e) => updateField('amount', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('date') || 'التاريخ'}</label>
-                <input type="date" value={form.date} onChange={(e) => updateField('date', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('requestDate')}</label>
+                <input type="date" value={form.request_date} onChange={(e) => updateField('request_date', e.target.value)} className={inputCls} />
               </div>
             </div>
             <div>
-              <label className={labelCls}>{t('reason') || 'السبب'}</label>
+              <label className={labelCls}>{t('hrfin_reason')}</label>
               <textarea value={form.reason} onChange={(e) => updateField('reason', e.target.value)} rows={3}
                 className={`${inputCls} resize-none`} />
             </div>
@@ -276,9 +281,9 @@ export default function HREmployeeFinancesPage() {
         return (
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>{t('employee') || 'الموظف'} *</label>
+              <label className={labelCls}>{t('hrfin_employee')} *</label>
               <select value={form.employee} onChange={(e) => updateField('employee', e.target.value)} required className={selectCls}>
-                <option value="">{t('selectEmployee') || 'اختر الموظف'}</option>
+                <option value="">{t('selectEmployee')}</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>{emp.full_name}</option>
                 ))}
@@ -286,16 +291,16 @@ export default function HREmployeeFinancesPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className={labelCls}>{t('hours') || 'الساعات'} *</label>
-                <input type="number" step="0.5" value={form.hours} onChange={(e) => updateField('hours', e.target.value)} required className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>{t('date') || 'التاريخ'} *</label>
+                <label className={labelCls}>{t('date')} *</label>
                 <input type="date" value={form.date} onChange={(e) => updateField('date', e.target.value)} required className={inputCls} />
               </div>
               <div>
-                <label className={labelCls}>{t('rate') || 'المعدل'}</label>
-                <input type="number" step="0.01" value={form.rate} onChange={(e) => updateField('rate', e.target.value)} className={inputCls} />
+                <label className={labelCls}>{t('startTime')} *</label>
+                <input type="time" value={form.start_time} onChange={(e) => updateField('start_time', e.target.value)} required className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>{t('endTime')} *</label>
+                <input type="time" value={form.end_time} onChange={(e) => updateField('end_time', e.target.value)} required className={inputCls} />
               </div>
             </div>
           </div>
@@ -310,17 +315,17 @@ export default function HREmployeeFinancesPage() {
     <>
       <thead>
         <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-          <th className="px-4 py-3 text-right font-medium">{t('employee') || 'الموظف'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('amount') || 'المبلغ'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('monthlyInstallment') || 'القسط الشهري'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('startDate') || 'تاريخ البداية'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('status') || 'الحالة'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('actions') || 'الإجراءات'}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_employee')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('amount')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('monthlyInstallment')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('startDate')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
         </tr>
       </thead>
       <tbody>
         {items.length === 0 ? (
-          <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+          <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
         ) : items.map((item) => (
           <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.employee_name || item.employee || '-'}</td>
@@ -347,15 +352,15 @@ export default function HREmployeeFinancesPage() {
     <>
       <thead>
         <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-          <th className="px-4 py-3 text-right font-medium">{t('employee') || 'الموظف'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('amount') || 'المبلغ'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('paymentDate') || 'تاريخ الدفع'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('status') || 'الحالة'}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_employee')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('amount')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_paymentDate')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
         </tr>
       </thead>
       <tbody>
         {items.length === 0 ? (
-          <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+          <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
         ) : items.map((item) => (
           <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.employee_name || '-'}</td>
@@ -376,22 +381,22 @@ export default function HREmployeeFinancesPage() {
     <>
       <thead>
         <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-          <th className="px-4 py-3 text-right font-medium">{t('employee') || 'الموظف'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('amount') || 'المبلغ'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('reason') || 'السبب'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('date') || 'التاريخ'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('status') || 'الحالة'}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_employee')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('amount')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_reason')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('date')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
         </tr>
       </thead>
       <tbody>
         {items.length === 0 ? (
-          <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+          <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
         ) : items.map((item) => (
           <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.employee_name || item.employee || '-'}</td>
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{formatAmount(item.amount)}</td>
             <td className="px-4 py-3 text-gray-600 dark:text-gray-300 max-w-[200px] truncate">{item.reason || '-'}</td>
-            <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.date || '-'}</td>
+            <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.request_date || '-'}</td>
             <td className="px-4 py-3">
               <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[item.status] || ''}`}>
                 {getStatusLabel(item.status)}
@@ -407,23 +412,23 @@ export default function HREmployeeFinancesPage() {
     <>
       <thead>
         <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-          <th className="px-4 py-3 text-right font-medium">{t('employee') || 'الموظف'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('hours') || 'الساعات'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('date') || 'التاريخ'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('rate') || 'المعدل'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('status') || 'الحالة'}</th>
-          <th className="px-4 py-3 text-right font-medium">{t('actions') || 'الإجراءات'}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_employee')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_hours')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('date')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('hrfin_rate')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+          <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
         </tr>
       </thead>
       <tbody>
         {items.length === 0 ? (
-          <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</td></tr>
+          <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</td></tr>
         ) : items.map((item) => (
           <tr key={item.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.employee_name || item.employee || '-'}</td>
             <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{item.hours || '-'}</td>
             <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{item.date || '-'}</td>
-            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.rate ? formatAmount(item.rate) : '-'}</td>
+            <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{item.hourly_rate ? formatAmount(item.hourly_rate) : '-'}</td>
             <td className="px-4 py-3">
               <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[item.status] || ''}`}>
                 {getStatusLabel(item.status)}
@@ -437,7 +442,7 @@ export default function HREmployeeFinancesPage() {
                   className="flex items-center gap-1 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                 >
                   {approving === item.id ? <Spinner /> : <CheckCircle className="w-3.5 h-3.5" />}
-                  {t('approve') || 'موافقة'}
+                  {t('hrfin_approve')}
                 </button>
               )}
             </td>
@@ -467,14 +472,14 @@ export default function HREmployeeFinancesPage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('employeeFinances') || 'الإدارة المالية للموظفين'}</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('manageEmployeeFinances') || 'إدارة القروض والسلف والوقت الإضافي'}</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('employeeFinances')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('hrfin_manageEmployeeFinances')}</p>
         </div>
         {canCreate && (
           <button onClick={openCreateModal}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-600 transition-colors shadow-sm font-medium">
             <Plus className="w-5 h-5" />
-            {t('addNew') || 'إضافة جديد'}
+            {t('hrfin_addNew')}
           </button>
         )}
       </div>
@@ -484,7 +489,7 @@ export default function HREmployeeFinancesPage() {
         <div className="relative">
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('search') || 'بحث...'}
+            placeholder={t('search')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-riadah-500 focus:border-transparent outline-none" />
         </div>
       </div>
@@ -502,7 +507,7 @@ export default function HREmployeeFinancesPage() {
                   : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600'
               }`}>
               <Icon className="w-4 h-4" />
-              {locale === 'ar' ? tab.labelAr : tab.labelEn}
+              {t(tab.labelKey)}
             </button>
           );
         })}
@@ -512,7 +517,7 @@ export default function HREmployeeFinancesPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-            <Spinner /><span>{t('loading') || 'جاري التحميل...'}</span>
+            <Spinner /><span>{t('loading')}</span>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -528,7 +533,7 @@ export default function HREmployeeFinancesPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Plus className="w-5 h-5 text-riadah-500" />
-                {t('addNew') || 'إضافة جديد'} - {locale === 'ar' ? TABS.find((t) => t.key === activeTab)?.labelAr : TABS.find((t) => t.key === activeTab)?.labelEn}
+                {t('hrfin_addNew')} - {t(TABS.find((tb) => tb.key === activeTab)?.labelKey)}
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
@@ -539,11 +544,11 @@ export default function HREmployeeFinancesPage() {
               <div className="flex gap-3 pt-4 mt-4 border-t dark:border-gray-700">
                 <button type="submit" disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-600 transition-colors disabled:opacity-50 font-medium flex items-center justify-center gap-2">
-                  {saving ? <><Spinner /> {t('saving') || 'جاري الحفظ...'}</> : t('create') || 'إنشاء'}
+                  {saving ? <><Spinner /> {t('saving')}</> : t('create')}
                 </button>
                 <button type="button" onClick={() => setShowCreateModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium">
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -556,7 +561,7 @@ export default function HREmployeeFinancesPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setShowDetailModal(false)}>
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('details') || 'التفاصيل'}</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('details')}</h3>
               <button onClick={() => setShowDetailModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
               </button>

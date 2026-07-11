@@ -3,11 +3,15 @@ Permission decorators and mixins for granular access control.
 يوفر أدوات للتحقق من الصلاحيات المفصّلة على مستوى API.
 """
 
+import logging
 from functools import wraps
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from users.permissions import user_has_module_permission
+
+logger = logging.getLogger(__name__)
 
 
 # ===== وحدة (module) للعرض في رسائل الخطأ =====
@@ -29,6 +33,17 @@ _MODULE_LABELS = {
     'backup': 'النسخ الاحتياطي',
     'notifications': 'الإشعارات',
     'auditlog': 'سجل التدقيق',
+    'core': 'النظام',
+    'maintenance': 'الصيانة',
+    'videos': 'الفيديوهات التعليمية',
+    'attachments': 'المرفقات',
+    'tenders': 'المناقصات',
+    'importexport': 'الاستيراد والتصدير',
+    'equipmaint': 'صيانة المعدات',
+    'crm': 'إدارة العملاء',
+    'analytics': 'التحليلات',
+    'chatbot': 'المساعد الذكي',
+    'startup_finance': 'تمويل الشركات الناشئة',
 }
 
 # ===== إجراء (action) للعرض في رسائل الخطأ =====
@@ -124,10 +139,17 @@ class PermissionRequiredMixin:
             }
 
     The mixin:
-    - Runs AFTER standard DRF permission_classes (IsAuthenticated, etc.)
-    - Admin users bypass the granular check
+    - Intercepts get_permissions() to filter out IsAdmin (admin bypass is
+      handled internally via user_has_module_permission)
+    - Ensures IsAuthenticated is always present for authentication
+    - Runs granular module_action check after standard DRF checks
+    - Admin users bypass the granular check (handled by user_has_module_permission)
     - Returns 403 with a clear Arabic error message if denied
-    - Works alongside existing get_permissions() overrides
+
+    WARNING: Do NOT override get_permissions() on view classes that use this
+    mixin. If you need custom DRF permission classes, set permission_classes
+    as a class attribute instead — the mixin will preserve them while
+    filtering out IsAdmin and ensuring IsAuthenticated.
     """
 
     permission_module = None
@@ -154,15 +176,66 @@ class PermissionRequiredMixin:
             return action.get(request.method.lower())
         return action
 
+    def get_permissions(self):
+        """
+        Override DRF's get_permissions to sanitize the permission list.
+
+        This ensures:
+        1. IsAdmin (from users.permissions) is NEVER in the list — the mixin
+           handles admin bypass internally via user_has_module_permission.
+           IsAdmin in get_permissions() would block non-admin users BEFORE
+           the granular permission check runs, defeating RBAC.
+        2. IsAuthenticated is ALWAYS present — the mixin relies on
+           authentication being verified before the granular check.
+
+        This protects against:
+        - permission_classes = [IsAdmin] on the view class
+        - Any future developer adding IsAdmin to permission_classes
+        """
+        permissions = super().get_permissions()
+
+        # Filter out IsAdmin — the mixin handles admin bypass via
+        # user_has_module_permission (which checks is_admin/is_staff).
+        # Importing here to avoid circular imports at module level.
+        from users.permissions import IsAdmin as RiyadaIsAdmin
+        filtered = [
+            p for p in permissions
+            if not isinstance(p, RiyadaIsAdmin)
+        ]
+
+        # Ensure IsAuthenticated is always present
+        if not any(isinstance(p, IsAuthenticated) for p in filtered):
+            filtered.insert(0, IsAuthenticated())
+
+        return filtered
+
     def check_permissions(self, request):
         """
         Override DRF's check_permissions to add granular permission check.
 
         This first runs all standard DRF permission classes (IsAuthenticated,
-        IsAdminUser, etc.) via super(), then additionally checks the
+        custom perms, etc.) via super(), then additionally checks the
         module_action permission using the existing user_has_module_permission
         infrastructure with caching and admin bypass.
+
+        Also detects if get_permissions() is overridden on the view class
+        itself (which would bypass the mixin's get_permissions() sanitization)
+        and logs a warning.
         """
+        # Safety check: detect if the view class overrides get_permissions()
+        # directly (which would bypass the mixin's IsAdmin filtering).
+        # __class__.__dict__ only contains attributes defined directly on
+        # the concrete class, not inherited ones.
+        view_class = self.__class__
+        if 'get_permissions' in view_class.__dict__:
+            logger.warning(
+                'PermissionRequiredMixin: %s.%s defines get_permissions() '
+                'which overrides the mixin\'s sanitization. '
+                'Use permission_classes attribute instead. '
+                'Granular RBAC may be silently bypassed.',
+                view_class.__module__, view_class.__qualname__,
+            )
+
         # Run standard DRF permission checks first
         super().check_permissions(request)
 
@@ -171,6 +244,9 @@ class PermissionRequiredMixin:
         action = self._resolve_action(request)
 
         if action is None:
+            logger.warning(
+                f"View {view_class.__name__} has permission_action=None, RBAC disabled"
+            )
             return
 
         if not user_has_module_permission(request.user, module, action):

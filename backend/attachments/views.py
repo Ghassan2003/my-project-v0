@@ -4,31 +4,29 @@ Handles listing, uploading, retrieving, updating, downloading, and bulk deleting
 """
 
 import os
+import re
 import mimetypes
 from django.http import FileResponse, HttpResponseNotFound
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
-from rest_framework import generics, status, permissions, views
+from rest_framework import generics, status, views
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 
 from .models import Attachment
 from .serializers import (
-    AttachmentListSerializer,
-    AttachmentDetailSerializer,
-    AttachmentUploadSerializer,
-    AttachmentUpdateSerializer,
-)
+    AttachmentListSerializer, AttachmentDetailSerializer, AttachmentUploadSerializer, AttachmentUpdateSerializer, )
 
 
-class AttachmentListCreateView(generics.ListCreateAPIView):
+class AttachmentListCreateView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """
     GET: List attachments for a specific entity.
          Query params: content_type (app.model), object_id, category
     POST: Upload a new attachment.
     """
 
-    permission_classes = [permissions.IsAuthenticated]
-
+    permission_module = 'attachments'
+    permission_action = {'get': 'view', 'post': 'create'}
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return AttachmentUploadSerializer
@@ -36,8 +34,7 @@ class AttachmentListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         queryset = Attachment.objects.select_related(
-            'content_type', 'uploaded_by',
-        )
+            'content_type', 'uploaded_by', )
 
         # Filter by content_type and object_id
         content_type_str = self.request.query_params.get('content_type')
@@ -71,22 +68,20 @@ class AttachmentListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         attachment = serializer.save()
         return Response({
-            'message': 'تم رفع المرفق بنجاح / Attachment uploaded successfully',
-            'attachment': AttachmentDetailSerializer(
+            'message': 'تم رفع المرفق بنجاح / Attachment uploaded successfully', 'attachment': AttachmentDetailSerializer(
                 attachment, context={'request': request}
-            ).data,
-        }, status=status.HTTP_201_CREATED)
+            ).data, }, status=status.HTTP_201_CREATED)
 
 
-class AttachmentDetailView(generics.RetrieveUpdateDestroyAPIView):
+class AttachmentDetailView(PermissionRequiredMixin, generics.RetrieveUpdateDestroyAPIView):
     """
     GET: Retrieve attachment details.
     PATCH: Update attachment metadata (description, category, is_public).
     DELETE: Delete an attachment.
     """
 
-    permission_classes = [permissions.IsAuthenticated]
-
+    permission_module = 'attachments'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return AttachmentUpdateSerializer
@@ -94,8 +89,7 @@ class AttachmentDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return Attachment.objects.select_related(
-            'content_type', 'uploaded_by',
-        )
+            'content_type', 'uploaded_by', )
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -111,11 +105,9 @@ class AttachmentDetailView(generics.RetrieveUpdateDestroyAPIView):
         serializer.is_valid(raise_exception=True)
         attachment = serializer.save()
         return Response({
-            'message': 'تم تحديث المرفق بنجاح / Attachment updated successfully',
-            'attachment': AttachmentDetailSerializer(
+            'message': 'تم تحديث المرفق بنجاح / Attachment updated successfully', 'attachment': AttachmentDetailSerializer(
                 attachment, context={'request': request}
-            ).data,
-        })
+            ).data, })
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -130,11 +122,11 @@ class AttachmentDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class AttachmentDownloadView(views.APIView):
+class AttachmentDownloadView(PermissionRequiredMixin, views.APIView):
     """GET: Download an attachment file with proper Content-Disposition header."""
 
-    permission_classes = [permissions.IsAuthenticated]
-
+    permission_module = 'attachments'
+    permission_action = 'view'
     def get(self, request, pk):
         try:
             attachment = Attachment.objects.select_related(
@@ -142,52 +134,43 @@ class AttachmentDownloadView(views.APIView):
             ).get(pk=pk)
         except Attachment.DoesNotExist:
             return Response(
-                {'error': 'المرفق غير موجود / Attachment not found'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+                {'error': 'المرفق غير موجود / Attachment not found'}, status=status.HTTP_404_NOT_FOUND, )
 
         if not attachment.file:
             return Response(
-                {'error': 'الملف غير موجود / File not found'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+                {'error': 'الملف غير موجود / File not found'}, status=status.HTTP_400_BAD_REQUEST, )
 
         file_path = attachment.file.path
         if not os.path.exists(file_path):
             return Response(
-                {'error': 'الملف غير موجود على الخادم / File not found on server'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+                {'error': 'الملف غير موجود على الخادم / File not found on server'}, status=status.HTTP_404_NOT_FOUND, )
 
         # Determine content type
         content_type, _ = mimetypes.guess_type(attachment.file_name)
         if not content_type:
             content_type = 'application/octet-stream'
 
-        response = FileResponse(
-            open(file_path, 'rb'),
-            content_type=content_type,
-        )
-        # Force download with original filename
+        file_handle = open(file_path, 'rb')
+        response = FileResponse(file_handle, content_type=content_type)
+        # Force download with sanitized filename (prevent header injection)
+        safe_name = re.sub(r'[\r\n\\"]', '_', attachment.file_name)
         response['Content-Disposition'] = (
-            f'attachment; filename="{attachment.file_name}"'
+            f'attachment; filename="{safe_name}"'
         )
         response['Content-Length'] = attachment.file_size or os.path.getsize(file_path)
         return response
 
 
-class AttachmentBulkDeleteView(views.APIView):
+class AttachmentBulkDeleteView(PermissionRequiredMixin, views.APIView):
     """POST: Delete multiple attachments at once. Body: { ids: [1, 2, 3] }"""
 
-    permission_classes = [permissions.IsAuthenticated]
-
+    permission_module = 'attachments'
+    permission_action = 'delete'
     def post(self, request):
         ids = request.data.get('ids', [])
         if not ids or not isinstance(ids, list):
             return Response(
-                {'error': 'يجب توفير قائمة معرفات المرفقات / A list of attachment IDs is required'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+                {'error': 'يجب توفير قائمة معرفات المرفقات / A list of attachment IDs is required'}, status=status.HTTP_400_BAD_REQUEST, )
 
         attachments = Attachment.objects.filter(id__in=ids)
         deleted_count = 0
@@ -205,6 +188,4 @@ class AttachmentBulkDeleteView(views.APIView):
 
         return Response({
             'message': f'تم حذف {deleted_count} مرفق(ات) بنجاح / '
-                       f'{deleted_count} attachment(s) deleted successfully',
-            'deleted_count': deleted_count,
-        })
+                       f'{deleted_count} attachment(s) deleted successfully', 'deleted_count': deleted_count, })

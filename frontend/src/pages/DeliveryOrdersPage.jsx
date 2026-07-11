@@ -15,54 +15,30 @@ import {
 import toast from 'react-hot-toast';
 
 // ── Status configuration ──────────────────────────────────────────────────────
-const STATUS_CONFIG = {
-  pending: {
-    label: 'معلق',
-    color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-    dot: 'bg-gray-500',
-  },
-  preparing: {
-    label: 'قيد التحضير',
-    color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
-    dot: 'bg-yellow-500',
-  },
-  shipped: {
-    label: 'تم الشحن',
-    color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    dot: 'bg-blue-500',
-  },
-  in_transit: {
-    label: 'قيد التوصيل',
-    color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
-    dot: 'bg-orange-500',
-  },
-  delivered: {
-    label: 'تم التسليم',
-    color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-    dot: 'bg-green-500',
-  },
-  cancelled: {
-    label: 'ملغي',
-    color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-    dot: 'bg-red-500',
-  },
+const STATUS_COLORS = {
+  pending: { color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', dot: 'bg-gray-500' },
+  preparing: { color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300', dot: 'bg-yellow-500' },
+  shipped: { color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300', dot: 'bg-blue-500' },
+  in_transit: { color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300', dot: 'bg-orange-500' },
+  delivered: { color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300', dot: 'bg-green-500' },
+  cancelled: { color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300', dot: 'bg-red-500' },
 };
 
 // ── Valid status transitions ──────────────────────────────────────────────────
 const STATUS_TRANSITIONS = {
   pending: [
-    { status: 'preparing', label: 'بدء التحضير', color: 'text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20' },
-    { status: 'cancelled', label: 'إلغاء', color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
+    { status: 'preparing', k: 'delivery_tr_prepare', color: 'text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20' },
+    { status: 'cancelled', k: 'delivery_tr_cancel', color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
   ],
   preparing: [
-    { status: 'shipped', label: 'شحن', color: 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20' },
-    { status: 'cancelled', label: 'إلغاء', color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
+    { status: 'shipped', k: 'delivery_tr_ship', color: 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20' },
+    { status: 'cancelled', k: 'delivery_tr_cancel', color: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' },
   ],
   shipped: [
-    { status: 'in_transit', label: 'قيد التوصيل', color: 'text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20' },
+    { status: 'in_transit', k: 'delivery_tr_transit', color: 'text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20' },
   ],
   in_transit: [
-    { status: 'delivered', label: 'تم التسليم', color: 'text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20' },
+    { status: 'delivered', k: 'delivery_tr_deliver', color: 'text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20' },
   ],
   delivered: [],
   cancelled: [],
@@ -83,6 +59,8 @@ const emptyForm = {
 export default function DeliveryOrdersPage() {
   const { isSales } = useAuth();
   const { t, locale } = useI18n();
+
+  const sl = (s) => t('delivery_sl_' + s);
 
   // ── Table state ────────────────────────────────────────────────────────────
   const [deliveries, setDeliveries] = useState([]);
@@ -119,7 +97,7 @@ export default function DeliveryOrdersPage() {
       setTotalCount(data.count || data.length || 0);
       setCurrentPage(page);
     } catch {
-      toast.error('فشل في تحميل أوامر التسليم');
+      toast.error(t('delivery_err_load'));
     } finally {
       setLoading(false);
     }
@@ -130,7 +108,6 @@ export default function DeliveryOrdersPage() {
   // ── Fetch dropdown data for modal ────────────────────────────────────────
   const fetchDropdownData = useCallback(async () => {
     try {
-      // Fetch confirmed and shipped orders
       const ordersRes = await ordersAPI.list({ status: 'confirmed', page_size: 200 });
       const confirmedOrders = ordersRes.data.results || (Array.isArray(ordersRes.data) ? ordersRes.data : []);
 
@@ -139,14 +116,14 @@ export default function DeliveryOrdersPage() {
 
       setOrdersList([...confirmedOrders, ...shippedOrders]);
     } catch {
-      // Silently fail — dropdown will be empty
+      // Silently fail
     }
 
     try {
       const customersRes = await customersAPI.list({ page_size: 200 });
       setCustomersList(customersRes.data.results || (Array.isArray(customersRes.data) ? customersRes.data : []));
     } catch {
-      // Silently fail — dropdown will be empty
+      // Silently fail
     }
   }, []);
 
@@ -184,11 +161,11 @@ export default function DeliveryOrdersPage() {
   // ── Validate form ─────────────────────────────────────────────────────────
   const validateForm = () => {
     const errors = {};
-    if (!formData.sales_order) errors.sales_order = 'يرجى اختيار أمر البيع';
-    if (!formData.customer) errors.customer = 'يرجى اختيار العميل';
-    if (!formData.shipping_address.trim()) errors.shipping_address = 'يرجى إدخال عنوان الشحن';
-    if (!formData.city.trim()) errors.city = 'يرجى إدخال المدينة';
-    if (!formData.carrier_name.trim()) errors.carrier_name = 'يرجى إدخال اسم الناقل';
+    if (!formData.sales_order) errors.sales_order = t('delivery_err_select_order');
+    if (!formData.customer) errors.customer = t('delivery_err_select_customer');
+    if (!formData.shipping_address.trim()) errors.shipping_address = t('delivery_err_enter_address');
+    if (!formData.city.trim()) errors.city = t('delivery_err_enter_city');
+    if (!formData.carrier_name.trim()) errors.carrier_name = t('delivery_err_enter_carrier');
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -200,7 +177,7 @@ export default function DeliveryOrdersPage() {
     setFormLoading(true);
     try {
       await deliveriesAPI.create(formData);
-      toast.success('تم إنشاء أمر التسليم بنجاح');
+      toast.success(t('delivery_ok_created'));
       closeCreateModal();
       fetchDeliveries(currentPage);
     } catch (error) {
@@ -213,9 +190,9 @@ export default function DeliveryOrdersPage() {
           }
         });
         if (Object.keys(fieldErrors).length > 0) setFormErrors(fieldErrors);
-        else toast.error(data.message || data.detail || data.error || 'فشل في إنشاء أمر التسليم');
+        else toast.error(data.message || data.detail || data.error || t('delivery_err_create'));
       } else {
-        toast.error('فشل في إنشاء أمر التسليم');
+        toast.error(t('delivery_err_create'));
       }
     } finally {
       setFormLoading(false);
@@ -227,10 +204,10 @@ export default function DeliveryOrdersPage() {
     setActionLoading(delivery.id);
     try {
       await deliveriesAPI.changeStatus(delivery.id, newStatus);
-      toast.success('تم تحديث الحالة بنجاح');
+      toast.success(t('delivery_ok_status'));
       fetchDeliveries(currentPage);
     } catch (error) {
-      const msg = error.response?.data?.error || error.response?.data?.detail || 'فشل في تحديث الحالة';
+      const msg = error.response?.data?.error || error.response?.data?.detail || t('delivery_err_status');
       toast.error(msg);
     } finally {
       setActionLoading(null);
@@ -242,11 +219,11 @@ export default function DeliveryOrdersPage() {
 
   // ── Render helpers ───────────────────────────────────────────────────────
   const getStatusBadge = (status) => {
-    const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
+    const cfg = STATUS_COLORS[status] || STATUS_COLORS.pending;
     return (
       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.color}`}>
         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-        {cfg.label}
+        {sl(status)}
       </span>
     );
   };
@@ -263,12 +240,12 @@ export default function DeliveryOrdersPage() {
             onClick={() => handleChangeStatus(delivery, tr.status)}
             disabled={actionLoading === delivery.id}
             className={`p-1.5 rounded-lg transition-colors text-xs font-medium px-2 ${tr.color} disabled:opacity-40`}
-            title={tr.label}
+            title={t(tr.k)}
           >
             {actionLoading === delivery.id ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              tr.label
+              t(tr.k)
             )}
           </button>
         ))}
@@ -289,10 +266,10 @@ export default function DeliveryOrdersPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            أوامر التسليم
+            {t('delivery_title')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            إدارة ومتابعة أوامر التسليم والشحن
+            {t('delivery_subtitle')}
           </p>
         </div>
         {isSales && (
@@ -301,7 +278,7 @@ export default function DeliveryOrdersPage() {
             className="flex items-center gap-2 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 text-white font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            إنشاء أمر تسليم
+            {t('delivery_create_btn')}
           </button>
         )}
       </div>
@@ -315,7 +292,7 @@ export default function DeliveryOrdersPage() {
             type="text"
             value={searchTerm}
             onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-            placeholder="بحث برقم التسليم أو التتبع أو العميل..."
+            placeholder={t('delivery_search_ph')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white dark:placeholder-gray-400"
           />
         </div>
@@ -328,9 +305,9 @@ export default function DeliveryOrdersPage() {
             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white"
           >
-            <option value="">جميع الحالات</option>
-            {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
-              <option key={key} value={key}>{cfg.label}</option>
+            <option value="">{t('delivery_all_statuses')}</option>
+            {Object.entries(STATUS_COLORS).map(([key]) => (
+              <option key={key} value={key}>{sl(key)}</option>
             ))}
           </select>
         </div>
@@ -346,7 +323,7 @@ export default function DeliveryOrdersPage() {
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <Truck className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
             <p className="text-lg font-medium text-gray-500 dark:text-gray-400">
-              لا توجد أوامر تسليم
+              {t('delivery_empty')}
             </p>
           </div>
         ) : (
@@ -354,91 +331,33 @@ export default function DeliveryOrdersPage() {
             <table className="w-full">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    رقم التسليم
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    رقم الطلب
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    العميل
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    المدينة
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    الناقل
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    رقم التتبع
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    الحالة
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    تاريخ الشحن
-                  </th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
-                    الإجراءات
-                  </th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_number')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_order')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_customer')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_city')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_carrier')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_tracking')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_status')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_date')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('delivery_th_actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {deliveries.map((delivery) => (
-                  <tr
-                    key={delivery.id}
-                    className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors"
-                  >
-                    {/* Delivery Number */}
+                  <tr key={delivery.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                     <td className="px-4 py-3">
                       <span className="font-mono text-sm font-semibold text-riadah-700 dark:text-accent-300 bg-riadah-50 dark:bg-riadah-900/30 px-2 py-1 rounded">
                         {delivery.delivery_number}
                       </span>
                     </td>
-
-                    {/* Order Number */}
-                    <td className="px-4 py-3">
-                      <span className="text-sm text-gray-600 dark:text-gray-300">
-                        {delivery.order_number || delivery.sales_order_number || '-'}
-                      </span>
-                    </td>
-
-                    {/* Customer */}
-                    <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">
-                      {delivery.customer_name || '-'}
-                    </td>
-
-                    {/* City */}
-                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {delivery.city || '-'}
-                    </td>
-
-                    {/* Carrier */}
-                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {delivery.carrier_name || '-'}
-                    </td>
-
-                    {/* Tracking */}
-                    <td className="px-4 py-3">
-                      <span className="text-sm font-mono text-gray-600 dark:text-gray-300" dir="ltr">
-                        {delivery.tracking_number || '-'}
-                      </span>
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3">
-                      {getStatusBadge(delivery.status)}
-                    </td>
-
-                    {/* Shipping Date */}
-                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">
-                      {delivery.shipping_date || delivery.created_at || '-'}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-4 py-3">
-                      {isSales && renderTransitions(delivery)}
-                    </td>
+                    <td className="px-4 py-3"><span className="text-sm text-gray-600 dark:text-gray-300">{delivery.order_number || delivery.sales_order_number || '-'}</span></td>
+                    <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{delivery.customer_name || '-'}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{delivery.city || '-'}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{delivery.carrier_name || '-'}</td>
+                    <td className="px-4 py-3"><span className="text-sm font-mono text-gray-600 dark:text-gray-300" dir="ltr">{delivery.tracking_number || '-'}</span></td>
+                    <td className="px-4 py-3">{getStatusBadge(delivery.status)}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{delivery.shipping_date || delivery.created_at || '-'}</td>
+                    <td className="px-4 py-3">{isSales && renderTransitions(delivery)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -450,26 +369,12 @@ export default function DeliveryOrdersPage() {
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-700">
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              عرض {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} من {totalCount}
+              {t('delivery_showing')} {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} {t('delivery_of')} {totalCount}
             </p>
             <div className="flex items-center gap-1">
-              <button
-                onClick={() => fetchDeliveries(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="px-3 py-1 text-sm font-medium text-accent-500 dark:text-accent-400 bg-riadah-50 dark:bg-riadah-900/30 rounded-lg">
-                {currentPage} / {totalPages}
-              </span>
-              <button
-                onClick={() => fetchDeliveries(currentPage + 1)}
-                disabled={currentPage >= totalPages}
-                className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
+              <button onClick={() => fetchDeliveries(currentPage - 1)} disabled={currentPage <= 1} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors"><ChevronRight className="w-4 h-4" /></button>
+              <span className="px-3 py-1 text-sm font-medium text-accent-500 dark:text-accent-400 bg-riadah-50 dark:bg-riadah-900/30 rounded-lg">{currentPage} / {totalPages}</span>
+              <button onClick={() => fetchDeliveries(currentPage + 1)} disabled={currentPage >= totalPages} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors"><ChevronLeft className="w-4 h-4" /></button>
             </div>
           </div>
         )}
@@ -478,206 +383,97 @@ export default function DeliveryOrdersPage() {
       {/* ── Create Modal ────────────────────────────────────────────────────── */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={closeCreateModal}
-          />
-
-          {/* Panel */}
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={closeCreateModal} />
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-fade-in border border-gray-200 dark:border-gray-700">
-            {/* Modal header */}
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <PackageCheck className="w-5 h-5 text-accent-500" />
-                إنشاء أمر تسليم جديد
+                {t('delivery_modal_title')}
               </h3>
-              <button
-                onClick={closeCreateModal}
-                className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-              </button>
+              <button onClick={closeCreateModal} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"><X className="w-5 h-5 text-gray-500 dark:text-gray-400" /></button>
             </div>
 
-            {/* Form */}
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
-              {/* Sales Order */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   <FileText className="inline w-3.5 h-3.5 ml-1" />
-                  أمر البيع <span className="text-red-500">*</span>
+                  {t('delivery_fld_order')} <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={formData.sales_order}
-                  onChange={(e) => handleOrderSelect(e.target.value)}
-                  className={inputClass('sales_order')}
-                >
-                  <option value="">اختر أمر البيع...</option>
-                  {ordersList.map((order) => (
-                    <option key={order.id} value={order.id}>
-                      {order.order_number} — {order.customer_name || ''}
-                    </option>
-                  ))}
+                <select value={formData.sales_order} onChange={(e) => handleOrderSelect(e.target.value)} className={inputClass('sales_order')}>
+                  <option value="">{t('delivery_ph_order')}</option>
+                  {ordersList.map((order) => (<option key={order.id} value={order.id}>{order.order_number} — {order.customer_name || ''}</option>))}
                 </select>
-                {formErrors.sales_order && (
-                  <p className="text-red-500 text-xs mt-1">{formErrors.sales_order}</p>
-                )}
+                {formErrors.sales_order && <p className="text-red-500 text-xs mt-1">{formErrors.sales_order}</p>}
               </div>
 
-              {/* Customer */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   <User className="inline w-3.5 h-3.5 ml-1" />
-                  العميل <span className="text-red-500">*</span>
+                  {t('delivery_fld_customer')} <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={formData.customer}
-                  onChange={(e) => setFormData({ ...formData, customer: e.target.value })}
-                  className={inputClass('customer')}
-                >
-                  <option value="">اختر العميل...</option>
-                  {customersList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                <select value={formData.customer} onChange={(e) => setFormData({ ...formData, customer: e.target.value })} className={inputClass('customer')}>
+                  <option value="">{t('delivery_ph_customer')}</option>
+                  {customersList.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
                 </select>
-                {formErrors.customer && (
-                  <p className="text-red-500 text-xs mt-1">{formErrors.customer}</p>
-                )}
+                {formErrors.customer && <p className="text-red-500 text-xs mt-1">{formErrors.customer}</p>}
               </div>
 
-              {/* Shipping Address */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   <MapPin className="inline w-3.5 h-3.5 ml-1" />
-                  عنوان الشحن <span className="text-red-500">*</span>
+                  {t('delivery_fld_address')} <span className="text-red-500">*</span>
                 </label>
-                <textarea
-                  value={formData.shipping_address}
-                  onChange={(e) => setFormData({ ...formData, shipping_address: e.target.value })}
-                  rows={2}
-                  className={`${inputClass('shipping_address')} resize-none`}
-                  placeholder="أدخل عنوان الشحن التفصيلي"
-                />
-                {formErrors.shipping_address && (
-                  <p className="text-red-500 text-xs mt-1">{formErrors.shipping_address}</p>
-                )}
+                <textarea value={formData.shipping_address} onChange={(e) => setFormData({ ...formData, shipping_address: e.target.value })} rows={2} className={`${inputClass('shipping_address')} resize-none`} placeholder={t('delivery_ph_address')} />
+                {formErrors.shipping_address && <p className="text-red-500 text-xs mt-1">{formErrors.shipping_address}</p>}
               </div>
 
-              {/* City + Country */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     <MapPin className="inline w-3.5 h-3.5 ml-1" />
-                    المدينة <span className="text-red-500">*</span>
+                    {t('delivery_fld_city')} <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    className={inputClass('city')}
-                    placeholder="مثال: الرياض"
-                  />
-                  {formErrors.city && (
-                    <p className="text-red-500 text-xs mt-1">{formErrors.city}</p>
-                  )}
+                  <input type="text" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} className={inputClass('city')} placeholder={t('delivery_ph_city')} />
+                  {formErrors.city && <p className="text-red-500 text-xs mt-1">{formErrors.city}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     <Globe className="inline w-3.5 h-3.5 ml-1" />
-                    الدولة
+                    {t('delivery_fld_country')}
                   </label>
-                  <input
-                    type="text"
-                    value={formData.country}
-                    onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                    className={inputClass('country')}
-                    placeholder="مثال: السعودية"
-                  />
-                  {formErrors.country && (
-                    <p className="text-red-500 text-xs mt-1">{formErrors.country}</p>
-                  )}
+                  <input type="text" value={formData.country} onChange={(e) => setFormData({ ...formData, country: e.target.value })} className={inputClass('country')} placeholder={t('delivery_ph_country')} />
+                  {formErrors.country && <p className="text-red-500 text-xs mt-1">{formErrors.country}</p>}
                 </div>
               </div>
 
-              {/* Carrier + Tracking */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     <Truck className="inline w-3.5 h-3.5 ml-1" />
-                    اسم الناقل <span className="text-red-500">*</span>
+                    {t('delivery_fld_carrier')} <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    value={formData.carrier_name}
-                    onChange={(e) => setFormData({ ...formData, carrier_name: e.target.value })}
-                    className={inputClass('carrier_name')}
-                    placeholder="مثال: أرامكس"
-                  />
-                  {formErrors.carrier_name && (
-                    <p className="text-red-500 text-xs mt-1">{formErrors.carrier_name}</p>
-                  )}
+                  <input type="text" value={formData.carrier_name} onChange={(e) => setFormData({ ...formData, carrier_name: e.target.value })} className={inputClass('carrier_name')} placeholder={t('delivery_ph_carrier')} />
+                  {formErrors.carrier_name && <p className="text-red-500 text-xs mt-1">{formErrors.carrier_name}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    رقم التتبع
+                    {t('delivery_fld_tracking')}
                   </label>
-                  <input
-                    type="text"
-                    value={formData.tracking_number}
-                    onChange={(e) => setFormData({ ...formData, tracking_number: e.target.value })}
-                    className={inputClass('tracking_number')}
-                    placeholder="رقم التتبع"
-                    dir="ltr"
-                  />
-                  {formErrors.tracking_number && (
-                    <p className="text-red-500 text-xs mt-1">{formErrors.tracking_number}</p>
-                  )}
+                  <input type="text" value={formData.tracking_number} onChange={(e) => setFormData({ ...formData, tracking_number: e.target.value })} className={inputClass('tracking_number')} placeholder={t('delivery_ph_tracking')} dir="ltr" />
+                  {formErrors.tracking_number && <p className="text-red-500 text-xs mt-1">{formErrors.tracking_number}</p>}
                 </div>
               </div>
 
-              {/* Notes */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  ملاحظات
-                </label>
-                <textarea
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  rows={3}
-                  className={`${inputClass('notes')} resize-none`}
-                  placeholder="ملاحظات إضافية..."
-                />
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('delivery_fld_notes')}</label>
+                <textarea value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} rows={3} className={`${inputClass('notes')} resize-none`} placeholder={t('delivery_ph_notes')} />
               </div>
 
-              {/* Form actions */}
               <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={formLoading}
-                  className="flex-1 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
-                >
-                  {formLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      جاري الإنشاء...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      إنشاء أمر التسليم
-                    </>
-                  )}
+                <button type="submit" disabled={formLoading} className="flex-1 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2">
+                  {formLoading ? (<><Loader2 className="w-4 h-4 animate-spin" /> {t('delivery_creating')}</>) : (<><Save className="w-4 h-4" /> {t('delivery_create_btn')}</>)}
                 </button>
-                <button
-                  type="button"
-                  onClick={closeCreateModal}
-                  className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                >
-                  إلغاء
-                </button>
+                <button type="button" onClick={closeCreateModal} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('delivery_cancel')}</button>
               </div>
             </form>
           </div>

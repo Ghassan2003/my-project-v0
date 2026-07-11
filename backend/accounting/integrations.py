@@ -68,21 +68,21 @@ def get_payroll_accounts():
         description='حساب النقدية والبنوك الافتراضي',
     )
     gosi_payable = get_or_create_account(
-        code='2100',
+        code='2610',
         name='التأمينات الاجتماعية مستحقة الدفع',
         name_en='GOSI Payable',
         account_type=AccountType.LIABILITY,
         description='مبالغ مستحقة الدفع للتأمينات الاجتماعية (GOSI)',
     )
     income_tax_payable = get_or_create_account(
-        code='2200',
+        code='2620',
         name='ضريبة الدخل مستحقة الدفع',
         name_en='Income Tax Payable',
         account_type=AccountType.LIABILITY,
         description='ضرائب الدخل المخصومة المستحقة الدفع',
     )
     social_insurance_payable = get_or_create_account(
-        code='2300',
+        code='2630',
         name='التأمينات الاجتماعية مستحقة (حصة صاحب العمل)',
         name_en='Social Insurance Payable (Employer)',
         account_type=AccountType.LIABILITY,
@@ -136,7 +136,7 @@ def get_asset_accounts():
         description='مجمع إهلاك الأصول الثابتة (حساب مقوّم سلبي)',
     )
     depreciation_expense = get_or_create_account(
-        code='5300',
+        code='5810',
         name='مصروف الإهلاك',
         name_en='Depreciation Expense',
         account_type=AccountType.EXPENSE,
@@ -164,7 +164,7 @@ def get_asset_accounts():
         description='أرباح محققة من بيع أو تخريد الأصول الثابتة',
     )
     loss_on_disposal = get_or_create_account(
-        code='5400',
+        code='5820',
         name='خسائر بيع الأصول الثابتة',
         name_en='Loss on Disposal of Fixed Assets',
         account_type=AccountType.EXPENSE,

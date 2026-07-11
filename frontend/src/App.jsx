@@ -3,18 +3,16 @@
  * All routes are protected by role-based and permission-based access control.
  */
 
-import { useAuth } from './context/AuthContext';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Suspense, lazy } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { I18nProvider } from './i18n/I18nContext';
 import MainLayout from './components/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import LoadingSpinner from './components/LoadingSpinner';
 import ErrorBoundary from './components/ErrorBoundary';
-import AccessDeniedPage from './pages/AccessDeniedPage';
 
 // Lazy-loaded pages for performance
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -80,6 +78,7 @@ const ProjectsBudgetPage = lazy(() => import('./pages/ProjectsBudgetPage'));
 const CRMTicketsPage = lazy(() => import('./pages/CRMTicketsPage'));
 const CRMQuotationsPage = lazy(() => import('./pages/CRMQuotationsPage'));
 const POSManagementPage = lazy(() => import('./pages/POSManagementPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const EmployeeSelfServicePage = lazy(() => import('./pages/EmployeeSelfServicePage'));
 const HolidayCalendarPage = lazy(() => import('./pages/HolidayCalendarPage'));
 const PayslipsPage = lazy(() => import('./pages/PayslipsPage'));
@@ -105,6 +104,7 @@ const ProjectContractsPage = lazy(() => import('./pages/ProjectContractsPage'));
 const ProjectGanttPage = lazy(() => import('./pages/ProjectGanttPage'));
 const ProjectDocumentsPage = lazy(() => import('./pages/ProjectDocumentsPage'));
 const PurchaseRequisitionsPage = lazy(() => import('./pages/PurchaseRequisitionsPage'));
+const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 
 /* Role-based dashboard router */
 function RoleDashboard() {
@@ -115,6 +115,7 @@ function RoleDashboard() {
     case 'accountant': return <AccountantDashboard />;
     case 'hr': return <HRDashboard />;
     case 'purchasing': return <PurchasingDashboard />;
+    case 'warehouse': return <PurchasingDashboard />;
     case 'project_manager': return <ProjectManagerDashboard />;
     default: return <DashboardPage />; // admin → sees everything
   }
@@ -160,7 +161,7 @@ function App() {
                 >
                   {/* ===== القسم الرئيسي ===== */}
                   <Route path="/dashboard" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']}>
                       <RoleDashboard />
                     </ProtectedRoute>
                   } />
@@ -194,6 +195,11 @@ function App() {
                   <Route path="/customers" element={
                     <ProtectedRoute roles={['admin', 'sales', 'accountant']}>
                       <CustomersPage />
+                    </ProtectedRoute>
+                  } />
+                  <Route path="/products" element={
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'warehouse']}>
+                      <ProductsPage />
                     </ProtectedRoute>
                   } />
 
@@ -275,13 +281,13 @@ function App() {
 
                   {/* ===== المشتريات والمشاريع ===== */}
                   <Route path="/purchases" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'purchasing']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'purchasing', 'warehouse']}>
                       <PurchasesPage />
                     </ProtectedRoute>
                   } />
-                  <Route path="/purchase-requisitions" element={<ProtectedRoute roles={['admin', 'purchasing']}><PurchaseRequisitionsPage /></ProtectedRoute>} />
+                  <Route path="/purchase-requisitions" element={<ProtectedRoute roles={['admin', 'purchasing', 'warehouse']}><PurchaseRequisitionsPage /></ProtectedRoute>} />
                   <Route path="/documents" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']}>
                       <DocumentsPage />
                     </ProtectedRoute>
                   } />
@@ -342,7 +348,7 @@ function App() {
 
                   {/* ===== الاستيراد والتصدير ===== */}
                   <Route path="/import-export" element={
-                    <ProtectedRoute roles={['admin', 'purchasing']}>
+                    <ProtectedRoute roles={['admin', 'purchasing', 'warehouse']}>
                       <ImportExportPage />
                     </ProtectedRoute>
                   } />
@@ -379,7 +385,7 @@ function App() {
                     </ProtectedRoute>
                   } />
                   <Route path="/self-service" element={
-                    <ProtectedRoute roles={['admin', 'hr', 'sales', 'accountant', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'hr', 'sales', 'accountant', 'purchasing', 'project_manager', 'warehouse']}>
                       <EmployeeSelfServicePage />
                     </ProtectedRoute>
                   } />
@@ -407,7 +413,7 @@ function App() {
 
                   {/* ===== المساعد الذكي ===== */}
                   <Route path="/chatbot" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']}>
                       <ChatbotPage />
                     </ProtectedRoute>
                   } />
@@ -450,13 +456,13 @@ function App() {
 
                   {/* ===== الإدارة (Admin) ===== */}
                   <Route path="/notifications" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']}>
                       <NotificationsPage />
                     </ProtectedRoute>
                   } />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/video-instructions" element={
-                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}>
+                    <ProtectedRoute roles={['admin', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager', 'warehouse']}>
                       <VideoInstructionsPage />
                     </ProtectedRoute>
                   } />
@@ -515,7 +521,7 @@ function App() {
                 </Route>
 
                 {/* Default redirect */}
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </ErrorBoundary>
             </Suspense>

@@ -100,7 +100,7 @@ export default function AttendanceLeavesPage() {
     try {
       const res = await employeesAPI.list({ page_size: 200 });
       setEmployees(res.data.results || res.data);
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   useEffect(() => {

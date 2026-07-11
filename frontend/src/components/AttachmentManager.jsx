@@ -139,15 +139,11 @@ export default function AttachmentManager({
       const res = await attachmentsAPI.list(contentType, objectId, params);
       setAttachments(res.data.results || res.data || []);
     } catch (err) {
-      setError(
-        isRTL
-          ? 'فشل في تحميل المرفقات'
-          : 'Failed to load attachments'
-      );
+      setError(t('attach_failedLoad'));
     } finally {
       setLoading(false);
     }
-  }, [contentType, objectId, category, isRTL]);
+  }, [contentType, objectId, category, t]);
 
   useEffect(() => {
     fetchAttachments();
@@ -160,20 +156,20 @@ export default function AttachmentManager({
   const validateFile = useCallback((file) => {
     const ext = getFileExtension(file.name);
     if (!ext || !allowed.includes(ext)) {
-      return isRTL
-        ? `نوع الملف "${ext || 'غير معروف'}" غير مدعوم. الأنواع المسموحة: ${allowed.join(', ')}`
-        : `File type "${ext || 'unknown'}" not allowed. Allowed: ${allowed.join(', ')}`;
+      return t('attach_typeNotAllowed')
+        .replace('{type}', ext || t('attach_unknownType'))
+        .replace('{types}', allowed.join(', '));
     }
     if (file.size > maxSize) {
-      return isRTL
-        ? `حجم الملف (${formatFileSize(file.size)}) يتجاوز الحد المسموح (${formatFileSize(maxSize)})`
-        : `File size (${formatFileSize(file.size)}) exceeds limit (${formatFileSize(maxSize)})`;
+      return t('attach_sizeExceeded')
+        .replace('{size}', formatFileSize(file.size))
+        .replace('{max}', formatFileSize(maxSize));
     }
     if (file.size === 0) {
-      return isRTL ? 'الملف فارغ' : 'File is empty';
+      return t('attach_fileEmpty');
     }
     return null;
-  }, [allowed, maxSize, isRTL]);
+  }, [allowed, maxSize, t]);
 
   const uploadFiles = useCallback(async (files) => {
     if (!files || files.length === 0) return;
@@ -206,15 +202,13 @@ export default function AttachmentManager({
       }
 
       setSuccess(
-        isRTL
-          ? `تم رفع ${totalFiles} مرفق(ات) بنجاح`
-          : `${totalFiles} attachment(s) uploaded successfully`
+        t('attach_uploadSuccess').replace('{count}', totalFiles)
       );
       fetchAttachments();
     } catch (err) {
       const msg = err.response?.data?.file?.[0]
         || err.response?.data?.error
-        || (isRTL ? 'فشل في رفع الملف' : 'Failed to upload file');
+        || t('attach_failedUpload');
       setError(msg);
     } finally {
       setUploading(false);
@@ -223,7 +217,7 @@ export default function AttachmentManager({
         fileInputRef.current.value = '';
       }
     }
-  }, [contentType, objectId, validateFile, fetchAttachments, isRTL]);
+  }, [contentType, objectId, validateFile, fetchAttachments, t]);
 
   // =============================================
   // Drag and drop
@@ -271,11 +265,9 @@ export default function AttachmentManager({
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(
-        isRTL ? 'فشل في تحميل الملف' : 'Failed to download file'
-      );
+      setError(t('attach_failedDownload'));
     }
-  }, [isRTL]);
+  }, [t]);
 
   // =============================================
   // Delete
@@ -287,14 +279,14 @@ export default function AttachmentManager({
     try {
       await attachmentsAPI.delete(deleteTarget.id);
       setAttachments(prev => prev.filter(a => a.id !== deleteTarget.id));
-      setSuccess(isRTL ? 'تم حذف المرفق' : 'Attachment deleted');
+      setSuccess(t('attach_deleted'));
     } catch {
-      setError(isRTL ? 'فشل في حذف المرفق' : 'Failed to delete attachment');
+      setError(t('attach_failedDelete'));
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
     }
-  }, [deleteTarget, isRTL]);
+  }, [deleteTarget, t]);
 
   // =============================================
   // Update description
@@ -313,14 +305,14 @@ export default function AttachmentManager({
       setAttachments(prev =>
         prev.map(a => a.id === editingId ? { ...a, description: editDescription } : a)
       );
-      setSuccess(isRTL ? 'تم تحديث الوصف' : 'Description updated');
+      setSuccess(t('attach_descUpdated'));
     } catch {
-      setError(isRTL ? 'فشل في تحديث الوصف' : 'Failed to update description');
+      setError(t('attach_failedDescUpdate'));
     } finally {
       setSaving(false);
       setEditingId(null);
     }
-  }, [editingId, editDescription, isRTL]);
+  }, [editingId, editDescription, t]);
 
   // =============================================
   // Auto-clear messages
@@ -351,7 +343,7 @@ export default function AttachmentManager({
         <div className="flex items-center gap-2">
           <Paperclip className="w-5 h-5 text-gray-500" />
           <h3 className="text-base font-semibold text-gray-800 dark:text-gray-200">
-            {isRTL ? 'المرفقات' : 'Attachments'}
+            {t('attach_title')}
           </h3>
           {attachments.length > 0 && (
             <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
@@ -366,13 +358,13 @@ export default function AttachmentManager({
             disabled={uploading}
             className="
               flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium
-              rounded-lg text-white bg-primary hover:bg-primary/90
+              rounded-lg text-white bg-accent-500 hover:bg-accent-600
               dark:bg-accent-500 dark:hover:bg-accent-600
               transition-colors disabled:opacity-50 disabled:cursor-not-allowed
             "
           >
             <Upload className="w-4 h-4" />
-            {isRTL ? 'رفع ملف' : 'Upload'}
+            {t('attach_upload')}
           </button>
         )}
       </div>
@@ -396,23 +388,20 @@ export default function AttachmentManager({
           className={`
             border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer
             ${dragOver
-              ? 'border-primary bg-primary/5 dark:border-accent-500 dark:bg-accent-500/10'
+              ? 'border-accent-500 bg-accent-500/5 dark:border-accent-500 dark:bg-accent-500/10'
               : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
             }
           `}
           onClick={() => fileInputRef.current?.click()}
         >
-          <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? 'text-primary dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`} />
+          <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? 'text-accent-500 dark:text-accent-400' : 'text-gray-400 dark:text-gray-500'}`} />
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            {isRTL
-              ? 'اسحب الملفات وأفلتها هنا أو انقر للاختيار'
-              : 'Drag & drop files here or click to browse'}
+            {t('attach_dropzone')}
           </p>
           <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-            {isRTL
-              ? `الأنواع المسموحة: ${allowed.join(', ')} — الحد الأقصى: ${formatFileSize(maxSize)}`
-              : `Allowed: ${allowed.join(', ')} — Max: ${formatFileSize(maxSize)}`
-            }
+            {t('attach_allowedTypesMax')
+              .replace('{types}', allowed.join(', '))
+              .replace('{max}', formatFileSize(maxSize))}
           </p>
         </div>
       )}
@@ -422,14 +411,14 @@ export default function AttachmentManager({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
-              <Loader2 className="w-4 h-4 animate-spin text-primary dark:text-accent-400" />
-              {isRTL ? 'جارٍ الرفع...' : 'Uploading...'}
+              <Loader2 className="w-4 h-4 animate-spin text-accent-500 dark:text-accent-400" />
+              {t('attach_uploading')}
             </span>
             <span className="text-gray-500">{uploadProgress}%</span>
           </div>
           <div className="w-full h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
             <div
-              className="h-full bg-primary dark:bg-accent-500 rounded-full transition-all duration-300"
+              className="h-full bg-accent-500 dark:bg-accent-500 rounded-full transition-all duration-300"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>
@@ -462,7 +451,7 @@ export default function AttachmentManager({
         <div className="text-center py-8 text-gray-400 dark:text-gray-500">
           <Paperclip className="w-10 h-10 mx-auto mb-2 opacity-40" />
           <p className="text-sm">
-            {isRTL ? 'لا توجد مرفقات' : 'No attachments'}
+            {t('attach_noAttachments')}
           </p>
         </div>
       ) : (
@@ -511,7 +500,7 @@ export default function AttachmentManager({
                       <button
                         onClick={() => setPreviewImage(attachment.file_url)}
                         className="flex-shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                        title={isRTL ? 'معاينة' : 'Preview'}
+                        title={t('attach_preview')}
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
@@ -542,13 +531,13 @@ export default function AttachmentManager({
                         type="text"
                         value={editDescription}
                         onChange={(e) => setEditDescription(e.target.value)}
-                        placeholder={isRTL ? 'الوصف...' : 'Description...'}
+                        placeholder={t('attach_descriptionPlaceholder')}
                         className="
                           flex-1 text-xs px-2 py-1 rounded border
                           border-gray-200 dark:border-gray-600
                           bg-white dark:bg-gray-700
                           text-gray-700 dark:text-gray-300
-                          focus:outline-none focus:ring-1 focus:ring-primary dark:focus:ring-accent-500
+                          focus:outline-none focus:ring-1 focus:ring-accent-500 dark:focus:ring-accent-500
                         "
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') saveDescription();
@@ -559,7 +548,7 @@ export default function AttachmentManager({
                       <button
                         onClick={saveDescription}
                         disabled={saving}
-                        className="text-xs px-2 py-1 rounded bg-primary dark:bg-accent-500 text-white hover:opacity-90 disabled:opacity-50"
+                        className="text-xs px-2 py-1 rounded bg-accent-500 dark:bg-accent-500 text-white hover:opacity-90 disabled:opacity-50"
                       >
                         {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : '✓'}
                       </button>
@@ -583,19 +572,19 @@ export default function AttachmentManager({
                         hover:bg-gray-100 dark:hover:bg-gray-700 dark:hover:text-gray-300
                         transition-colors
                       "
-                      title={isRTL ? 'تعديل الوصف' : 'Edit description'}
+                      title={t('attach_editDescription')}
                     >
                       <FileText className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDownload(attachment)}
                       className="
-                        p-1.5 rounded-md text-gray-400 hover:text-primary
+                        p-1.5 rounded-md text-gray-400 hover:text-accent-500
                         dark:hover:text-accent-400
                         hover:bg-gray-100 dark:hover:bg-gray-700
                         transition-colors
                       "
-                      title={isRTL ? 'تحميل' : 'Download'}
+                      title={t('attach_download')}
                     >
                       <Download className="w-4 h-4" />
                     </button>
@@ -606,7 +595,7 @@ export default function AttachmentManager({
                         hover:bg-red-50 dark:hover:bg-red-900/20
                         transition-colors
                       "
-                      title={isRTL ? 'حذف' : 'Delete'}
+                      title={t('attach_delete')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -623,17 +612,14 @@ export default function AttachmentManager({
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title={isRTL ? 'حذف المرفق' : 'Delete Attachment'}
+        title={t('attach_deleteTitle')}
         message={
           deleteTarget
-            ? (isRTL
-                ? `هل أنت متأكد من حذف "${deleteTarget.file_name}"؟ لا يمكن التراجع عن هذا الإجراء.`
-                : `Are you sure you want to delete "${deleteTarget.file_name}"? This action cannot be undone.`
-              )
+            ? t('attach_deleteConfirm').replace('{name}', deleteTarget.file_name)
             : ''
         }
-        confirmText={isRTL ? 'حذف' : 'Delete'}
-        cancelText={isRTL ? 'إلغاء' : 'Cancel'}
+        confirmText={t('attach_delete')}
+        cancelText={t('attach_cancel')}
         loading={deleting}
       />
 

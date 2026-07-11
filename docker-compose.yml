@@ -11,7 +11,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-riadah_erp}
       POSTGRES_USER: ${DB_USER:-riadah_user}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-riadah_dev_password}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -61,11 +61,14 @@ services:
         python manage.py seed_payroll &&
         python manage.py seed_invoicing &&
         python manage.py seed_pos &&
-        python manage.py seed_assets &&
-        python manage.py seed_contracts &&
         python manage.py seed_payments &&
-        python manage.py seed_budget &&
         python manage.py seed_crm &&
+        python manage.py seed_equipmaint &&
+        python manage.py seed_maintenance &&
+        python manage.py seed_tenders &&
+        python manage.py seed_importexport &&
+        python manage.py seed_documents &&
+        python manage.py collectstatic --noinput &&
         daphne -b 0.0.0.0 -p 8000 core.asgi:application
       "
     volumes:
@@ -74,12 +77,12 @@ services:
     env_file:
       - .env
     environment:
-      - DEBUG=${DJANGO_DEBUG:-False}
+      - DJANGO_ENV=prod
       - SECRET_KEY=${DJANGO_SECRET_KEY}
       - DB_ENGINE=django.db.backends.postgresql
       - DB_NAME=${DB_NAME:-riadah_erp}
       - DB_USER=${DB_USER:-riadah_user}
-      - DB_PASSWORD=${DB_PASSWORD:-riadah_dev_password}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - DB_HOST=db
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0
@@ -91,7 +94,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/ || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/v1/health/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -110,10 +113,11 @@ services:
     env_file:
       - .env
     environment:
+      - DJANGO_ENV=prod
       - DB_ENGINE=django.db.backends.postgresql
       - DB_NAME=${DB_NAME:-riadah_erp}
       - DB_USER=${DB_USER:-riadah_user}
-      - DB_PASSWORD=${DB_PASSWORD:-riadah_dev_password}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - DB_HOST=db
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0
@@ -138,10 +142,11 @@ services:
     env_file:
       - .env
     environment:
+      - DJANGO_ENV=prod
       - DB_ENGINE=django.db.backends.postgresql
       - DB_NAME=${DB_NAME:-riadah_erp}
       - DB_USER=${DB_USER:-riadah_user}
-      - DB_PASSWORD=${DB_PASSWORD:-riadah_dev_password}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - DB_HOST=db
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0

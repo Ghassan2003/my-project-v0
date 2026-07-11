@@ -2,10 +2,18 @@
 Utility functions for the ERP system.
 """
 
+import re
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from django.http import HttpResponse
 from io import BytesIO
+
+
+def sanitize_filename(filename):
+    """Sanitize a filename to prevent HTTP header injection."""
+    filename = re.sub(r'[^\w\s\-.]', '', filename)
+    filename = re.sub(r'\s+', '_', filename)
+    return filename[:200]
 
 
 def export_to_excel(data, columns, sheet_name='بيانات', filename='export.xlsx', title=None):
@@ -108,7 +116,7 @@ def export_to_excel(data, columns, sheet_name='بيانات', filename='export.x
     buffer.seek(0)
 
     response = HttpResponse(buffer, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['Content-Disposition'] = f'attachment; filename="{sanitize_filename(filename)}"'
     return response
 
 

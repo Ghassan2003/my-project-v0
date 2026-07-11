@@ -4,25 +4,24 @@
 """
 
 from rest_framework import generics, views, status
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
 from django.db.models import Count
 from .models import Notification
-from users.permissions import IsAdmin
 from .serializers import (
-    NotificationListSerializer,
-    NotificationDetailSerializer,
-    NotificationCreateSerializer,
-)
+    NotificationListSerializer, NotificationDetailSerializer, NotificationCreateSerializer, )
 
 
 # =============================================
 # Existing Notification Views
 # =============================================
 
-class NotificationListView(generics.ListAPIView):
+class NotificationListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: عرض قائمة الإشعارات للمستخدم الحالي."""
 
+
+    permission_module = 'notifications'
+    permission_action = 'view'
     serializer_class = NotificationListSerializer
     pagination_class = None  # Return all, no pagination for notifications
 
@@ -30,17 +29,23 @@ class NotificationListView(generics.ListAPIView):
         return Notification.objects.filter(recipient=self.request.user)[:50]
 
 
-class NotificationUnreadCountView(views.APIView):
+class NotificationUnreadCountView(PermissionRequiredMixin, views.APIView):
     """GET: عدد الإشعارات غير المقروءة."""
 
+
+    permission_module = 'notifications'
+    permission_action = 'view'
     def get(self, request):
         count = Notification.objects.filter(recipient=request.user, is_read=False).count()
         return Response({'unread_count': count})
 
 
-class NotificationMarkReadView(views.APIView):
+class NotificationMarkReadView(PermissionRequiredMixin, views.APIView):
     """POST: تحديد إشعار كمقروء."""
 
+
+    permission_module = 'notifications'
+    permission_action = 'edit'
     def post(self, request, pk):
         try:
             notif = Notification.objects.get(pk=pk, recipient=request.user)
@@ -50,9 +55,12 @@ class NotificationMarkReadView(views.APIView):
             return Response({'error': 'الإشعار غير موجود'}, status=404)
 
 
-class NotificationMarkAllReadView(views.APIView):
+class NotificationMarkAllReadView(PermissionRequiredMixin, views.APIView):
     """POST: تحديد جميع الإشعارات كمقروءة."""
 
+
+    permission_module = 'notifications'
+    permission_action = 'edit'
     def post(self, request):
         Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
         return Response({'message': 'تم تحديد جميع الإشعارات كمقروءة'})
@@ -62,11 +70,12 @@ class NotificationMarkAllReadView(views.APIView):
 # New Advanced Notification Views
 # =============================================
 
-class NotificationFilteredListAPIView(generics.ListAPIView):
+class NotificationFilteredListAPIView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: عرض إشعارات مع فلترة وتصنيف."""
-    serializer_class = NotificationListSerializer
-    permission_classes = [IsAuthenticated]
 
+    permission_module = 'notifications'
+    permission_action = 'view'
+    serializer_class = NotificationListSerializer
     def get_queryset(self):
         qs = Notification.objects.filter(recipient=self.request.user)
 
@@ -101,10 +110,11 @@ class NotificationFilteredListAPIView(generics.ListAPIView):
         return qs
 
 
-class NotificationDetailView(views.APIView):
+class NotificationDetailView(PermissionRequiredMixin, views.APIView):
     """GET: تفاصيل إشعار محدد."""
-    permission_classes = [IsAuthenticated]
 
+    permission_module = 'notifications'
+    permission_action = 'view'
     def get(self, request, pk):
         try:
             notif = Notification.objects.get(pk=pk, recipient=request.user)
@@ -116,10 +126,11 @@ class NotificationDetailView(views.APIView):
             return Response({'error': 'الإشعار غير موجود'}, status=404)
 
 
-class NotificationDeleteView(views.APIView):
+class NotificationDeleteView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف إشعار."""
-    permission_classes = [IsAuthenticated]
 
+    permission_module = 'notifications'
+    permission_action = 'delete'
     def delete(self, request, pk):
         try:
             notif = Notification.objects.get(pk=pk, recipient=request.user)
@@ -129,10 +140,11 @@ class NotificationDeleteView(views.APIView):
             return Response({'error': 'الإشعار غير موجود'}, status=404)
 
 
-class NotificationBulkDeleteView(views.APIView):
+class NotificationBulkDeleteView(PermissionRequiredMixin, views.APIView):
     """POST: حذف إشعارات محددة."""
-    permission_classes = [IsAuthenticated]
 
+    permission_module = 'notifications'
+    permission_action = 'delete'
     def post(self, request):
         ids = request.data.get('ids', [])
         if not ids:
@@ -141,10 +153,11 @@ class NotificationBulkDeleteView(views.APIView):
         return Response({'message': f'تم حذف {deleted[0]} إشعار'})
 
 
-class NotificationStatsView(views.APIView):
+class NotificationStatsView(PermissionRequiredMixin, views.APIView):
     """GET: إحصائيات الإشعارات."""
-    permission_classes = [IsAuthenticated]
 
+    permission_module = 'notifications'
+    permission_action = 'view'
     def get(self, request):
         user = request.user
         total = Notification.objects.filter(recipient=user).count()
@@ -159,17 +172,14 @@ class NotificationStatsView(views.APIView):
             recipient=user, is_read=False, priority='urgent'
         ).count()
         return Response({
-            'total': total,
-            'unread': unread,
-            'by_type': by_type,
-            'urgent_count': urgent,
-        })
+            'total': total, 'unread': unread, 'by_type': by_type, 'urgent_count': urgent, })
 
 
-class NotificationAdminCreateView(views.APIView):
+class NotificationAdminCreateView(PermissionRequiredMixin, views.APIView):
     """POST: إنشاء إشعار (للمدير فقط)."""
-    permission_classes = [IsAdmin]
 
+    permission_module = 'notifications'
+    permission_action = 'create'
     def post(self, request):
         serializer = NotificationCreateSerializer(data=request.data)
         if serializer.is_valid():
@@ -178,16 +188,18 @@ class NotificationAdminCreateView(views.APIView):
         return Response(serializer.errors, status=400)
 
 
-class NotificationCleanupView(views.APIView):
+class NotificationCleanupView(PermissionRequiredMixin, views.APIView):
     """POST: تنظيف الإشعارات القديمة (للمدير)."""
-    permission_classes = [IsAdmin]
 
+    permission_module = 'notifications'
+    permission_action = 'delete'
     def post(self, request):
-        days = int(request.data.get('days', 90))
+        try:
+            days = int(request.data.get('days', 90))
+        except (ValueError, TypeError):
+            days = 90
+        days = max(30, min(days, 365))
         deleted = Notification.cleanup_old(days=days)
         expired = Notification.cleanup_expired()
         return Response({
-            'message': 'تم التنظيف',
-            'old_deleted': deleted[0],
-            'expired_deleted': expired[0],
-        })
+            'message': 'تم التنظيف', 'old_deleted': deleted[0], 'expired_deleted': expired[0], })

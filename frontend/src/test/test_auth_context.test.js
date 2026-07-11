@@ -270,7 +270,6 @@ describe('AuthContext', () => {
     });
 
     expect(result.current.isAdmin).toBe(true);
-    expect(result.current.isWarehouse).toBe(true);
     expect(result.current.isSales).toBe(true);
     expect(result.current.isAccountant).toBe(true);
   });

@@ -13,6 +13,7 @@ import {
   ClipboardList, Plus, Search, Trash2, X, Save, Loader2,
   AlertTriangle, Filter, CalendarDays, Eye, Check, XCircle,
   ArrowRightLeft, ShoppingCart, User, FileText, Package,
+  ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -27,12 +28,12 @@ export default function PurchaseRequisitionsPage() {
   const { t, locale } = useI18n();
 
   const STATUS_CONFIG = {
-    draft:             { label: t('draft') || 'مسودة',             color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
-    pending_approval: { label: t('pendingApproval') || 'بانتظار الموافقة', color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
-    approved:         { label: t('approved') || 'معتمد',         color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
-    rejected:         { label: t('rejected') || 'مرفوض',         color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
-    cancelled:         { label: t('cancelled') || 'ملغى',        color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
-    converted:         { label: t('convertedToPO') || 'محول لأمر شراء', color: 'bg-riadah-100 text-riadah-700 dark:bg-riadah-900/30 dark:text-accent-300' },
+    draft:             { label: t('draft'),             color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
+    pending_approval: { label: t('purreq_pending_approval'), color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
+    approved:         { label: t('approved'),         color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
+    rejected:         { label: t('rejected'),         color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
+    cancelled:         { label: t('cancelled'),        color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
+    converted:         { label: t('purreq_converted'), color: 'bg-riadah-100 text-riadah-700 dark:bg-riadah-900/30 dark:text-accent-300' },
   };
 
   const numLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
@@ -41,6 +42,9 @@ export default function PurchaseRequisitionsPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const pageSize = 20;
 
   // Create modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -59,18 +63,22 @@ export default function PurchaseRequisitionsPage() {
   // Action loading
   const [actionLoading, setActionLoading] = useState(null);
 
-  const fetchRequisitions = useCallback(async () => {
+  const fetchRequisitions = useCallback(async (page = 1) => {
     setLoading(true);
     try {
       const params = {
         search: searchTerm || undefined,
         status: statusFilter || undefined,
+        page,
+        page_size: pageSize,
       };
       const response = await purchaseRequisitionsAPI.list(params);
       const data = response.data;
       setRequisitions(data.results || (Array.isArray(data) ? data : []));
+      setTotalCount(data.count || 0);
+      setCurrentPage(page);
     } catch {
-      toast.error(t('failedLoadingRequisitions') || 'فشل تحميل طلبات الشراء');
+      toast.error(t('purreq_err_load'));
     } finally {
       setLoading(false);
     }
@@ -80,6 +88,8 @@ export default function PurchaseRequisitionsPage() {
 
   const handleSearch = (e) => {
     setSearchTerm(e.target.value);
+    setCurrentPage(1);
+    fetchRequisitions(1);
   };
 
   // Filter client-side also for robustness
@@ -130,7 +140,7 @@ export default function PurchaseRequisitionsPage() {
   const validateForm = () => {
     const errors = {};
     const hasValidItem = formData.items.some((item) => item.description.trim() && item.quantity > 0);
-    if (!hasValidItem) errors.items = t('addAtLeastOneItem') || 'أضف عنصراً واحداً على الأقل';
+    if (!hasValidItem) errors.items = t('purreq_err_at_least_one');
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -150,7 +160,7 @@ export default function PurchaseRequisitionsPage() {
         })),
       };
       await purchaseRequisitionsAPI.create(payload);
-      toast.success(t('requisitionCreated') || 'تم إنشاء طلب الشراء بنجاح');
+      toast.success(t('purreq_ok_created'));
       closeCreateModal();
       fetchRequisitions();
     } catch (error) {
@@ -163,9 +173,9 @@ export default function PurchaseRequisitionsPage() {
           }
         });
         if (Object.keys(fieldErrors).length > 0) setFormErrors(fieldErrors);
-        else toast.error(data.message || data.error || t('operationFailed') || 'فشلت العملية');
+        else toast.error(data.message || data.error || t('operationFailed'));
       } else {
-        toast.error(t('operationFailed') || 'فشلت العملية');
+        toast.error(t('operationFailed'));
       }
     } finally {
       setFormLoading(false);
@@ -191,11 +201,11 @@ export default function PurchaseRequisitionsPage() {
     setActionLoading(req.id);
     try {
       await purchaseRequisitionsAPI.approve(req.id, { action: 'approve' });
-      toast.success(t('requisitionApproved') || 'تمت الموافقة على طلب الشراء');
+      toast.success(t('purreq_ok_approved'));
       fetchRequisitions();
       if (detailReq && detailReq.id === req.id) handleViewDetail(req);
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedApprovingRequisition') || 'فشلت الموافقة');
+      toast.error(error.response?.data?.error || t('purreq_err_approve'));
     } finally {
       setActionLoading(null);
     }
@@ -206,13 +216,13 @@ export default function PurchaseRequisitionsPage() {
     setActionLoading(req.id);
     try {
       await purchaseRequisitionsAPI.approve(req.id, { action: 'reject' });
-      toast.success(t('requisitionRejected') || 'تم رفض طلب الشراء');
+      toast.success(t('purreq_ok_rejected'));
       fetchRequisitions();
       if (detailReq && detailReq.id === req.id) {
         setDetailReq(null);
       }
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedRejectingRequisition') || 'فشل الرفض');
+      toast.error(error.response?.data?.error || t('purreq_err_reject'));
     } finally {
       setActionLoading(null);
     }
@@ -223,10 +233,10 @@ export default function PurchaseRequisitionsPage() {
     setActionLoading(req.id);
     try {
       await purchaseRequisitionsAPI.convert(req.id, {});
-      toast.success(t('requisitionConverted') || 'تم تحويل طلب الشراء لأمر شراء');
+      toast.success(t('purreq_ok_converted'));
       fetchRequisitions();
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedConvertingRequisition') || 'فشل التحويل');
+      toast.error(error.response?.data?.error || t('purreq_err_convert'));
     } finally {
       setActionLoading(null);
     }
@@ -238,11 +248,11 @@ export default function PurchaseRequisitionsPage() {
     setDeleteLoading(true);
     try {
       await purchaseRequisitionsAPI.delete(deleteConfirm.id);
-      toast.success(t('requisitionDeleted') || 'تم حذف طلب الشراء');
+      toast.success(t('purreq_ok_deleted'));
       setDeleteConfirm(null);
       fetchRequisitions();
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedDeletingRequisition') || 'فشل الحذف');
+      toast.error(error.response?.data?.error || t('purreq_err_delete'));
     } finally {
       setDeleteLoading(false);
     }
@@ -256,10 +266,10 @@ export default function PurchaseRequisitionsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {t('managePurchaseRequisitions') || 'إدارة طلبات الشراء الداخلية'}
+            {t('purreq_title')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            {t('managePurchaseRequisitionsDesc') || 'إنشاء ومتابعة طلبات الشراء الداخلية والموافقة عليها'}
+            {t('purreq_desc')}
           </p>
         </div>
         <button
@@ -267,7 +277,7 @@ export default function PurchaseRequisitionsPage() {
           className="flex items-center gap-2 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 text-white font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          {t('addNewRequisition') || 'طلب شراء جديد'}
+          {t('purreq_add_new')}
         </button>
       </div>
 
@@ -280,7 +290,7 @@ export default function PurchaseRequisitionsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900 dark:text-gray-100" dir="ltr">{draftCount}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('draft') || 'مسودة'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('draft')}</p>
             </div>
           </div>
         </div>
@@ -291,7 +301,7 @@ export default function PurchaseRequisitionsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400" dir="ltr">{pendingCount}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('pendingApproval') || 'بانتظار الموافقة'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('purreq_pending_approval')}</p>
             </div>
           </div>
         </div>
@@ -302,7 +312,7 @@ export default function PurchaseRequisitionsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-green-600 dark:text-green-400" dir="ltr">{approvedCount}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('approved') || 'معتمد'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('approved')}</p>
             </div>
           </div>
         </div>
@@ -316,7 +326,7 @@ export default function PurchaseRequisitionsPage() {
             type="text"
             value={searchTerm}
             onChange={handleSearch}
-            placeholder={t('searchRequisitions') || 'بحث في طلبات الشراء...'}
+            placeholder={t('purreq_search_ph')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white"
           />
         </div>
@@ -327,7 +337,7 @@ export default function PurchaseRequisitionsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
           >
-            <option value="">{t('allStatuses') || 'جميع الحالات'}</option>
+            <option value="">{t('allStatuses')}</option>
             {Object.entries(STATUS_CONFIG).map(([key, val]) => (
               <option key={key} value={key}>{val.label}</option>
             ))}
@@ -344,21 +354,21 @@ export default function PurchaseRequisitionsPage() {
         ) : filteredRequisitions.length === 0 ? (
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <ClipboardList className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
-            <p className="text-lg font-medium">{t('noRequisitions') || 'لا توجد طلبات شراء'}</p>
-            <p className="text-sm mt-1">{searchTerm ? t('noResults') || 'لا توجد نتائج' : (t('createFirstRequisition') || 'أنشئ أول طلب شراء')}</p>
+            <p className="text-lg font-medium">{t('purreq_no_data')}</p>
+            <p className="text-sm mt-1">{searchTerm ? t('noResults') : (t('purreq_create_first'))}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('requisitionNumber') || 'رقم الطلب'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('requestedBy') || 'مقدم الطلب'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status') || 'الحالة'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('date') || 'التاريخ'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('itemsCount') || 'عدد العناصر'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('notes') || 'ملاحظات'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions') || 'الإجراءات'}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('requisitionNumber')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('requestedBy')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('date')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('purreq_items_count')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('notes')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -394,7 +404,7 @@ export default function PurchaseRequisitionsPage() {
                             onClick={() => handleViewDetail(req)}
                             disabled={detailLoading}
                             className="p-1.5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                            title={t('view') || 'عرض'}
+                            title={t('view')}
                           >
                             {detailLoading && detailReq?.id === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
                           </button>
@@ -405,7 +415,7 @@ export default function PurchaseRequisitionsPage() {
                               onClick={() => handleApprove(req)}
                               disabled={actionLoading === req.id}
                               className="p-1.5 text-green-600 hover:bg-green-50 dark:text-green-400 dark:hover:bg-green-900/20 rounded-lg transition-colors"
-                              title={t('approve') || 'موافقة'}
+                              title={t('purreq_approve')}
                             >
                               {actionLoading === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                             </button>
@@ -417,7 +427,7 @@ export default function PurchaseRequisitionsPage() {
                               onClick={() => handleReject(req)}
                               disabled={actionLoading === req.id}
                               className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                              title={t('reject') || 'رفض'}
+                              title={t('purreq_reject')}
                             >
                               <XCircle className="w-4 h-4" />
                             </button>
@@ -429,7 +439,7 @@ export default function PurchaseRequisitionsPage() {
                               onClick={() => handleConvert(req)}
                               disabled={actionLoading === req.id}
                               className="p-1.5 text-riadah-600 dark:text-accent-400 hover:bg-riadah-50 dark:hover:bg-riadah-900/20 rounded-lg transition-colors"
-                              title={t('convertToPO') || 'تحويل لأمر شراء'}
+                              title={t('convertToPO')}
                             >
                               {actionLoading === req.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRightLeft className="w-4 h-4" />}
                             </button>
@@ -440,7 +450,7 @@ export default function PurchaseRequisitionsPage() {
                             <button
                               onClick={() => setDeleteConfirm(req)}
                               className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                              title={t('delete') || 'حذف'}
+                              title={t('delete')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -454,6 +464,16 @@ export default function PurchaseRequisitionsPage() {
             </table>
           </div>
         )}
+        {totalCount > pageSize && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700">
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('showing')} {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, totalCount)} {t('of')} {totalCount}</p>
+            <div className="flex items-center gap-2">
+              <button onClick={() => fetchRequisitions(currentPage - 1)} disabled={currentPage <= 1} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"><ChevronRight className="w-4 h-4" /></button>
+              <span className="px-3 py-1 text-sm font-medium text-accent-500 dark:text-accent-400 bg-riadah-50 dark:bg-riadah-900/30 rounded-lg">{currentPage} / {Math.ceil(totalCount / pageSize)}</span>
+              <button onClick={() => fetchRequisitions(currentPage + 1)} disabled={currentPage >= Math.ceil(totalCount / pageSize)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"><ChevronLeft className="w-4 h-4" /></button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Detail Modal */}
@@ -463,7 +483,7 @@ export default function PurchaseRequisitionsPage() {
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-gray-900/50 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {t('requisitionDetails') || 'تفاصيل طلب الشراء'}
+                {t('purreq_details')}
               </h3>
               <button onClick={() => setDetailReq(null)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
@@ -473,28 +493,28 @@ export default function PurchaseRequisitionsPage() {
               {/* Header info */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('requisitionNumber') || 'رقم الطلب'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('requisitionNumber')}</p>
                   <p className="font-mono font-bold text-riadah-700 dark:text-accent-400">{detailReq.requisition_number}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('requestedBy') || 'مقدم الطلب'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('requestedBy')}</p>
                   <p className="font-medium text-gray-900 dark:text-gray-100">{detailReq.requested_by_name || detailReq.requested_by || '-'}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('status') || 'الحالة'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('status')}</p>
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${STATUS_CONFIG[detailReq.status]?.color || ''}`}>
                     {STATUS_CONFIG[detailReq.status]?.label || detailReq.status}
                   </span>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('date') || 'التاريخ'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('date')}</p>
                   <p className="text-gray-900 dark:text-gray-100">{detailReq.date || detailReq.created_at || '-'}</p>
                 </div>
               </div>
 
               {detailReq.notes && (
                 <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('notes') || 'ملاحظات'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('notes')}</p>
                   <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">{detailReq.notes}</p>
                 </div>
               )}
@@ -505,10 +525,10 @@ export default function PurchaseRequisitionsPage() {
                   <thead>
                     <tr className="bg-gray-50 dark:bg-gray-800/70">
                       <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">#</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('description') || 'الوصف'}</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('quantity') || 'الكمية'}</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('unitPrice') || 'سعر الوحدة'}</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('total') || 'الإجمالي'}</th>
+                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('description')}</th>
+                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('quantity')}</th>
+                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('unitPrice')}</th>
+                      <th className="text-right px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400">{t('total')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -526,8 +546,8 @@ export default function PurchaseRequisitionsPage() {
                 {(detailReq.items || []).length > 0 && (
                   <div className="px-3 py-2 bg-gray-50 dark:bg-gray-800/70 flex justify-end">
                     <span className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                      {t('total') || 'الإجمالي'}: <span className="text-riadah-600 dark:text-accent-400" dir="ltr">
-                        {formatAmount(detailReq.items.reduce((s, i) => s + (i.quantity * i.unit_price), 0))} {t('currency') || 'ر.س'}
+                      {t('total')}: <span className="text-riadah-600 dark:text-accent-400" dir="ltr">
+                        {formatAmount(detailReq.items.reduce((s, i) => s + (i.quantity * i.unit_price), 0))} {t('currency')}
                       </span>
                     </span>
                   </div>
@@ -545,7 +565,7 @@ export default function PurchaseRequisitionsPage() {
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-gray-900/50 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {t('addNewRequisition') || 'طلب شراء جديد'}
+                {t('purreq_add_new')}
               </h3>
               <button onClick={closeCreateModal} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
@@ -553,13 +573,13 @@ export default function PurchaseRequisitionsPage() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('notes') || 'ملاحظات'}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('notes')}</label>
                 <textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={2}
                   className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 resize-none"
-                  placeholder={t('requisitionNotesPlaceholder') || 'ملاحظات إضافية...'}
+                  placeholder={t('purreq_notes_ph')}
                 />
               </div>
 
@@ -567,14 +587,14 @@ export default function PurchaseRequisitionsPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {t('lineItems') || 'العناصر'} <span className="text-red-500">*</span>
+                    {t('purreq_line_items')} <span className="text-red-500">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={addItem}
                     className="flex items-center gap-1 text-sm font-medium text-riadah-600 dark:text-accent-400 hover:text-riadah-700 dark:hover:text-accent-300"
                   >
-                    <Plus className="w-4 h-4" /> {t('addItem') || 'إضافة عنصر'}
+                    <Plus className="w-4 h-4" /> {t('addItem')}
                   </button>
                 </div>
                 {formErrors.items && <p className="text-red-500 text-xs mb-2">{formErrors.items}</p>}
@@ -589,11 +609,11 @@ export default function PurchaseRequisitionsPage() {
                             value={item.description}
                             onChange={(e) => updateItem(index, 'description', e.target.value)}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500"
-                            placeholder={t('itemDescription') || 'وصف العنصر'}
+                            placeholder={t('purreq_item_desc_ph')}
                           />
                           <div className="grid grid-cols-3 gap-2">
                             <div>
-                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('quantity') || 'الكمية'}</label>
+                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('quantity')}</label>
                               <input
                                 type="number"
                                 min="1"
@@ -604,7 +624,7 @@ export default function PurchaseRequisitionsPage() {
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unitPrice') || 'سعر الوحدة'}</label>
+                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unitPrice')}</label>
                               <input
                                 type="number"
                                 min="0"
@@ -616,19 +636,19 @@ export default function PurchaseRequisitionsPage() {
                               />
                             </div>
                             <div>
-                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unit') || 'الوحدة'}</label>
+                              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unit')}</label>
                               <input
                                 type="text"
                                 value={item.unit}
                                 onChange={(e) => updateItem(index, 'unit', e.target.value)}
                                 className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500"
-                                placeholder={t('unit') || 'وحدة'}
+                                placeholder={t('unit')}
                               />
                             </div>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-xs text-gray-400 dark:text-gray-500">
-                              {t('lineTotal') || 'الإجمالي'}: <span className="font-bold" dir="ltr">{formatAmount(item.quantity * item.unit_price)} {t('currency') || 'ر.س'}</span>
+                              {t('purreq_line_total')}: <span className="font-bold" dir="ltr">{formatAmount(item.quantity * item.unit_price)} {t('currency')}</span>
                             </span>
                             {formData.items.length > 1 && (
                               <button
@@ -636,7 +656,7 @@ export default function PurchaseRequisitionsPage() {
                                 onClick={() => removeItem(index)}
                                 className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1"
                               >
-                                <Trash2 className="w-3 h-3" /> {t('remove') || 'إزالة'}
+                                <Trash2 className="w-3 h-3" /> {t('purreq_remove')}
                               </button>
                             )}
                           </div>
@@ -650,7 +670,7 @@ export default function PurchaseRequisitionsPage() {
               {/* Total */}
               <div className="border-t border-gray-200 dark:border-gray-700 pt-3 flex justify-end">
                 <span className="text-base font-bold text-gray-900 dark:text-gray-100">
-                  {t('grandTotal') || 'المجموع الكلي'}: <span className="text-riadah-600 dark:text-accent-400" dir="ltr">{formatAmount(totalRequisitionAmount)} {t('currency') || 'ر.س'}</span>
+                  {t('grandTotal')}: <span className="text-riadah-600 dark:text-accent-400" dir="ltr">{formatAmount(totalRequisitionAmount)} {t('currency')}</span>
                 </span>
               </div>
 
@@ -661,9 +681,9 @@ export default function PurchaseRequisitionsPage() {
                   className="flex-1 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {formLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving') || 'جاري الحفظ'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving')}...</>
                   ) : (
-                    <><Save className="w-4 h-4" /> {t('createRequisition') || 'إنشاء طلب الشراء'}</>
+                    <><Save className="w-4 h-4" /> {t('purreq_create')}</>
                   )}
                 </button>
                 <button
@@ -671,7 +691,7 @@ export default function PurchaseRequisitionsPage() {
                   onClick={closeCreateModal}
                   className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -688,12 +708,12 @@ export default function PurchaseRequisitionsPage() {
               <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
                 <AlertTriangle className="w-8 h-8 text-red-600 dark:text-red-400" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm') || 'تأكيد'}</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm')}</h3>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                {t('confirmDeleteRequisition') || 'هل أنت متأكد من حذف طلب الشراء'} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.requisition_number}"</span>?
+                {t('purreq_confirm_delete')} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.requisition_number}"</span>?
               </p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                {t('onlyDraftsCanBeDeleted') || 'يمكن حذف الطلبات المسودة فقط'}
+                {t('purreq_only_drafts')}
               </p>
               <div className="flex items-center gap-3">
                 <button
@@ -702,16 +722,16 @@ export default function PurchaseRequisitionsPage() {
                   className="flex-1 bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-800 disabled:bg-red-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {deleteLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting') || 'جاري الحذف'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting')}...</>
                   ) : (
-                    <><Trash2 className="w-4 h-4" /> {t('delete') || 'حذف'}</>
+                    <><Trash2 className="w-4 h-4" /> {t('delete')}</>
                   )}
                 </button>
                 <button
                   onClick={() => setDeleteConfirm(null)}
                   className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </div>

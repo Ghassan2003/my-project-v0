@@ -54,7 +54,7 @@ export default function CurrenciesPage() {
         setConvertTo(data.length > 1 ? data[1]?.code : data[0]?.code || '');
       }
     } catch {
-      toast.error('خطأ في تحميل العملات');
+      toast.error(t('currency_errorLoading'));
     } finally {
       setLoading(false);
     }
@@ -78,7 +78,7 @@ export default function CurrenciesPage() {
       });
       setConvertResult(res.data);
     } catch {
-      toast.error('خطأ في تحويل العملة');
+      toast.error(t('currency_errorConverting'));
     } finally {
       setConverting(false);
     }
@@ -109,7 +109,7 @@ export default function CurrenciesPage() {
         const res = await multiCurrencyAPI.getRateHistory(id);
         setRateHistories((prev) => ({ ...prev, [id]: res.data.results || res.data }));
       } catch {
-        toast.error('خطأ في تحميل سعر الصرف');
+        toast.error(t('currency_errorLoadingRate'));
       } finally {
         setLoadingHistory(null);
       }
@@ -132,11 +132,11 @@ export default function CurrenciesPage() {
       await multiCurrencyAPI.updateRate(editingCurrency.id, {
         exchange_rate: parseFloat(newRate),
       });
-      toast.success('تم تحديث سعر الصرف بنجاح');
+      toast.success(t('currency_rateUpdated'));
       setShowRateModal(false);
       fetchCurrencies();
     } catch {
-      toast.error('خطأ في تحديث سعر الصرف');
+      toast.error(t('currency_errorUpdatingRate'));
     } finally {
       setSaving(false);
     }
@@ -155,10 +155,10 @@ export default function CurrenciesPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            العملات
+            {t('currency_title')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            إدارة العملات وأسعار الصرف
+            {t('currency_subtitle')}
           </p>
         </div>
       </div>
@@ -167,22 +167,22 @@ export default function CurrenciesPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
         <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
           <ArrowRightLeft className="w-5 h-5 text-accent-500" />
-          محول العملات
+          {t('currency_converter')}
         </h3>
         <div className="flex flex-col sm:flex-row items-end gap-3">
           <div className="flex-1 w-full">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">المبلغ</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('amount')}</label>
             <input
               type="number"
               value={convertAmount}
               onChange={(e) => setConvertAmount(e.target.value)}
-              placeholder="أدخل المبلغ"
+              placeholder={t('currency_enterAmount')}
               className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
               dir="ltr"
             />
           </div>
           <div className="w-full sm:w-36">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">من</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('currency_from')}</label>
             <select
               value={convertFrom}
               onChange={(e) => setConvertFrom(e.target.value)}
@@ -205,10 +205,10 @@ export default function CurrenciesPage() {
             ) : (
               <ArrowRightLeft className="w-4 h-4" />
             )}
-            تحويل
+            {t('currency_convert')}
           </button>
           <div className="w-full sm:w-36">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">إلى</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('currency_to')}</label>
             <select
               value={convertTo}
               onChange={(e) => setConvertTo(e.target.value)}
@@ -228,7 +228,7 @@ export default function CurrenciesPage() {
               {formatAmount(convertAmount)} {convertFrom} = {formatAmount(convertResult.converted_amount)} {convertTo}
             </p>
             <p className="text-xs text-green-500 dark:text-green-500 mt-1">
-              سعر الصرف: {formatAmount(convertResult.rate)}
+              {t('currency_exchangeRateLabel')} {formatAmount(convertResult.rate)}
             </p>
           </div>
         )}
@@ -240,7 +240,7 @@ export default function CurrenciesPage() {
           <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
           <input
             type="text"
-            placeholder="البحث في العملات..."
+            placeholder={t('currency_searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
@@ -251,24 +251,24 @@ export default function CurrenciesPage() {
       {/* ── Currencies Table ── */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-gray-400 dark:text-gray-500">جاري التحميل...</div>
+          <div className="p-12 text-center text-gray-400 dark:text-gray-500">{t('loading')}</div>
         ) : currencies.length === 0 ? (
           <div className="p-12 text-center">
             <DollarSign className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-            <p className="text-gray-500 dark:text-gray-400">لا توجد عملات</p>
+            <p className="text-gray-500 dark:text-gray-400">{t('currency_noCurrencies')}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                  <th className="px-4 py-3 text-right font-medium">الرمز</th>
-                  <th className="px-4 py-3 text-right font-medium">الاسم</th>
-                  <th className="px-4 py-3 text-right font-medium">الرمز المختصر</th>
-                  <th className="px-4 py-3 text-right font-medium">سعر الصرف</th>
-                  <th className="px-4 py-3 text-right font-medium">الافتراضية</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('code')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('name')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('currency_symbol')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('currency_rateCol')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('currency_default')}</th>
                   {isAccountant && (
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
                   )}
                   <th className="px-4 py-3 text-right font-medium w-10"></th>
                 </tr>
@@ -298,7 +298,7 @@ export default function CurrenciesPage() {
                           {currency.is_default && (
                             <span className="flex items-center gap-1 px-2.5 py-1 bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-400 rounded-full text-xs font-medium">
                               <Star className="w-3 h-3" />
-                              افتراضية
+                              {t('currency_defaultBadge')}
                             </span>
                           )}
                         </td>
@@ -307,7 +307,7 @@ export default function CurrenciesPage() {
                             <button
                               onClick={() => openRateModal(currency)}
                               className="text-accent-500 dark:text-accent-400 hover:text-riadah-800 dark:hover:text-accent-300 p-1.5 rounded-lg hover:bg-riadah-50 dark:hover:bg-riadah-900/30 transition-colors"
-                              title="تحديث سعر الصرف"
+                              title={t('currency_updateRate')}
                             >
                               <RefreshCw className="w-4 h-4" />
                             </button>
@@ -333,20 +333,20 @@ export default function CurrenciesPage() {
                             <div className="bg-gray-50 dark:bg-gray-700/20 p-4">
                               <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
                                 <History className="w-4 h-4" />
-                                سجل أسعار الصرف - {currency.code}
+                                {t('currency_rateHistory')} - {currency.code}
                               </h4>
                               {loadingHistory === currency.id ? (
                                 <div className="text-center text-gray-400 dark:text-gray-500 py-4 text-sm">
-                                  جاري التحميل...
+                                  {t('loading')}
                                 </div>
                               ) : rateHistories[currency.id]?.length > 0 ? (
                                 <div className="overflow-x-auto">
                                   <table className="w-full text-xs">
                                     <thead>
                                       <tr className="text-gray-500 dark:text-gray-400 border-b dark:border-gray-600">
-                                        <th className="px-3 py-2 text-right">التاريخ</th>
-                                        <th className="px-3 py-2 text-right">سعر الصرف</th>
-                                        <th className="px-3 py-2 text-right">ملاحظات</th>
+                                        <th className="px-3 py-2 text-right">{t('date')}</th>
+                                        <th className="px-3 py-2 text-right">{t('currency_rateCol')}</th>
+                                        <th className="px-3 py-2 text-right">{t('notes')}</th>
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -368,7 +368,7 @@ export default function CurrenciesPage() {
                                 </div>
                               ) : (
                                 <p className="text-sm text-gray-400 dark:text-gray-500 py-2">
-                                  لا يوجد سجل لأسعار الصرف
+                                  {t('currency_noRateHistory')}
                                 </p>
                               )}
                             </div>
@@ -398,7 +398,7 @@ export default function CurrenciesPage() {
           >
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                تحديث سعر الصرف
+                {t('currency_updateRate')}
               </h3>
               <button
                 onClick={() => setShowRateModal(false)}
@@ -418,14 +418,14 @@ export default function CurrenciesPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  سعر الصرف الجديد *
+                  {t('currency_newRate')}
                 </label>
                 <input
                   type="number"
                   step="0.0001"
                   value={newRate}
                   onChange={(e) => setNewRate(e.target.value)}
-                  placeholder="أدخل سعر الصرف"
+                  placeholder={t('currency_enterRate')}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                   dir="ltr"
                   autoFocus
@@ -437,14 +437,14 @@ export default function CurrenciesPage() {
                   disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-800 transition-colors disabled:opacity-50 font-medium"
                 >
-                  {saving ? 'جاري الحفظ...' : 'تحديث'}
+                  {saving ? t('currency_saving') : t('currency_update')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowRateModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>

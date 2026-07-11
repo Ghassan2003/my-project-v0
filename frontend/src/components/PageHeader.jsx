@@ -4,7 +4,7 @@
  */
 
 import { Link } from 'react-router-dom';
-import { ChevronRight, Home } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Home } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function PageHeader({
@@ -17,7 +17,7 @@ export default function PageHeader({
   const { t, isRTL } = useI18n();
 
   // RTL: chevron should point left instead of right
-  const SeparatorIcon = isRTL ? ChevronRight : ChevronRight;
+  const SeparatorIcon = isRTL ? ChevronLeft : ChevronRight;
 
   return (
     <div className="animate-fade-in-down relative">

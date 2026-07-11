@@ -5,6 +5,7 @@
 
 from django.db.models.signals import post_save
 from django.dispatch import receiver
+from notifications.models import Notification
 
 
 # =============================================
@@ -16,8 +17,6 @@ def _handle_leave_status_change(sender, instance, **kwargs):
     إرسال إشعار عند تغيير حالة طلب إجازة.
     يُستدعى يدوياً من views أو عبر إشارة post_save.
     """
-    from notifications.models import Notification
-
     if not hasattr(instance, 'employee') or not instance.employee:
         return
 
@@ -63,8 +62,6 @@ def _handle_order_status_change(sender, instance, **kwargs):
     """
     إرسال إشعار عند تغيير حالة أمر بيع أو شراء.
     """
-    from notifications.models import Notification
-
     status = getattr(instance, 'status', None)
     if not status:
         return
@@ -98,8 +95,6 @@ def _handle_invoice_status_change(sender, instance, **kwargs):
     """
     إرسال إشعار عند تغيير حالة فاتورة.
     """
-    from notifications.models import Notification
-
     status = getattr(instance, 'status', None)
     if not status:
         return
@@ -149,8 +144,6 @@ def notify_payment_received(payment_info):
     إرسال إشعار عند استلام دفعة.
     payment_info: قاموس يحتوي على amount, reference, account_name
     """
-    from notifications.models import Notification
-
     amount = payment_info.get('amount', 0)
     reference = payment_info.get('reference', '')
     account = payment_info.get('account_name', '')
@@ -168,8 +161,6 @@ def notify_payment_due(payment_info):
     """
     إرسال إشعار عند اقتراب موعد دفعة مستحقة.
     """
-    from notifications.models import Notification
-
     amount = payment_info.get('amount', 0)
     due_date = payment_info.get('due_date', '')
     reference = payment_info.get('reference', '')
@@ -188,7 +179,7 @@ def notify_payment_due(payment_info):
 # دفع الإشعارات عبر WebSocket عند الإنشاء
 # =============================================
 
-@receiver(post_save, sender='notifications.Notification')
+@receiver(post_save, sender=Notification)
 def push_notification_on_create(sender, instance, created, **kwargs):
     """
     When a new Notification is created, push it to the recipient's

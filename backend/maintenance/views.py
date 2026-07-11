@@ -3,10 +3,14 @@
 تشمل: النسخ الاحتياطي، سجل الأخطاء، إعدادات النظام، المهام المجدولة.
 """
 
-from rest_framework import views, status, generics, permissions
+import logging
+import re
+
+from rest_framework import views, status, generics
 from rest_framework.response import Response
 from django.http import HttpResponse, JsonResponse
 from django.db.models import Count, Q
+from django.db import transaction as db_transaction
 from django.utils import timezone
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -16,7 +20,8 @@ import zipfile
 import time
 import traceback
 
-from users.permissions import IsAdmin
+from core.decorators import PermissionRequiredMixin
+
 from .models import BackupRecord, ErrorLog, CronJob, SystemBackup
 from .serializers import (
     BackupRecordSerializer, RestoreBackupSerializer,
@@ -26,15 +31,17 @@ from .serializers import (
 )
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 # ==========================================
 # النسخ الاحتياطي
 # ==========================================
 
-class BackupListView(generics.ListAPIView):
+class BackupListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة النسخ الاحتياطية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
     serializer_class = BackupRecordSerializer
     queryset = BackupRecord.objects.all()
     filterset_fields = ['backup_type', 'status']
@@ -42,9 +49,10 @@ class BackupListView(generics.ListAPIView):
     ordering_fields = ['-created_at']
 
 
-class BackupCreateView(views.APIView):
+class BackupCreateView(PermissionRequiredMixin, views.APIView):
     """إنشاء نسخة احتياطية جديدة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'create'
 
     def post(self, request):
         notes = request.data.get('notes', '')
@@ -90,7 +98,8 @@ class BackupCreateView(views.APIView):
                 try:
                     data = json.loads(json_content)
                     records_count = len(data)
-                except Exception:
+                except Exception as e:
+                    logger.warning("Failed to parse backup JSON for record count: %s", e, exc_info=True)
                     records_count = 0
 
                 zf.writestr(f'erp_backup_{timestamp}.json', json_content)
@@ -131,13 +140,14 @@ class BackupCreateView(views.APIView):
                 user=request.user,
             )
             return Response({
-                'error': f'فشل إنشاء النسخة الاحتياطية: {str(e)}'
+                'error': 'فشل إنشاء النسخة الاحتياطية. راجع سجل الأخطاء للتفاصيل.'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-class BackupDownloadView(views.APIView):
+class BackupDownloadView(PermissionRequiredMixin, views.APIView):
     """تحميل نسخة احتياطية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request, pk):
         try:
@@ -151,15 +161,17 @@ class BackupDownloadView(views.APIView):
         try:
             with open(backup.file_path, 'rb') as f:
                 response = HttpResponse(f.read(), content_type='application/zip')
-            response['Content-Disposition'] = f'attachment; filename="{backup.filename}"'
+            safe_filename = re.sub(r'[\r\n\\"]', '_', backup.filename)
+            response['Content-Disposition'] = f'attachment; filename="{safe_filename}"'
             return response
-        except Exception as e:
-            return Response({'error': f'فشل تحميل الملف: {str(e)}'}, status=500)
+        except Exception:
+            return Response({'error': 'فشل تحميل الملف'}, status=500)
 
 
-class BackupRestoreView(views.APIView):
+class BackupRestoreView(PermissionRequiredMixin, views.APIView):
     """استعادة نسخة احتياطية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'edit'
 
     def post(self, request):
         serializer = RestoreBackupSerializer(data=request.data)
@@ -191,13 +203,18 @@ class BackupRestoreView(views.APIView):
                     tmp.write(zf.read(json_files[0]).decode('utf-8'))
                     tmp_path = tmp.name
 
-            call_command('loaddata', tmp_path)
-
-            # Cleanup temp file
+            # Wrap loaddata in a transaction so partial restores are rolled back
             try:
-                os.remove(tmp_path)
+                with db_transaction.atomic():
+                    call_command('loaddata', tmp_path)
             except Exception:
-                pass
+                raise  # Re-raise to be caught by outer except
+            finally:
+                # Cleanup temp file
+                try:
+                    os.remove(tmp_path)
+                except Exception as e:
+                    logger.warning("Failed to cleanup temp backup file %s: %s", tmp_path, e, exc_info=True)
 
             backup.status = 'completed'
             backup.notes = f'{backup.notes} | تمت الاستعادة بتاريخ {timezone.now().strftime("%Y-%m-%d %H:%M")}'
@@ -206,7 +223,7 @@ class BackupRestoreView(views.APIView):
             return Response({'message': 'تمت استعادة البيانات بنجاح'})
 
         except Exception as e:
-            backup.status = 'completed'
+            backup.status = 'failed'
             backup.save(update_fields=['status'])
 
             ErrorLog.log_error(
@@ -219,13 +236,14 @@ class BackupRestoreView(views.APIView):
                 user=request.user,
             )
             return Response({
-                'error': f'فشل استعادة البيانات: {str(e)}'
+                'error': 'فشل استعادة البيانات. راجع سجل الأخطاء للتفاصيل.'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
-class BackupDeleteView(views.APIView):
+class BackupDeleteView(PermissionRequiredMixin, views.APIView):
     """حذف نسخة احتياطية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'delete'
 
     def delete(self, request, pk):
         try:
@@ -237,16 +255,17 @@ class BackupDeleteView(views.APIView):
         if backup.file_exists:
             try:
                 os.remove(backup.file_path)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Failed to delete backup file %s: %s", backup.file_path, e, exc_info=True)
 
         backup.delete()
         return Response({'message': 'تم حذف النسخة الاحتياطية'})
 
 
-class BackupStatsView(views.APIView):
+class BackupStatsView(PermissionRequiredMixin, views.APIView):
     """إحصائيات النسخ الاحتياطية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request):
         total = BackupRecord.objects.count()
@@ -274,9 +293,10 @@ class BackupStatsView(views.APIView):
 # سجل الأخطاء
 # ==========================================
 
-class ErrorLogListView(generics.ListAPIView):
+class ErrorLogListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة أخطاء النظام"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
     serializer_class = ErrorLogSerializer
     queryset = ErrorLog.objects.all()
     filterset_fields = ['level', 'source', 'is_resolved']
@@ -284,9 +304,10 @@ class ErrorLogListView(generics.ListAPIView):
     ordering_fields = ['-created_at']
 
 
-class ErrorLogStatsView(views.APIView):
+class ErrorLogStatsView(PermissionRequiredMixin, views.APIView):
     """إحصائيات الأخطاء"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request):
         total = ErrorLog.objects.count()
@@ -321,9 +342,10 @@ class ErrorLogStatsView(views.APIView):
         })
 
 
-class ErrorLogResolveView(views.APIView):
+class ErrorLogResolveView(PermissionRequiredMixin, views.APIView):
     """حل خطأ"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -343,9 +365,10 @@ class ErrorLogResolveView(views.APIView):
         return Response({'message': 'تم تحديد الخطأ كمحلول'})
 
 
-class ErrorLogBatchResolveView(views.APIView):
+class ErrorLogBatchResolveView(PermissionRequiredMixin, views.APIView):
     """حل مجموعة أخطاء"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'edit'
 
     def post(self, request):
         error_ids = request.data.get('error_ids', [])
@@ -366,12 +389,18 @@ class ErrorLogBatchResolveView(views.APIView):
         return Response({'message': f'تم حل {updated} خطأ'})
 
 
-class ErrorLogClearView(views.APIView):
+class ErrorLogClearView(PermissionRequiredMixin, views.APIView):
     """تنظيف أخطاء قديمة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'delete'
 
     def delete(self, request):
-        days = int(request.query_params.get('days', 30))
+        try:
+            days = int(request.query_params.get('days', 30))
+        except (ValueError, TypeError):
+            return Response({'error': 'قيمة الأيام غير صالحة'}, status=400)
+        if days < 1:
+            return Response({'error': 'عدد الأيام يجب أن يكون 1 على الأقل'}, status=400)
         cutoff = timezone.now() - timedelta(days=days)
 
         # Only delete resolved errors older than cutoff
@@ -383,9 +412,10 @@ class ErrorLogClearView(views.APIView):
         return Response({'message': f'تم حذف {deleted} خطأ محلول أقدم من {days} يوم'})
 
 
-class ErrorLogDetailView(views.APIView):
+class ErrorLogDetailView(PermissionRequiredMixin, views.APIView):
     """تفاصيل خطأ"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request, pk):
         try:
@@ -399,9 +429,10 @@ class ErrorLogDetailView(views.APIView):
 # إعدادات النظام
 # ==========================================
 
-class SystemSettingsView(views.APIView):
+class SystemSettingsView(PermissionRequiredMixin, views.APIView):
     """إعدادات النظام الشاملة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = {'get': 'view', 'put': 'edit', 'patch': 'edit'}
 
     def get(self, request):
         from users.models import SystemSetting
@@ -531,9 +562,10 @@ class SystemSettingsView(views.APIView):
         return Response({'message': f'تم تحديث {updated_count} إعداد'})
 
 
-class AutoNumberPreviewView(views.APIView):
+class AutoNumberPreviewView(PermissionRequiredMixin, views.APIView):
     """معاينة الأرقام التلقائية"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request):
         from users.models import SystemSetting
@@ -571,9 +603,10 @@ class AutoNumberPreviewView(views.APIView):
 # المهام المجدولة (Cron Jobs)
 # ==========================================
 
-class CronJobListView(generics.ListAPIView):
+class CronJobListView(PermissionRequiredMixin, generics.ListAPIView):
     """قائمة المهام المجدولة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = CronJobSerializer
     queryset = CronJob.objects.all()
     filterset_fields = ['task', 'status']
@@ -581,9 +614,10 @@ class CronJobListView(generics.ListAPIView):
     ordering_fields = ['-created_at', '-next_run']
 
 
-class CronJobCreateView(views.APIView):
+class CronJobCreateView(PermissionRequiredMixin, views.APIView):
     """إنشاء مهمة مجدولة جديدة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'create'
 
     def post(self, request):
         serializer = CronJobSerializer(data=request.data)
@@ -598,9 +632,10 @@ class CronJobCreateView(views.APIView):
         )
 
 
-class CronJobDetailView(views.APIView):
+class CronJobDetailView(PermissionRequiredMixin, views.APIView):
     """تفاصيل مهمة مجدولة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request, pk):
         try:
@@ -632,9 +667,10 @@ class CronJobDetailView(views.APIView):
         return Response({'message': 'تم حذف المهمة'})
 
 
-class CronJobToggleView(views.APIView):
+class CronJobToggleView(PermissionRequiredMixin, views.APIView):
     """تفعيل/إيقاف مهمة مجدولة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -659,9 +695,10 @@ class CronJobToggleView(views.APIView):
         return Response({'message': message})
 
 
-class CronJobRunNowView(views.APIView):
+class CronJobRunNowView(PermissionRequiredMixin, views.APIView):
     """تنفيذ مهمة مجدولة فوراً"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -675,9 +712,10 @@ class CronJobRunNowView(views.APIView):
         return Response(result)
 
 
-class CronJobStatsView(views.APIView):
+class CronJobStatsView(PermissionRequiredMixin, views.APIView):
     """إحصائيات المهام المجدولة"""
-    permission_classes = [IsAdmin]
+    permission_module = 'maintenance'
+    permission_action = 'view'
 
     def get(self, request):
         total = CronJob.objects.count()

@@ -51,7 +51,7 @@ class VideoInstructionListSerializer(serializers.ModelSerializer):
         model = VideoInstruction
         fields = [
             'id', 'title_ar', 'title_en', 'description_ar',
-            'video_url', 'duration_seconds', 'duration_display',
+            'video_file', 'video_url', 'duration_seconds', 'duration_display',
             'thumbnail', 'category', 'category_display',
             'difficulty_level', 'difficulty_display',
             'is_featured', 'views_count', 'likes_count',

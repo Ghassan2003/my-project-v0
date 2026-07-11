@@ -116,7 +116,7 @@ export default function ProjectGanttPage() {
         });
         setGanttData(built);
       } catch {
-        toast.error(t('failedLoadingGanttData') || 'فشل تحميل بيانات الجدول الزمني');
+        toast.error(t('failedLoadingGanttData'));
       }
     } finally {
       setLoading(false);
@@ -206,38 +206,38 @@ export default function ProjectGanttPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {t('projectGanttChart') || 'جدول جانت للمشاريع'}
+            {t('projectGanttChart')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            {t('projectGanttChartDesc') || 'عرض مرئي للجدول الزمني للمشاريع والمهام'}
+            {t('projectGanttChartDesc')}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setTimelineOffset((o) => o - 1)}
             className="p-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            title={t('previous') || 'السابق'}
+            title={t('previous')}
           >
             <ChevronLeft className="w-4 h-4 text-gray-600 dark:text-gray-300" />
           </button>
           <button
             onClick={() => setTimelineOffset(0)}
             className="p-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            title={t('resetView') || 'إعادة تعيين'}
+            title={t('resetView')}
           >
             <RefreshCw className="w-4 h-4 text-gray-600 dark:text-gray-300" />
           </button>
           <button
             onClick={() => setTimelineOffset((o) => o + 1)}
             className="p-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            title={t('next') || 'التالي'}
+            title={t('next')}
           >
             <ChevronRight className="w-4 h-4 text-gray-600 dark:text-gray-300" />
           </button>
           <button
             onClick={() => setZoomLevel(zoomLevel === 'week' ? 'month' : zoomLevel === 'month' ? 'quarter' : 'week')}
             className="p-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-            title={t('zoom') || 'تكبير'}
+            title={t('zoom')}
           >
             {zoomLevel === 'week' ? <ZoomOut className="w-4 h-4 text-gray-600 dark:text-gray-300" /> : <ZoomIn className="w-4 h-4 text-gray-600 dark:text-gray-300" />}
           </button>
@@ -253,15 +253,15 @@ export default function ProjectGanttPage() {
             onChange={(e) => setProjectFilter(e.target.value)}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
           >
-            <option value="">{t('allProjects') || 'جميع المشاريع'}</option>
+            <option value="">{t('allProjects')}</option>
             {ganttData.map((g) => (
               <option key={g.id} value={g.id}>{g.name}</option>
             ))}
           </select>
         </div>
         <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded">{zoomLevel === 'week' ? (t('weekView') || 'أسبوعي') : zoomLevel === 'month' ? (t('monthView') || 'شهري') : (t('quarterView') || 'ربع سنوي')}</span>
-          <span>{filteredData.length} {t('projects') || 'مشاريع'}</span>
+          <span className="px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded">{zoomLevel === 'week' ? (t('weekView')) : zoomLevel === 'month' ? (t('monthView')) : (t('quarterView'))}</span>
+          <span>{filteredData.length} {t('projects')}</span>
         </div>
       </div>
 
@@ -274,8 +274,8 @@ export default function ProjectGanttPage() {
         ) : filteredData.length === 0 ? (
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <GanttChart className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
-            <p className="text-lg font-medium">{t('noGanttData') || 'لا توجد بيانات للجدول الزمني'}</p>
-            <p className="text-sm mt-1">{t('addProjectsToShowGantt') || 'أضف مشاريع لعرض الجدول الزمني'}</p>
+            <p className="text-lg font-medium">{t('noGanttData')}</p>
+            <p className="text-sm mt-1">{t('addProjectsToShowGantt')}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -283,7 +283,7 @@ export default function ProjectGanttPage() {
               {/* Timeline header */}
               <div className="flex border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/70">
                 <div className="w-72 flex-shrink-0 px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase border-l border-gray-200 dark:border-gray-700">
-                  {t('task') || 'المهمة'}
+                  {t('task')}
                 </div>
                 <div className="flex-1 relative overflow-hidden" style={{ minWidth: `${timelineWidth}px` }}>
                   <div className="flex h-8">
@@ -377,15 +377,15 @@ export default function ProjectGanttPage() {
               {/* Today line legend */}
               <div className="flex items-center justify-between px-4 py-3 bg-gray-50 dark:bg-gray-800/70 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
                 <div className="flex items-center gap-4">
-                  <span className="flex items-center gap-1"><FolderKanban className="w-3 h-3" /> {t('project') || 'مشروع'}</span>
-                  <span className="flex items-center gap-1"><Layers className="w-3 h-3" /> {t('phase') || 'مرحلة'}</span>
-                  <span className="flex items-center gap-1"><Circle className="w-3 h-3" /> {t('task') || 'مهمة'}</span>
+                  <span className="flex items-center gap-1"><FolderKanban className="w-3 h-3" /> {t('project')}</span>
+                  <span className="flex items-center gap-1"><Layers className="w-3 h-3" /> {t('phase')}</span>
+                  <span className="flex items-center gap-1"><Circle className="w-3 h-3" /> {t('task')}</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-gray-400 rounded" /> {t('planning') || 'تخطيط'}</span>
-                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-riadah-500 dark:bg-accent-500 rounded" /> {t('active') || 'نشط'}</span>
-                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-green-500 rounded" /> {t('completed') || 'مكتمل'}</span>
-                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-red-500 rounded" /> {t('cancelled') || 'ملغى'}</span>
+                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-gray-400 rounded" /> {t('planning')}</span>
+                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-riadah-500 dark:bg-accent-500 rounded" /> {t('active')}</span>
+                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-green-500 rounded" /> {t('completed')}</span>
+                  <span className="flex items-center gap-1"><div className="w-4 h-2 bg-red-500 rounded" /> {t('cancelled')}</span>
                 </div>
               </div>
             </div>

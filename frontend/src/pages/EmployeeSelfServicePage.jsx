@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { hrAPI, employeesAPI, attendanceAPI, leavesAPI, leaveBalancesAPI } from '../api';
+import { hrAPI, employeesAPI, attendanceAPI, leavesAPI, leaveBalancesAPI, qualificationsAPI } from '../api';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -26,15 +26,15 @@ const Spinner = () => (
   </svg>
 );
 
-/* ─── الحالات والألوان ─── */
+/* ─── Leave / Status / Attendance key maps ─── */
 const LEAVE_TYPE_MAP = {
-  annual: { label: 'سنوية', icon: Palmtree, color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
-  sick: { label: 'مرضية', icon: Heart, color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
-  emergency: { label: 'طارئة', icon: AlertTriangle, color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400' },
-  maternity: { label: 'أمومة', icon: Pill, color: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400' },
-  hajj: { label: 'حج', icon: Plane, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' },
-  unpaid: { label: 'بدون راتب', icon: Coffee, color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
-  other: { label: 'أخرى', icon: FileText, color: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' },
+  annual: { labelKey: 'ess_leaveTypeAnnual', icon: Palmtree, color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
+  sick: { labelKey: 'ess_leaveTypeSick', icon: Heart, color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
+  emergency: { labelKey: 'ess_leaveTypeEmergency', icon: AlertTriangle, color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400' },
+  maternity: { labelKey: 'ess_leaveTypeMaternity', icon: Pill, color: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400' },
+  hajj: { labelKey: 'ess_leaveTypeHajj', icon: Plane, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' },
+  unpaid: { labelKey: 'ess_leaveTypeUnpaid', icon: Coffee, color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
+  other: { labelKey: 'ess_leaveTypeOther', icon: FileText, color: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' },
 };
 
 const STATUS_BADGE = {
@@ -44,11 +44,11 @@ const STATUS_BADGE = {
   cancelled: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
 };
 
-const STATUS_LABEL = {
-  pending: 'معلّق',
-  approved: 'معتمد',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
+const STATUS_LABEL_KEY = {
+  pending: 'ess_statusPending',
+  approved: 'ess_statusApproved',
+  rejected: 'ess_statusRejected',
+  cancelled: 'ess_statusCancelled',
 };
 
 const ATTENDANCE_COLOR = {
@@ -60,25 +60,19 @@ const ATTENDANCE_COLOR = {
   leave: 'bg-purple-500',
 };
 
-const ATTENDANCE_LABEL = {
-  present: 'حاضر',
-  absent: 'غائب',
-  late: 'متأخر',
-  half_day: 'نصف يوم',
-  holiday: 'عطلة',
-  leave: 'إجازة',
+const ATTENDANCE_LABEL_KEY = {
+  present: 'ess_attPresent',
+  absent: 'ess_attAbsent',
+  late: 'ess_attLate',
+  half_day: 'ess_attHalfDay',
+  holiday: 'ess_attHoliday',
+  leave: 'ess_attLeave',
 };
 
-/* ─── أسماء الأشهر العربية ─── */
-const MONTH_NAMES_AR = [
-  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
-];
-
-const DAY_NAMES_AR = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
-
 export default function EmployeeSelfServicePage() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
+  const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => t(`ess_month${i + 1}`));
+  const DAY_NAMES = Array.from({ length: 7 }, (_, i) => t(`ess_day${i}`));
   const { user } = useAuth();
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
   const fmt = (v) => Number(v || 0).toLocaleString(nl, { minimumFractionDigits: 2 });
@@ -91,6 +85,7 @@ export default function EmployeeSelfServicePage() {
   const [leaveRequests, setLeaveRequests] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
   const [hrStats, setHrStats] = useState({});
+  const [docs, setDocs] = useState([]);
 
   /* ─── الحضور الشهري ─── */
   const [calMonth, setCalMonth] = useState(() => new Date().getMonth());
@@ -132,8 +127,13 @@ export default function EmployeeSelfServicePage() {
       setLeaveRequests(results[2].data?.results || results[2].data || []);
       setAttendanceRecords(results[3].data?.results || results[3].data || []);
       setHrStats(results[4].data || {});
+      // Fetch documents separately
+      try {
+        const docsRes = await qualificationsAPI.getDocuments(user.id);
+        setDocs(Array.isArray(docsRes.data) ? docsRes.data : docsRes.data.results || []);
+      } catch (e) {}
     } catch (err) {
-      toast.error('حدث خطأ أثناء تحميل البيانات');
+      toast.error(t('ess_errorLoadData'));
     } finally {
       setLoading(false);
     }
@@ -183,12 +183,12 @@ export default function EmployeeSelfServicePage() {
         ...leaveForm,
         employee: user.id,
       });
-      toast.success('تم تقديم طلب الإجازة بنجاح');
+      toast.success(t('ess_leaveSubmitted'));
       setShowLeaveModal(false);
       setLeaveForm({ leave_type: 'annual', start_date: '', end_date: '', reason: '' });
       loadEmployeeData();
     } catch (err) {
-      toast.error(err.response?.data?.non_field_errors?.[0] || 'حدث خطأ أثناء تقديم الطلب');
+      toast.error(err.response?.data?.non_field_errors?.[0] || t('ess_errorSubmitLeave'));
     } finally {
       setSaving(false);
     }
@@ -210,7 +210,7 @@ export default function EmployeeSelfServicePage() {
       <div dir="rtl" className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center space-y-3">
           <Loader2 className="w-8 h-8 text-blue-600 animate-spin mx-auto" />
-          <p className="text-gray-500 dark:text-gray-400">جاري تحميل البيانات...</p>
+          <p className="text-gray-500 dark:text-gray-400">{t('ess_loadingData')}</p>
         </div>
       </div>
     );
@@ -226,8 +226,8 @@ export default function EmployeeSelfServicePage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">بوابة الخدمة الذاتية</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">عرض معلوماتك الشخصية والإجازات والحضور والراتب</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('ess_title')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('ess_subtitle')}</p>
         </div>
       </div>
 
@@ -244,7 +244,7 @@ export default function EmployeeSelfServicePage() {
               )}
             </div>
             <div className="text-center sm:text-right text-white flex-1">
-              <h2 className="text-xl font-bold">{emp?.full_name || user?.full_name || 'الموظف'}</h2>
+              <h2 className="text-xl font-bold">{emp?.full_name || user?.full_name || t('ess_employeeFallback')}</h2>
               <div className="flex flex-wrap justify-center sm:justify-start gap-x-5 gap-y-1 mt-2 text-sm text-white/80">
                 {emp?.employee_number && (
                   <span className="flex items-center gap-1.5"><Hash className="w-3.5 h-3.5" /> {emp.employee_number}</span>
@@ -285,9 +285,9 @@ export default function EmployeeSelfServicePage() {
                   <Icon className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-xs text-gray-500 dark:text-gray-400">رصيد {typeInfo.label}</p>
-                  <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{fmtInt(lb.remaining)}</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500">المستخدم: {fmtInt(lb.used || 0)} من {fmtInt(lb.total || 0)}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('ess_balanceOf')} {t(typeInfo.labelKey)}</p>
+                  <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{fmtInt(lb.remaining_days)}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">{t('ess_usedLabel')}: {fmtInt(lb.used || 0)} {t('of')} {fmtInt(lb.total || 0)}</p>
                 </div>
               </div>
               {/* شريط التقدم */}
@@ -308,10 +308,10 @@ export default function EmployeeSelfServicePage() {
               <Clock className="w-5 h-5" />
             </div>
             <div className="flex-1">
-              <p className="text-xs text-gray-500 dark:text-gray-400">حضور هذا الشهر</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('ess_attendanceThisMonth')}</p>
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{fmtInt(attStats.present)}</p>
               <p className="text-xs text-gray-400 dark:text-gray-500">
-                غائب: {attStats.absent} | متأخر: {attStats.late}
+                {t('ess_attAbsent')}: {attStats.absent} | {t('ess_attLate')}: {attStats.late}
               </p>
             </div>
           </div>
@@ -323,32 +323,32 @@ export default function EmployeeSelfServicePage() {
         <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-700">
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <ClipboardList className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            طلبات الإجازات
+            {t('ess_leaveRequests')}
           </h3>
           <button
             onClick={() => setShowLeaveModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            طلب جديد
+            {t('ess_newRequest')}
           </button>
         </div>
         <div className="overflow-x-auto">
           {leaveRequests.length === 0 ? (
             <div className="p-12 text-center">
               <CalendarDays className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد طلبات إجازة</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('ess_noLeaveRequests')}</p>
             </div>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                  <th className="px-4 py-3 text-right font-medium">نوع الإجازة</th>
-                  <th className="px-4 py-3 text-right font-medium">من</th>
-                  <th className="px-4 py-3 text-right font-medium">إلى</th>
-                  <th className="px-4 py-3 text-right font-medium">الأيام</th>
-                  <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                  <th className="px-4 py-3 text-right font-medium">السبب</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('ess_leaveType')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('ess_from')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('ess_to')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('ess_days')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('ess_reason')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -358,18 +358,18 @@ export default function EmployeeSelfServicePage() {
                     <tr key={lr.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${typeInfo.color}`}>
-                          {typeInfo.label}
+                          {t(typeInfo.labelKey)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{lr.start_date}</td>
                       <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{lr.end_date}</td>
-                      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{lr.days} يوم</td>
+                      <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{lr.days} {t('ess_dayUnit')}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1 w-fit ${STATUS_BADGE[lr.approval_status] || ''}`}>
                           {lr.approval_status === 'approved' && <CheckCircle className="w-3 h-3" />}
                           {lr.approval_status === 'rejected' && <XCircle className="w-3 h-3" />}
                           {lr.approval_status === 'pending' && <AlertCircle className="w-3 h-3" />}
-                          {STATUS_LABEL[lr.approval_status] || lr.approval_status}
+                          {t(STATUS_LABEL_KEY[lr.approval_status]) || lr.approval_status}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-500 dark:text-gray-400 max-w-[200px] truncate">{lr.reason || '-'}</td>
@@ -387,14 +387,14 @@ export default function EmployeeSelfServicePage() {
         <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-700">
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-            سجل الحضور الشهري
+            {t('ess_monthlyAttendance')}
           </h3>
           <div className="flex items-center gap-3">
             <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300">
               <ChevronRight className="w-5 h-5" />
             </button>
             <span className="text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[120px] text-center">
-              {MONTH_NAMES_AR[calMonth]} {calYear}
+              {MONTH_NAMES[calMonth]} {calYear}
             </span>
             <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300">
               <ChevronLeft className="w-5 h-5" />
@@ -405,8 +405,8 @@ export default function EmployeeSelfServicePage() {
         {/* التقويم */}
         <div className="p-5">
           <div className="grid grid-cols-7 gap-1 mb-2">
-            {DAY_NAMES_AR.map((day) => (
-              <div key={day} className="text-center text-xs font-medium text-gray-500 dark:text-gray-400 py-1">
+            {DAY_NAMES.map((day, i) => (
+              <div key={i} className="text-center text-xs font-medium text-gray-500 dark:text-gray-400 py-1">
                 {day}
               </div>
             ))}
@@ -422,7 +422,7 @@ export default function EmployeeSelfServicePage() {
                     ? 'ring-2 ring-blue-500 dark:ring-blue-400'
                     : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'
                 } ${cell.day ? 'bg-gray-50 dark:bg-gray-700/30' : ''}`}
-                title={cell.record ? `${ATTENDANCE_LABEL[cell.record.status] || cell.record.status} - ${cell.dateStr}` : cell.dateStr}
+                title={cell.record ? `${t(ATTENDANCE_LABEL_KEY[cell.record.status]) || cell.record.status} - ${cell.dateStr}` : cell.dateStr}
               >
                 <span className={`text-xs ${cell.isToday ? 'font-bold text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-300'}`}>
                   {cell.day || ''}
@@ -439,7 +439,7 @@ export default function EmployeeSelfServicePage() {
             {Object.entries(ATTENDANCE_COLOR).map(([status, color]) => (
               <div key={status} className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                 <div className={`w-3 h-3 rounded-full ${color}`} />
-                {ATTENDANCE_LABEL[status]}
+                {t(ATTENDANCE_LABEL_KEY[status])}
               </div>
             ))}
           </div>
@@ -450,29 +450,29 @@ export default function EmployeeSelfServicePage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
           <Wallet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-          معلومات الراتب
+          {t('ess_salaryInfo')}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center">
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">الراتب الأساسي</p>
-            <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{emp?.basic_salary ? fmt(emp.basic_salary) : '***'}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('ess_basicSalary')}</p>
+            <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{emp?.salary ? fmt(emp.salary) : '***'}</p>
           </div>
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center">
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">بدل السكن</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('ess_housingAllowance')}</p>
             <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{emp?.housing_allowance ? fmt(emp.housing_allowance) : '***'}</p>
           </div>
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center">
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">بدل النقل</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('ess_transportAllowance')}</p>
             <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{emp?.transport_allowance ? fmt(emp.transport_allowance) : '***'}</p>
           </div>
           <div className="bg-gradient-to-l from-[#003366] to-[#004d99] rounded-lg p-4 text-center text-white">
-            <p className="text-xs text-white/70 mb-1">إجمالي الراتب</p>
+            <p className="text-xs text-white/70 mb-1">{t('ess_totalSalary')}</p>
             <p className="text-lg font-bold">{emp?.total_salary ? fmt(emp.total_salary) : '***'}</p>
           </div>
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-500 mt-3 text-center flex items-center justify-center gap-1">
           <Shield className="w-3 h-3" />
-          البيانات المالية معروضة جزئياً للحفاظ على الخصوصية
+          {t('ess_salaryPrivacy')}
         </p>
       </div>
 
@@ -480,15 +480,15 @@ export default function EmployeeSelfServicePage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-4">
           <FolderOpen className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-          المستندات والمرفقات
+          {t('ess_documents')}
         </h3>
-        {(emp?.documents && emp.documents.length > 0) ? (
+        {(docs && docs.length > 0) ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {emp.documents.map((doc, idx) => (
+            {docs.map((doc, idx) => (
               <div key={idx} className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-100 dark:border-gray-600">
                 <Paperclip className="w-4 h-4 text-gray-400 dark:text-gray-500 shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-700 dark:text-gray-200 truncate">{doc.name || doc.title || `مستند ${idx + 1}`}</p>
+                  <p className="text-sm font-medium text-gray-700 dark:text-gray-200 truncate">{doc.name || doc.title || `${t('ess_documentN')} ${idx + 1}`}</p>
                   <p className="text-xs text-gray-400 dark:text-gray-500">{doc.uploaded_at || doc.date || '-'}</p>
                 </div>
               </div>
@@ -497,7 +497,7 @@ export default function EmployeeSelfServicePage() {
         ) : (
           <div className="text-center py-8">
             <FileText className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-            <p className="text-gray-500 dark:text-gray-400 text-sm">لا توجد مستندات مرفقة حالياً</p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm">{t('ess_noDocuments')}</p>
           </div>
         )}
       </div>
@@ -507,7 +507,7 @@ export default function EmployeeSelfServicePage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">طلب إجازة جديد</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('ess_newLeaveRequest')}</h3>
               <button onClick={() => setShowLeaveModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1">
                 <X className="w-5 h-5" />
               </button>
@@ -515,14 +515,14 @@ export default function EmployeeSelfServicePage() {
             <form onSubmit={handleSubmitLeave} className="p-5 space-y-4">
               {/* نوع الإجازة */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">نوع الإجازة *</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('ess_leaveTypeRequired')}</label>
                 <select
                   value={leaveForm.leave_type}
                   onChange={(e) => setLeaveForm({ ...leaveForm, leave_type: e.target.value })}
                   className={selectCls}
                 >
                   {Object.entries(LEAVE_TYPE_MAP).map(([key, info]) => (
-                    <option key={key} value={key}>{info.label}</option>
+                    <option key={key} value={key}>{t(info.labelKey)}</option>
                   ))}
                 </select>
               </div>
@@ -530,7 +530,7 @@ export default function EmployeeSelfServicePage() {
               {/* التواريخ */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">من تاريخ *</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('ess_fromDate')}</label>
                   <input
                     type="date"
                     value={leaveForm.start_date}
@@ -540,7 +540,7 @@ export default function EmployeeSelfServicePage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">إلى تاريخ *</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('ess_toDate')}</label>
                   <input
                     type="date"
                     value={leaveForm.end_date}
@@ -553,12 +553,12 @@ export default function EmployeeSelfServicePage() {
 
               {/* السبب */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">السبب</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('ess_reason')}</label>
                 <textarea
                   value={leaveForm.reason}
                   onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
                   rows={3}
-                  placeholder="اكتب سبب الإجازة..."
+                  placeholder={t('ess_reasonPlaceholder')}
                   className={`${inputCls} resize-none`}
                 />
               </div>
@@ -572,10 +572,10 @@ export default function EmployeeSelfServicePage() {
                 >
                   {saving ? (
                     <span className="flex items-center justify-center gap-2">
-                      <Spinner /> جاري التقديم...
+                      <Spinner /> {t('ess_submitting')}
                     </span>
                   ) : (
-                    'تقديم الطلب'
+                    t('ess_submitRequest')
                   )}
                 </button>
                 <button
@@ -583,7 +583,7 @@ export default function EmployeeSelfServicePage() {
                   onClick={() => setShowLeaveModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 font-medium text-sm transition-colors"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>

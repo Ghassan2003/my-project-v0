@@ -3,9 +3,8 @@ Models for the Purchases module: Supplier, PurchaseOrder, PurchaseOrderItem.
 Handles supplier management and purchase order processing.
 """
 
-from django.db import models, transaction
+from django.db import models, transaction, IntegrityError
 from django.utils import timezone
-from datetime import date
 
 
 class Supplier(models.Model):
@@ -120,7 +119,7 @@ class PurchaseOrder(models.Model):
         db_index=True,
     )
     order_date = models.DateField(
-        default=date.today,
+        default=lambda: timezone.now().date(),
         verbose_name='تاريخ الأمر',
         db_index=True,
     )
@@ -170,12 +169,16 @@ class PurchaseOrder(models.Model):
         return f'{self.order_number} - {self.supplier.name}'
 
     def generate_order_number(self):
-        """Generate a unique order number: PO-YYYYMMDD-XXXX."""
+        """Generate a unique order number: PO-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
-        # Find the last order for today
+        # Lock the last row for today to serialize concurrent number generation
         last_order = PurchaseOrder.objects.filter(
             order_number__startswith=f'PO-{today}'
-        ).order_by('-order_number').first()
+        ).select_for_update().order_by('-order_number').first()
 
         if last_order:
             # Extract the sequence number and increment
@@ -188,15 +191,23 @@ class PurchaseOrder(models.Model):
 
         return f'PO-{today}-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         """Auto-generate order number if not set."""
         if not self.order_number:
-            self.order_number = self.generate_order_number()
+            for attempt in range(5):
+                try:
+                    self.order_number = self.generate_order_number()
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique PurchaseOrder number after 5 attempts")
         super().save(*args, **kwargs)
 
     def calculate_total(self):
         """Recalculate total amount from order items."""
-        total = sum(item.subtotal for item in self.items.all())
+        total = sum((item.subtotal for item in self.items.all()), Decimal('0'))
         self.total_amount = total
         self.save(update_fields=['total_amount', 'updated_at'])
         return total
@@ -396,16 +407,36 @@ class PurchaseRequisition(models.Model):
     )
 
     def generate_requisition_number(self):
+        """Generate a unique requisition number: PR-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         from django.utils import timezone
         today = timezone.now().strftime('%Y%m%d')
-        count = PurchaseRequisition.objects.filter(
+        last_req = PurchaseRequisition.objects.filter(
             requisition_number__startswith=f'PR-{today}'
-        ).count()
-        return f'PR-{today}-{count + 1:04d}'
+        ).select_for_update().order_by('-requisition_number').first()
+        if last_req:
+            try:
+                seq = int(last_req.requisition_number.split('-')[-1]) + 1
+            except (ValueError, IndexError):
+                seq = 1
+        else:
+            seq = 1
+        return f'PR-{today}-{seq:04d}'
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.requisition_number:
-            self.requisition_number = self.generate_requisition_number()
+            for attempt in range(5):
+                try:
+                    self.requisition_number = self.generate_requisition_number()
+                    super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique PurchaseRequisition number after 5 attempts")
         super().save(*args, **kwargs)
 
     class Meta:

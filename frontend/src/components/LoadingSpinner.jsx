@@ -3,17 +3,22 @@
  * Premium animated spinners with brand colors.
  */
 
-export default function LoadingSpinner({ message = 'جاري التحميل...', type = 'spinner' }) {
+import { useI18n } from '../i18n/I18nContext';
+
+export default function LoadingSpinner({ message, type = 'spinner' }) {
+  const { t } = useI18n();
+  const displayMessage = message || t('loadspin_loading');
+
   if (type === 'skeleton') {
     return <SkeletonLoader />;
   }
 
   if (type === 'dots') {
-    return <DotsLoader message={message} />;
+    return <DotsLoader message={displayMessage} />;
   }
 
   if (type === 'pulse') {
-    return <PulseLoader message={message} />;
+    return <PulseLoader message={displayMessage} />;
   }
 
   return (
@@ -33,7 +38,7 @@ export default function LoadingSpinner({ message = 'جاري التحميل...',
           <div className="absolute inset-0 rounded-full animate-glow opacity-40" />
         </div>
         <p className="text-gray-500 dark:text-gray-400 text-base font-medium font-arabic tracking-wide">
-          {message}
+          {displayMessage}
         </p>
       </div>
     </div>

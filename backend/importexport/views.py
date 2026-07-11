@@ -4,11 +4,15 @@ Handles ImportOrders, ImportItems, ExportOrders, ExportItems,
 CustomsDeclarations, stats, status changes, and export.
 """
 
+import logging
+
 from decimal import Decimal
 
+from django.core.cache import cache
 from rest_framework import (
     generics, status, permissions, filters, views,
 )
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value
 from django.db.models.functions import Coalesce
@@ -37,70 +41,96 @@ from .serializers import (
     CustomsDeclarationCreateSerializer,
     CustomsDeclarationChangeStatusSerializer,
     ImportExportStatsSerializer,
-    ChangeStatusSerializer,
+    ImportChangeStatusSerializer,
+    ExportChangeStatusSerializer,
 )
-from users.permissions import IsAdmin
+from users.permissions import user_has_module_permission
+from core.decorators import PermissionRequiredMixin
+
+logger = logging.getLogger(__name__)
+
+# Cache key and TTL for stats
+_STATS_CACHE_KEY = 'importexport_dashboard_stats'
+_STATS_CACHE_TTL = 60  # seconds
 
 
 # =============================================
-# Import/Export Stats View
+# Import/Export Stats View (cached)
 # =============================================
 
-class ImportExportStatsView(views.APIView):
-    """GET: Import/Export statistics for dashboard."""
+class ImportExportStatsView(PermissionRequiredMixin, views.APIView):
+    """GET: Import/Export statistics for dashboard. Cached for 60s."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     def get(self, request):
+        # Try cache first
+        cached = cache.get(_STATS_CACHE_KEY)
+        if cached is not None:
+            return Response(cached)
+
+        # Build stats with minimized queries (3 queries instead of 9)
+        active_import_statuses = ('draft', 'submitted', 'customs', 'transit', 'warehouse')
+        active_export_statuses = ('draft', 'confirmed', 'packed', 'customs', 'shipped')
+        pending_customs_statuses = ('draft', 'submitted', 'hold')
+
+        # Query 1: Import orders aggregation (count + sum in one query)
+        import_agg = ImportOrder.objects.aggregate(
+            total=Count('id'),
+            active=Count('id', filter=Q(status__in=active_import_statuses)),
+            total_value=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)),
+            total_landed_cost=Coalesce(Sum('total_landed_cost'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)),
+            total_customs_duties=Coalesce(Sum('customs_duties'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)),
+        )
+
+        # Query 2: Export orders aggregation (count + sum in one query)
+        export_agg = ExportOrder.objects.aggregate(
+            total=Count('id'),
+            active=Count('id', filter=Q(status__in=active_export_statuses)),
+            total_value=Coalesce(Sum('total_amount'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)),
+        )
+
+        # Query 3: Customs declarations aggregation
+        customs_agg = CustomsDeclaration.objects.aggregate(
+            total=Count('id'),
+            pending=Count('id', filter=Q(status__in=pending_customs_statuses)),
+        )
+
         stats = {
-            'total_import_orders': ImportOrder.objects.count(),
-            'active_import_orders': ImportOrder.objects.filter(
-                status__in=('draft', 'submitted', 'customs', 'transit', 'warehouse')
-            ).count(),
-            'total_export_orders': ExportOrder.objects.count(),
-            'active_export_orders': ExportOrder.objects.filter(
-                status__in=('draft', 'confirmed', 'packed', 'customs', 'shipped')
-            ).count(),
-            'total_customs_declarations': CustomsDeclaration.objects.count(),
-            'pending_customs': CustomsDeclaration.objects.filter(
-                status__in=('draft', 'submitted', 'hold')
-            ).count(),
-            'total_import_value': ImportOrder.objects.aggregate(
-                total=Coalesce(
-                    Sum('total_amount'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'],
-            'total_export_value': ExportOrder.objects.aggregate(
-                total=Coalesce(
-                    Sum('total_amount'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'],
-            'total_landed_cost': ImportOrder.objects.aggregate(
-                total=Coalesce(
-                    Sum('total_landed_cost'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'],
-            'total_customs_duties': ImportOrder.objects.aggregate(
-                total=Coalesce(
-                    Sum('customs_duties'),
-                    Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)
-                )
-            )['total'],
+            'total_import_orders': import_agg['total'],
+            'active_import_orders': import_agg['active'],
+            'total_export_orders': export_agg['total'],
+            'active_export_orders': export_agg['active'],
+            'total_customs_declarations': customs_agg['total'],
+            'pending_customs': customs_agg['pending'],
+            'total_import_value': import_agg['total_value'],
+            'total_export_value': export_agg['total_value'],
+            'total_landed_cost': import_agg['total_landed_cost'],
+            'total_customs_duties': import_agg['total_customs_duties'],
         }
 
         serializer = ImportExportStatsSerializer(stats)
-        return Response(serializer.data)
+        response_data = serializer.data
+
+        # Cache the serialized result
+        try:
+            cache.set(_STATS_CACHE_KEY, response_data, timeout=_STATS_CACHE_TTL)
+        except Exception:
+            logger.warning('Failed to cache import/export stats', exc_info=True)
+
+        return Response(response_data)
 
 
 # =============================================
 # Import Order Views
 # =============================================
 
-class ImportOrderListView(generics.ListAPIView):
+class ImportOrderListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List import orders with filtering."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ImportOrderListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -121,8 +151,11 @@ class ImportOrderListView(generics.ListAPIView):
         return queryset
 
 
-class ImportOrderDetailView(generics.RetrieveAPIView):
+class ImportOrderDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Import order details."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ImportOrderDetailSerializer
 
@@ -130,11 +163,13 @@ class ImportOrderDetailView(generics.RetrieveAPIView):
         return ImportOrder.objects.select_related('supplier', 'created_by')
 
 
-class ImportOrderCreateView(generics.CreateAPIView):
-    """POST: Create import order (admin only)."""
+class ImportOrderCreateView(PermissionRequiredMixin, generics.CreateAPIView):
+    """POST: Create import order (requires importexport create permission)."""
+
+    permission_module = 'importexport'
+    permission_action = 'create'
 
     serializer_class = ImportOrderCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -150,10 +185,11 @@ class ImportOrderCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ImportOrderChangeStatusView(views.APIView):
-    """POST: Change import order status (admin only)."""
+class ImportOrderChangeStatusView(PermissionRequiredMixin, views.APIView):
+    """POST: Change import order status."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'importexport'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -164,7 +200,7 @@ class ImportOrderChangeStatusView(views.APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        serializer = ChangeStatusSerializer(data=request.data)
+        serializer = ImportChangeStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         new_status = serializer.validated_data['status']
@@ -190,8 +226,11 @@ class ImportOrderChangeStatusView(views.APIView):
 # Import Item Views
 # =============================================
 
-class ImportItemListView(generics.ListAPIView):
+class ImportItemListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List import items with filtering."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ImportItemListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -208,8 +247,11 @@ class ImportItemListView(generics.ListAPIView):
         return queryset
 
 
-class ImportItemDetailView(generics.RetrieveAPIView):
+class ImportItemDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Import item details."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ImportItemListSerializer
 
@@ -217,12 +259,24 @@ class ImportItemDetailView(generics.RetrieveAPIView):
         return ImportItem.objects.select_related('import_order')
 
 
+class ImportItemCreateView(PermissionRequiredMixin, generics.CreateAPIView):
+    """POST: Create import item (requires importexport create permission)."""
+
+    permission_module = 'importexport'
+    permission_action = 'create'
+
+    serializer_class = ImportItemCreateSerializer
+
+
 # =============================================
 # Export Order Views
 # =============================================
 
-class ExportOrderListView(generics.ListAPIView):
+class ExportOrderListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List export orders with filtering."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ExportOrderListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -243,8 +297,11 @@ class ExportOrderListView(generics.ListAPIView):
         return queryset
 
 
-class ExportOrderDetailView(generics.RetrieveAPIView):
+class ExportOrderDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Export order details."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ExportOrderDetailSerializer
 
@@ -252,11 +309,13 @@ class ExportOrderDetailView(generics.RetrieveAPIView):
         return ExportOrder.objects.select_related('customer', 'created_by')
 
 
-class ExportOrderCreateView(generics.CreateAPIView):
-    """POST: Create export order (admin only)."""
+class ExportOrderCreateView(PermissionRequiredMixin, generics.CreateAPIView):
+    """POST: Create export order (requires importexport create permission)."""
+
+    permission_module = 'importexport'
+    permission_action = 'create'
 
     serializer_class = ExportOrderCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -269,10 +328,11 @@ class ExportOrderCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ExportOrderChangeStatusView(views.APIView):
-    """POST: Change export order status (admin only)."""
+class ExportOrderChangeStatusView(PermissionRequiredMixin, views.APIView):
+    """POST: Change export order status."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'importexport'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -283,7 +343,7 @@ class ExportOrderChangeStatusView(views.APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        serializer = ChangeStatusSerializer(data=request.data)
+        serializer = ExportChangeStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         new_status = serializer.validated_data['status']
@@ -299,7 +359,7 @@ class ExportOrderChangeStatusView(views.APIView):
         order.save()
 
         return Response({
-            'message': f'تم تغيير حالة أمر التصدير بنجاح',
+            'message': 'تم تغيير حالة أمر التصدير بنجاح',
             'order': ExportOrderDetailSerializer(order).data,
         })
 
@@ -308,8 +368,11 @@ class ExportOrderChangeStatusView(views.APIView):
 # Export Item Views
 # =============================================
 
-class ExportItemListView(generics.ListAPIView):
+class ExportItemListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List export items with filtering."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ExportItemListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -326,8 +389,11 @@ class ExportItemListView(generics.ListAPIView):
         return queryset
 
 
-class ExportItemDetailView(generics.RetrieveAPIView):
+class ExportItemDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Export item details."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = ExportItemListSerializer
 
@@ -335,12 +401,24 @@ class ExportItemDetailView(generics.RetrieveAPIView):
         return ExportItem.objects.select_related('export_order')
 
 
+class ExportItemCreateView(PermissionRequiredMixin, generics.CreateAPIView):
+    """POST: Create export item (requires importexport create permission)."""
+
+    permission_module = 'importexport'
+    permission_action = 'create'
+
+    serializer_class = ExportItemCreateSerializer
+
+
 # =============================================
 # Customs Declaration Views
 # =============================================
 
-class CustomsDeclarationListView(generics.ListAPIView):
+class CustomsDeclarationListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List customs declarations with filtering."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = CustomsDeclarationListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -363,8 +441,11 @@ class CustomsDeclarationListView(generics.ListAPIView):
         return queryset
 
 
-class CustomsDeclarationDetailView(generics.RetrieveAPIView):
+class CustomsDeclarationDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Customs declaration details."""
+
+    permission_module = 'importexport'
+    permission_action = 'view'
 
     serializer_class = CustomsDeclarationListSerializer
 
@@ -374,11 +455,13 @@ class CustomsDeclarationDetailView(generics.RetrieveAPIView):
         )
 
 
-class CustomsDeclarationCreateView(generics.CreateAPIView):
-    """POST: Create customs declaration (admin only)."""
+class CustomsDeclarationCreateView(PermissionRequiredMixin, generics.CreateAPIView):
+    """POST: Create customs declaration (requires importexport create permission)."""
+
+    permission_module = 'importexport'
+    permission_action = 'create'
 
     serializer_class = CustomsDeclarationCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -391,10 +474,11 @@ class CustomsDeclarationCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class CustomsDeclarationChangeStatusView(views.APIView):
-    """POST: Change customs declaration status (admin only)."""
+class CustomsDeclarationChangeStatusView(PermissionRequiredMixin, views.APIView):
+    """POST: Change customs declaration status."""
 
-    permission_classes = [IsAdmin]
+    permission_module = 'importexport'
+    permission_action = 'edit'
 
     def post(self, request, pk):
         try:
@@ -423,7 +507,7 @@ class CustomsDeclarationChangeStatusView(views.APIView):
         declaration.save()
 
         return Response({
-            'message': f'تم تغيير حالة الإقرار الجمركي بنجاح',
+            'message': 'تم تغيير حالة الإقرار الجمركي بنجاح',
             'declaration': CustomsDeclarationListSerializer(declaration).data,
         })
 
@@ -432,10 +516,11 @@ class CustomsDeclarationChangeStatusView(views.APIView):
 # Import/Export Export View
 # =============================================
 
-class ImportExportExportView(views.APIView):
+class ImportExportExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export import/export data to Excel."""
 
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'importexport'
+    permission_action = 'export'
 
     def get(self, request):
         from core.utils import export_to_excel

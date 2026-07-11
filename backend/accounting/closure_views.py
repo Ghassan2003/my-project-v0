@@ -3,7 +3,8 @@
 يتضمن إدارة السنوات المالية والفترات المحاسبية وإجراءات الإقفال وإعادة الفتح.
 """
 
-from rest_framework import serializers, status, permissions, views
+from rest_framework import serializers, status, views
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 
 from .closure import (
@@ -19,7 +20,7 @@ from .closure import (
     reopen_period,
     close_fiscal_year,
 )
-from users.permissions import IsAccountantOrAdmin, IsAdmin
+
 
 
 # =============================================
@@ -172,10 +173,11 @@ class PeriodBalanceSerializer(serializers.Serializer):
 # Fiscal Year Views
 # =============================================
 
-class FiscalYearListView(views.APIView):
+class FiscalYearListView(PermissionRequiredMixin, views.APIView):
     """GET: قائمة جميع السنوات المالية."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         try:
@@ -189,10 +191,11 @@ class FiscalYearListView(views.APIView):
             )
 
 
-class FiscalYearCreateView(views.APIView):
+class FiscalYearCreateView(PermissionRequiredMixin, views.APIView):
     """POST: إنشاء سنة مالية جديدة مع 12 فترة شهرية تلقائياً."""
+    permission_module = 'accounting'
+    permission_action = 'create'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request):
         serializer = FiscalYearCreateSerializer(data=request.data)
@@ -225,10 +228,11 @@ class FiscalYearCreateView(views.APIView):
             )
 
 
-class FiscalYearDetailView(views.APIView):
+class FiscalYearDetailView(PermissionRequiredMixin, views.APIView):
     """GET: تفاصيل سنة مالية مع جميع فتراتها."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:
@@ -247,10 +251,11 @@ class FiscalYearDetailView(views.APIView):
             )
 
 
-class FiscalYearCloseView(views.APIView):
+class FiscalYearCloseView(PermissionRequiredMixin, views.APIView):
     """POST: إقفال السنة المالية بالكامل (مدير فقط)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -283,10 +288,11 @@ class FiscalYearCloseView(views.APIView):
 # Fiscal Period Views
 # =============================================
 
-class FiscalPeriodDetailView(views.APIView):
+class FiscalPeriodDetailView(PermissionRequiredMixin, views.APIView):
     """GET: تفاصيل فترة محاسبية واحدة مع أرصدتها وقيود الإقفال."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:
@@ -316,10 +322,11 @@ class FiscalPeriodDetailView(views.APIView):
             )
 
 
-class FiscalPeriodCloseView(views.APIView):
+class FiscalPeriodCloseView(PermissionRequiredMixin, views.APIView):
     """POST: إقفال فترة محاسبية (محاسب أو مدير)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request, pk):
         try:
@@ -355,10 +362,11 @@ class FiscalPeriodCloseView(views.APIView):
             )
 
 
-class FiscalPeriodReopenView(views.APIView):
+class FiscalPeriodReopenView(PermissionRequiredMixin, views.APIView):
     """POST: إعادة فتح فترة محاسبية مقفلة (مدير فقط)."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -392,10 +400,11 @@ class FiscalPeriodReopenView(views.APIView):
             )
 
 
-class FiscalPeriodBalancesView(views.APIView):
+class FiscalPeriodBalancesView(PermissionRequiredMixin, views.APIView):
     """GET: أرصدة الحسابات في فترة محاسبية."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:

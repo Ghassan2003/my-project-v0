@@ -10,4 +10,4 @@ class StartupFinanceConfig(AppConfig):
 
     def ready(self):
         """تسجيل الإشارات والجدولة عند جاهزية التطبيق."""
-        import startup_finance.signals  # noqa: F401
+        pass

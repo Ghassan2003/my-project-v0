@@ -38,7 +38,7 @@ export default function CreateOrderPage() {
         const response = await customersAPI.list({ search: customerSearch || undefined, page_size: 50 });
         setCustomers(response.data.results || response.data);
       } catch {
-        toast.error(t('errorLoadingCustomers') || 'فشل تحميل العملاء');
+        toast.error(t('errorLoadingCustomers'));
       } finally {
         setLoadingCustomers(false);
       }
@@ -55,7 +55,7 @@ export default function CreateOrderPage() {
         const res = await productsAPI.list({ is_active: true, search: productSearch || undefined });
         setProducts(res.data.results || res.data);
       } catch {
-        toast.error(t('errorLoadingProducts') || 'فشل تحميل المنتجات');
+        toast.error(t('errorLoadingProducts'));
         setProducts([]);
       } finally {
         setLoadingProducts(false);
@@ -90,11 +90,11 @@ export default function CreateOrderPage() {
     const name = manualName.trim();
     const price = parseFloat(manualPrice);
     if (!name) {
-      toast.error(t('enterProductName') || 'يرجى إدخال اسم المنتج');
+      toast.error(t('corder_enter_product_name'));
       return;
     }
     if (!price || price <= 0) {
-      toast.error(t('enterValidPrice') || 'يرجى إدخال سعر صالح');
+      toast.error(t('corder_enter_valid_price'));
       return;
     }
     const tempId = `manual-${Date.now()}`;
@@ -129,11 +129,11 @@ export default function CreateOrderPage() {
   // Submit order
   const handleSubmit = async () => {
     if (!selectedCustomer) {
-      toast.error(t('selectCustomerRequired') || 'يرجى اختيار عميل');
+      toast.error(t('selectCustomerRequired'));
       return;
     }
     if (orderItems.length === 0) {
-      toast.error(t('addProductRequired') || 'يرجى إضافة منتج واحد على الأقل');
+      toast.error(t('addProductRequired'));
       return;
     }
 
@@ -253,20 +253,20 @@ export default function CreateOrderPage() {
                 );
               })}
               {!loadingProducts && products.length === 0 && !productSearch && (
-                <p className="text-center text-gray-400 dark:text-gray-500 py-3 text-sm">{t('noProducts') || 'لا توجد منتجات'}</p>
+                <p className="text-center text-gray-400 dark:text-gray-500 py-3 text-sm">{t('noProducts')}</p>
               )}
             </div>
 
             {/* Manual entry for custom/service items */}
             <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-              <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">{t('addCustomItem') || 'إضافة صنف يدوي (خدمات / منتجات غير مدرجة)'}</p>
+              <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">{t('corder_add_custom_item')}</p>
               <div className="flex items-center gap-2">
                 <input type="text" value={manualName} onChange={(e) => setManualName(e.target.value)}
-                  placeholder={t('productName') || 'اسم الصنف'}
+                  placeholder={t('productName')}
                   className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500"
                 />
                 <input type="number" value={manualPrice} onChange={(e) => setManualPrice(e.target.value)} min="0" step="0.01"
-                  placeholder={t('price') || 'السعر'}
+                  placeholder={t('price')}
                   className="w-28 px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg text-sm focus:ring-2 focus:ring-accent-500 focus:border-accent-500"
                   dir="ltr"
                 />

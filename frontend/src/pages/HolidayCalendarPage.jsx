@@ -16,34 +16,34 @@ import {
 
 /* ─── بيانات العطلات السعودية (أمثلة) ─── */
 const DEFAULT_HOLIDAYS = [
-  { id: 1, name: 'رأس السنة الميلادية', date: '2025-01-01', type: 'public', recurring: true, notes: '' },
-  { id: 2, name: 'اليوم الوطني السعودي', date: '2025-09-23', type: 'public', recurring: true, notes: 'عيد التأسيس' },
-  { id: 3, name: 'عيد الفطر المبارك', date: '2025-03-30', type: 'public', recurring: false, notes: 'يبدأ اعتباراً من رؤية الهلال' },
-  { id: 4, name: 'عيد الأضحى المبارك', date: '2025-06-06', type: 'public', recurring: false, notes: 'يبدأ اعتباراً من يوم عرفة' },
-  { id: 5, name: 'يوم التأسيس', date: '2025-02-22', type: 'public', recurring: true, notes: '' },
-  { id: 6, name: 'عيد الميلاد المجيد', date: '2025-12-25', type: 'optional', recurring: true, notes: '' },
-  { id: 7, name: 'إجازة نصف العام', date: '2025-06-20', type: 'company', recurring: false, notes: 'حسب تقويم الشركة' },
-  { id: 8, name: 'إجازة نهاية العام', date: '2025-12-31', type: 'company', recurring: true, notes: '' },
+  { id: 1, nameKey: 'holiday_default_newYear', date: '2025-01-01', holiday_type: 'public', is_recurring: true, notesKey: '' },
+  { id: 2, nameKey: 'holiday_default_nationalDay', date: '2025-09-23', holiday_type: 'public', is_recurring: true, notesKey: 'holiday_notes_founding' },
+  { id: 3, nameKey: 'holiday_default_eidFitr', date: '2025-03-30', holiday_type: 'public', is_recurring: false, notesKey: 'holiday_notes_eidFitrStart' },
+  { id: 4, nameKey: 'holiday_default_eidAdha', date: '2025-06-06', holiday_type: 'public', is_recurring: false, notesKey: 'holiday_notes_eidAdhaStart' },
+  { id: 5, nameKey: 'holiday_default_foundingDay', date: '2025-02-22', holiday_type: 'public', is_recurring: true, notesKey: '' },
+  { id: 6, nameKey: 'holiday_default_christmas', date: '2025-12-25', holiday_type: 'optional', is_recurring: true, notesKey: '' },
+  { id: 7, nameKey: 'holiday_default_midYear', date: '2025-06-20', holiday_type: 'company', is_recurring: false, notesKey: 'holiday_notes_companyCalendar' },
+  { id: 8, nameKey: 'holiday_default_endYear', date: '2025-12-31', holiday_type: 'company', is_recurring: true, notesKey: '' },
 ];
 
-/* ─── أسماء الأشهر العربية ─── */
-const MONTH_NAMES_AR = [
-  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+/* ─── أسماء الأشهر ─── */
+const HOLIDAY_MONTH_KEYS = [
+  'holiday_month_jan', 'holiday_month_feb', 'holiday_month_mar', 'holiday_month_apr', 'holiday_month_may', 'holiday_month_jun',
+  'holiday_month_jul', 'holiday_month_aug', 'holiday_month_sep', 'holiday_month_oct', 'holiday_month_nov', 'holiday_month_dec',
 ];
 
-const MONTH_NAMES_SHORT = [
-  'ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون',
-  'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس',
+const MONTH_NAMES_SHORT_KEYS = [
+  'holiday_monthShort_jan', 'holiday_monthShort_feb', 'holiday_monthShort_mar', 'holiday_monthShort_apr', 'holiday_monthShort_may', 'holiday_monthShort_jun',
+  'holiday_monthShort_jul', 'holiday_monthShort_aug', 'holiday_monthShort_sep', 'holiday_monthShort_oct', 'holiday_monthShort_nov', 'holiday_monthShort_dec',
 ];
 
-const DAY_NAMES_AR = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
+const HOLIDAY_DAY_KEYS = ['holiday_day_sun', 'holiday_day_mon', 'holiday_day_tue', 'holiday_day_wed', 'holiday_day_thu', 'holiday_day_fri', 'holiday_day_sat'];
 
 /* ─── أنواع العطلات ─── */
 const HOLIDAY_TYPES = {
-  public: { label: 'عطلة رسمية', color: 'bg-blue-500', bgLight: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-700 dark:text-blue-400', dotColor: 'bg-blue-500' },
-  company: { label: 'عطلة الشركة', color: 'bg-green-500', bgLight: 'bg-green-100 dark:bg-green-900/30', textColor: 'text-green-700 dark:text-green-400', dotColor: 'bg-green-500' },
-  optional: { label: 'عطلة اختيارية', color: 'bg-yellow-500', bgLight: 'bg-yellow-100 dark:bg-yellow-900/30', textColor: 'text-yellow-700 dark:text-yellow-400', dotColor: 'bg-yellow-500' },
+  public: { labelKey: 'holiday_typePublic', color: 'bg-blue-500', bgLight: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-700 dark:text-blue-400', dotColor: 'bg-blue-500' },
+  company: { labelKey: 'holiday_typeCompany', color: 'bg-green-500', bgLight: 'bg-green-100 dark:bg-green-900/30', textColor: 'text-green-700 dark:text-green-400', dotColor: 'bg-green-500' },
+  optional: { labelKey: 'holiday_typeOptional', color: 'bg-yellow-500', bgLight: 'bg-yellow-100 dark:bg-yellow-900/30', textColor: 'text-yellow-700 dark:text-yellow-400', dotColor: 'bg-yellow-500' },
 };
 
 /* ─── Spinner ─── */
@@ -55,7 +55,7 @@ const Spinner = () => (
 );
 
 export default function HolidayCalendarPage() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
 
   /* ─── حالة البيانات ─── */
@@ -64,6 +64,7 @@ export default function HolidayCalendarPage() {
   const [selectedYear, setSelectedYear] = useState(2025);
   const [viewMode, setViewMode] = useState('year'); // 'year' | 'month'
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
+  const [activeCalendarId, setActiveCalendarId] = useState(null);
 
   /* ─── مودال ─── */
   const [showAddModal, setShowAddModal] = useState(false);
@@ -72,8 +73,8 @@ export default function HolidayCalendarPage() {
   const [holidayForm, setHolidayForm] = useState({
     name: '',
     date: '',
-    type: 'public',
-    recurring: false,
+    holiday_type: 'public',
+    is_recurring: false,
     notes: '',
   });
 
@@ -81,15 +82,44 @@ export default function HolidayCalendarPage() {
   const inputCls = 'w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none';
   const selectCls = 'w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none bg-white dark:bg-gray-700';
 
+  /* ─── جلب العطلات من API ─── */
+  useEffect(() => {
+    const fetchHolidays = async () => {
+      setLoading(true);
+      try {
+        // First, find or use a calendar for the selected year
+        let calendarId = activeCalendarId;
+        if (!calendarId) {
+          const calRes = await holidayCalendarAPI.list({ year: selectedYear, is_active: true });
+          const cals = Array.isArray(calRes.data) ? calRes.data : calRes.data.results || [];
+          if (cals.length > 0) {
+            calendarId = cals[0].id;
+            setActiveCalendarId(calendarId);
+          }
+        }
+        if (calendarId) {
+          const res = await holidayCalendarAPI.getYearCalendar({ calendar: calendarId, year: selectedYear });
+          const items = res.data.holidays || res.data.results || (Array.isArray(res.data) ? res.data : []);
+          if (items.length > 0) setHolidays(items);
+        }
+      } catch (e) {
+        if (process.env.NODE_ENV === 'development') console.error('Failed to fetch holidays:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHolidays();
+  }, [selectedYear]);
+
   /* ─── حساب الأيام العاملة ─── */
   const calculateWorkingDays = (year) => {
     const yearHolidays = holidays.filter((h) => {
       const hYear = new Date(h.date).getFullYear();
       return hYear === year;
     });
-    const publicHolidays = yearHolidays.filter((h) => h.type === 'public').length;
-    const companyHolidays = yearHolidays.filter((h) => h.type === 'company').length;
-    const optionalHolidays = yearHolidays.filter((h) => h.type === 'optional').length;
+    const publicHolidays = yearHolidays.filter((h) => h.holiday_type === 'public').length;
+    const companyHolidays = yearHolidays.filter((h) => h.holiday_type === 'company').length;
+    const optionalHolidays = yearHolidays.filter((h) => h.holiday_type === 'optional').length;
     const totalHolidays = yearHolidays.length;
 
     // حساب أيام الجمعة والسبت في السنة
@@ -150,16 +180,29 @@ export default function HolidayCalendarPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const newHoliday = {
-        ...holidayForm,
-        id: Date.now(),
+      const payload = {
+        name: holidayForm.name,
+        date: holidayForm.date,
+        holiday_type: holidayForm.holiday_type,
+        is_recurring: holidayForm.is_recurring,
+        notes: holidayForm.notes,
       };
-      setHolidays((prev) => [...prev, newHoliday]);
-      toast.success(`تمت إضافة "${holidayForm.name}" بنجاح`);
+      if (activeCalendarId) {
+        payload.calendar = activeCalendarId;
+      }
+      await holidayCalendarAPI.createHoliday(payload);
+ toast.success(t('holiday_toastAdded'));
       setShowAddModal(false);
-      setHolidayForm({ name: '', date: '', type: 'public', recurring: false, notes: '' });
+      setHolidayForm({ name: '', date: '', holiday_type: 'public', is_recurring: false, notes: '' });
+      // Re-fetch holidays after add
+      const calId = activeCalendarId;
+      if (calId) {
+        const res = await holidayCalendarAPI.getYearCalendar({ calendar: calId, year: selectedYear });
+        const items = res.data.holidays || res.data.results || (Array.isArray(res.data) ? res.data : []);
+        if (items.length > 0) setHolidays(items);
+      }
     } catch (err) {
-      toast.error('حدث خطأ أثناء الإضافة');
+      toast.error(t('holiday_toastAddError'));
     } finally {
       setSaving(false);
     }
@@ -170,10 +213,10 @@ export default function HolidayCalendarPage() {
     try {
       await holidayCalendarAPI.deleteHoliday(id);
       setHolidays((prev) => prev.filter((h) => h.id !== id));
-      toast.success('تم حذف العطلة بنجاح');
+      toast.success(t('holiday_toastDeleted'));
       setShowConfirmDelete(null);
     } catch (err) {
-      toast.error('خطأ في حذف العطلة');
+      toast.error(t('holiday_toastDeleteError'));
     }
   };
 
@@ -193,8 +236,8 @@ export default function HolidayCalendarPage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">التقويم والعطلات الرسمية</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">إدارة التقويم السنوي والعطلات الرسمية وشركات</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('holiday_title')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('holiday_subtitle')}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* محدد السنة */}
@@ -213,7 +256,7 @@ export default function HolidayCalendarPage() {
             className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            إضافة عطلة
+            {t('holiday_addBtn')}
           </button>
         </div>
       </div>
@@ -226,7 +269,7 @@ export default function HolidayCalendarPage() {
               <CalendarDays className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">العطلات الرسمية</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('holiday_statPublic')}</p>
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{stats.publicHolidays}</p>
             </div>
           </div>
@@ -237,7 +280,7 @@ export default function HolidayCalendarPage() {
               <Building className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">عطلات الشركة</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('holiday_statCompany')}</p>
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{stats.companyHolidays}</p>
             </div>
           </div>
@@ -248,7 +291,7 @@ export default function HolidayCalendarPage() {
               <Star className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">عطلات اختيارية</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('holiday_statOptional')}</p>
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{stats.optionalHolidays}</p>
             </div>
           </div>
@@ -259,7 +302,7 @@ export default function HolidayCalendarPage() {
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">أيام العمل</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('holiday_statWorking')}</p>
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{stats.workingDays}</p>
             </div>
           </div>
@@ -277,7 +320,7 @@ export default function HolidayCalendarPage() {
           }`}
         >
           <Calendar className="w-4 h-4" />
-          عرض سنوي
+          {t('holiday_yearView')}
         </button>
         <button
           onClick={() => setViewMode('month')}
@@ -288,7 +331,7 @@ export default function HolidayCalendarPage() {
           }`}
         >
           <CalendarDays className="w-4 h-4" />
-          عرض شهري
+          {t('holiday_monthView')}
         </button>
       </div>
 
@@ -297,19 +340,19 @@ export default function HolidayCalendarPage() {
       ═══════════════════════════════════════════════════════ */}
       {viewMode === 'year' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {MONTH_NAMES_AR.map((monthName, monthIdx) => {
+          {HOLIDAY_MONTH_KEYS.map((monthKey, monthIdx) => {
             const monthHols = getMonthHolidays(monthIdx);
             return (
               <div key={monthIdx} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
                 {/* عنوان الشهر */}
                 <div className="bg-gradient-to-l from-[#003366] to-[#004d99] px-4 py-2.5">
-                  <h4 className="text-white font-semibold text-sm">{monthName}</h4>
+                  <h4 className="text-white font-semibold text-sm">{t(monthKey)}</h4>
                 </div>
                 {/* أيام الأسبوع */}
                 <div className="grid grid-cols-7 gap-0.5 p-2">
-                  {DAY_NAMES_AR.map((d) => (
-                    <div key={d} className="text-center text-[10px] font-medium text-gray-400 dark:text-gray-500 py-1">
-                      {d}
+                  {HOLIDAY_DAY_KEYS.map((dk) => (
+                    <div key={dk} className="text-center text-[10px] font-medium text-gray-400 dark:text-gray-500 py-1">
+                      {t(dk)}
                     </div>
                   ))}
                   {/* خلايا الأيام */}
@@ -320,18 +363,18 @@ export default function HolidayCalendarPage() {
                         cell.day === null
                           ? ''
                           : cell.holiday
-                          ? `${HOLIDAY_TYPES[cell.holiday.type].bgLight} ${HOLIDAY_TYPES[cell.holiday.type].textColor} font-bold`
+                          ? `${HOLIDAY_TYPES[cell.holiday.holiday_type].bgLight} ${HOLIDAY_TYPES[cell.holiday.holiday_type].textColor} font-bold`
                           : cell.isWeekend
                           ? 'text-red-400 dark:text-red-500'
                           : cell.isToday
                           ? 'bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-bold ring-1 ring-blue-300 dark:ring-blue-600'
                           : 'text-gray-600 dark:text-gray-400'
                       }`}
-                      title={cell.holiday ? `${cell.holiday.name} (${HOLIDAY_TYPES[cell.holiday.type].label})` : ''}
+                      title={cell.holiday ? `${cell.holiday.nameKey ? t(cell.holiday.nameKey) : cell.holiday.name} (${t(HOLIDAY_TYPES[cell.holiday.holiday_type].labelKey)})` : ''}
                     >
                       {cell.day || ''}
                       {cell.holiday && (
-                        <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${HOLIDAY_TYPES[cell.holiday.type].dotColor}`} />
+                        <div className={`absolute bottom-0.5 w-1 h-1 rounded-full ${HOLIDAY_TYPES[cell.holiday.holiday_type].dotColor}`} />
                       )}
                     </div>
                   ))}
@@ -341,8 +384,8 @@ export default function HolidayCalendarPage() {
                   <div className="px-3 pb-2 space-y-0.5">
                     {monthHols.map((h) => (
                       <div key={h.id} className="flex items-center gap-1 text-[10px]">
-                        <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${HOLIDAY_TYPES[h.type].dotColor}`} />
-                        <span className="text-gray-600 dark:text-gray-400 truncate">{h.name}</span>
+                        <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${HOLIDAY_TYPES[h.holiday_type].dotColor}`} />
+                        <span className="text-gray-600 dark:text-gray-400 truncate">{h.nameKey ? t(h.nameKey) : h.name}</span>
                       </div>
                     ))}
                   </div>
@@ -364,7 +407,7 @@ export default function HolidayCalendarPage() {
               <ChevronRight className="w-5 h-5" />
             </button>
             <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-              {MONTH_NAMES_AR[selectedMonth]} {selectedYear}
+              {t(HOLIDAY_MONTH_KEYS[selectedMonth])} {selectedYear}
             </h3>
             <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300">
               <ChevronLeft className="w-5 h-5" />
@@ -374,9 +417,9 @@ export default function HolidayCalendarPage() {
           {/* التقويم المفصل */}
           <div className="p-5">
             <div className="grid grid-cols-7 gap-2 mb-3">
-              {DAY_NAMES_AR.map((d) => (
-                <div key={d} className="text-center text-sm font-medium text-gray-500 dark:text-gray-400 py-2">
-                  {d}
+              {HOLIDAY_DAY_KEYS.map((dk) => (
+                <div key={dk} className="text-center text-sm font-medium text-gray-500 dark:text-gray-400 py-2">
+                  {t(dk)}
                 </div>
               ))}
             </div>
@@ -388,7 +431,7 @@ export default function HolidayCalendarPage() {
                     cell.day === null
                       ? 'bg-transparent border-transparent'
                       : cell.holiday
-                      ? `${HOLIDAY_TYPES[cell.holiday.type].bgLight} border-${cell.holiday.type === 'public' ? 'blue' : cell.holiday.type === 'company' ? 'green' : 'yellow'}-200 dark:border-${cell.holiday.type === 'public' ? 'blue' : cell.holiday.type === 'company' ? 'green' : 'yellow'}-800`
+                      ? `${HOLIDAY_TYPES[cell.holiday.holiday_type].bgLight} border-${cell.holiday.holiday_type === 'public' ? 'blue' : cell.holiday.holiday_type === 'company' ? 'green' : 'yellow'}-200 dark:border-${cell.holiday.holiday_type === 'public' ? 'blue' : cell.holiday.holiday_type === 'company' ? 'green' : 'yellow'}-800`
                       : cell.isWeekend
                       ? 'bg-red-50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30'
                       : cell.isToday
@@ -398,12 +441,12 @@ export default function HolidayCalendarPage() {
                 >
                   {cell.day && (
                     <>
-                      <span className={`text-xs font-medium ${cell.holiday ? HOLIDAY_TYPES[cell.holiday.type].textColor : cell.isWeekend ? 'text-red-500 dark:text-red-400' : cell.isToday ? 'text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400'}`}>
+                      <span className={`text-xs font-medium ${cell.holiday ? HOLIDAY_TYPES[cell.holiday.holiday_type].textColor : cell.isWeekend ? 'text-red-500 dark:text-red-400' : cell.isToday ? 'text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400'}`}>
                         {cell.day}
                       </span>
                       {cell.holiday && (
-                        <p className={`text-[10px] mt-0.5 leading-tight font-medium ${HOLIDAY_TYPES[cell.holiday.type].textColor}`}>
-                          {cell.holiday.name.length > 15 ? cell.holiday.name.substring(0, 15) + '...' : cell.holiday.name}
+                        <p className={`text-[10px] mt-0.5 leading-tight font-medium ${HOLIDAY_TYPES[cell.holiday.holiday_type].textColor}`}>
+                          {(() => { const hn = cell.holiday.nameKey ? t(cell.holiday.nameKey) : cell.holiday.name; return hn.length > 15 ? hn.substring(0, 15) + '...' : hn; })()}
                         </p>
                       )}
                     </>
@@ -417,12 +460,12 @@ export default function HolidayCalendarPage() {
               {Object.entries(HOLIDAY_TYPES).map(([key, info]) => (
                 <div key={key} className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                   <div className={`w-3 h-3 rounded-full ${info.dotColor}`} />
-                  {info.label}
+                  {t(info.labelKey)}
                 </div>
               ))}
               <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                 <div className="w-3 h-3 rounded-full bg-red-500" />
-                عطلة نهاية الأسبوع
+                {t('holiday_weekend')}
               </div>
             </div>
           </div>
@@ -434,57 +477,57 @@ export default function HolidayCalendarPage() {
         <div className="p-5 border-b border-gray-100 dark:border-gray-700">
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <PartyPopper className="w-5 h-5 text-[#FF6600]" />
-            قائمة العطلات - {selectedYear}
+            {t('holiday_listTitle')} - {selectedYear}
           </h3>
         </div>
         <div className="overflow-x-auto">
           {yearHolidays.length === 0 ? (
             <div className="p-12 text-center">
               <CalendarDays className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد عطلات مسجلة لهذه السنة</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('holiday_emptyState')}</p>
             </div>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                  <th className="px-4 py-3 text-right font-medium">التاريخ</th>
-                  <th className="px-4 py-3 text-right font-medium">اسم العطلة</th>
-                  <th className="px-4 py-3 text-right font-medium">النوع</th>
-                  <th className="px-4 py-3 text-right font-medium">متكررة</th>
-                  <th className="px-4 py-3 text-right font-medium">ملاحظات</th>
-                  <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thDate')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thName')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thType')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thRecurring')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thNotes')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('holiday_thActions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {yearHolidays
                   .sort((a, b) => new Date(a.date) - new Date(b.date))
                   .map((h) => {
-                    const typeInfo = HOLIDAY_TYPES[h.type] || HOLIDAY_TYPES.public;
+                    const typeInfo = HOLIDAY_TYPES[h.holiday_type] || HOLIDAY_TYPES.public;
                     return (
                       <tr key={h.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                         <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-300">{h.date}</td>
-                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{h.name}</td>
+                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{h.nameKey ? t(h.nameKey) : h.name}</td>
                         <td className="px-4 py-3">
                           <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${typeInfo.bgLight} ${typeInfo.textColor}`}>
-                            {typeInfo.label}
+                            {t(typeInfo.labelKey)}
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          {h.recurring ? (
+                          {h.is_recurring ? (
                             <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 text-xs">
                               <RefreshCw className="w-3 h-3" />
-                              نعم
+                              {t('yes')}
                             </span>
                           ) : (
-                            <span className="text-gray-400 dark:text-gray-500 text-xs">لا</span>
+                            <span className="text-gray-400 dark:text-gray-500 text-xs">{t('no')}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400 max-w-[200px] truncate">{h.notes || '-'}</td>
+                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400 max-w-[200px] truncate">{h.notesKey ? t(h.notesKey) : (h.notes || '-')}</td>
                         <td className="px-4 py-3">
                           <button
                             onClick={() => setShowConfirmDelete(h)}
                             className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                            title="حذف"
+                            title={t('holiday_deleteTitle')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -505,7 +548,7 @@ export default function HolidayCalendarPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Plus className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                إضافة عطلة جديدة
+                {t('holiday_addModalTitle')}
               </h3>
               <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1">
                 <X className="w-5 h-5" />
@@ -514,20 +557,20 @@ export default function HolidayCalendarPage() {
             <form onSubmit={handleAddHoliday} className="p-5 space-y-4">
               {/* اسم العطلة */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">اسم العطلة *</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('holiday_nameLabel')}</label>
                 <input
                   type="text"
                   value={holidayForm.name}
                   onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })}
                   required
-                  placeholder="مثال: عيد الفطر المبارك"
+                  placeholder={t('holiday_namePlaceholder')}
                   className={inputCls}
                 />
               </div>
 
               {/* التاريخ */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">التاريخ *</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('holiday_dateLabel')}</label>
                 <input
                   type="date"
                   value={holidayForm.date}
@@ -539,31 +582,31 @@ export default function HolidayCalendarPage() {
 
               {/* النوع */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">النوع *</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('holiday_typeLabel')}</label>
                 <select
-                  value={holidayForm.type}
-                  onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value })}
+                  value={holidayForm.holiday_type}
+                  onChange={(e) => setHolidayForm({ ...holidayForm, holiday_type: e.target.value })}
                   className={selectCls}
                 >
                   {Object.entries(HOLIDAY_TYPES).map(([key, info]) => (
-                    <option key={key} value={key}>{info.label}</option>
+                    <option key={key} value={key}>{t(info.labelKey)}</option>
                   ))}
                 </select>
               </div>
 
               {/* متكررة */}
               <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">عطلة متكررة سنوياً</label>
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('holiday_recurringLabel')}</label>
                 <button
                   type="button"
-                  onClick={() => setHolidayForm({ ...holidayForm, recurring: !holidayForm.recurring })}
+                  onClick={() => setHolidayForm({ ...holidayForm, is_recurring: !holidayForm.is_recurring })}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    holidayForm.recurring ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+                    holidayForm.is_recurring ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
                   }`}
                 >
                   <span
                     className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      holidayForm.recurring ? '-translate-x-6' : '-translate-x-1'
+                      holidayForm.is_recurring ? '-translate-x-6' : '-translate-x-1'
                     }`}
                   />
                 </button>
@@ -571,12 +614,12 @@ export default function HolidayCalendarPage() {
 
               {/* ملاحظات */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">ملاحظات</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('holiday_notesLabel')}</label>
                 <textarea
                   value={holidayForm.notes}
                   onChange={(e) => setHolidayForm({ ...holidayForm, notes: e.target.value })}
                   rows={2}
-                  placeholder="أي ملاحظات إضافية..."
+                  placeholder={t('holiday_notesPlaceholder')}
                   className={`${inputCls} resize-none`}
                 />
               </div>
@@ -590,10 +633,10 @@ export default function HolidayCalendarPage() {
                 >
                   {saving ? (
                     <span className="flex items-center justify-center gap-2">
-                      <Spinner /> جاري الحفظ...
+                      <Spinner /> {t('holiday_saving')}
                     </span>
                   ) : (
-                    'إضافة العطلة'
+                    t('holiday_addSubmit')
                   )}
                 </button>
                 <button
@@ -601,7 +644,7 @@ export default function HolidayCalendarPage() {
                   onClick={() => setShowAddModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 font-medium text-sm transition-colors"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -617,25 +660,25 @@ export default function HolidayCalendarPage() {
               <div className="w-14 h-14 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-4">
                 <AlertTriangle className="w-7 h-7 text-red-600 dark:text-red-400" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">تأكيد الحذف</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('holiday_confirmDeleteTitle')}</h3>
               <p className="text-gray-500 dark:text-gray-400 text-sm mb-1">
-                هل أنت متأكد من حذف العطلة التالية؟
+                {t('holiday_confirmDeleteMsg')}
               </p>
               <p className="font-semibold text-gray-700 dark:text-gray-200 mb-5">
-                "{showConfirmDelete.name}"
+                "{showConfirmDelete.nameKey ? t(showConfirmDelete.nameKey) : showConfirmDelete.name}"
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={() => handleDeleteHoliday(showConfirmDelete.id)}
                   className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium text-sm transition-colors"
                 >
-                  حذف
+                  {t('delete')}
                 </button>
                 <button
                   onClick={() => setShowConfirmDelete(null)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 font-medium text-sm transition-colors"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </div>

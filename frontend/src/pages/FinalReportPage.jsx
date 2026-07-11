@@ -39,7 +39,7 @@ export default function FinalReportPage() {
       setIncomeReport(income.data);
       setBalanceSheet(balance.data);
     } catch {
-      toast.error(t('error') || 'خطأ في تحميل البيانات');
+      toast.error(t('error'));
     } finally {
       setLoading(false);
     }

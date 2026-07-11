@@ -137,7 +137,7 @@ class ProjectListSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source='customer.name', read_only=True, default='')
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     priority_display = serializers.CharField(source='get_priority_display', read_only=True)
-    tasks_count = serializers.SerializerMethodField()
+    tasks_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Project
@@ -149,9 +149,6 @@ class ProjectListSerializer(serializers.ModelSerializer):
             'created_at',
         )
         read_only_fields = ('id', 'spent', 'created_at')
-
-    def get_tasks_count(self, obj):
-        return obj.tasks.count()
 
 
 class ProjectCreateSerializer(serializers.ModelSerializer):

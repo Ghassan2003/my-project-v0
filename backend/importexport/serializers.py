@@ -290,15 +290,31 @@ class ImportExportStatsSerializer(serializers.Serializer):
     total_customs_duties = serializers.DecimalField(max_digits=14, decimal_places=2)
 
 
-class ChangeStatusSerializer(serializers.Serializer):
-    """Generic serializer for changing order status."""
+class ImportChangeStatusSerializer(serializers.Serializer):
+    """Serializer for changing import order status."""
+    status = serializers.ChoiceField(
+        choices=[
+            ('draft', 'مسودة'), ('submitted', 'مقدم'), ('customs', 'جمارك'),
+            ('transit', 'عبور'), ('warehouse', 'مستودع'), ('received', 'مستلم'),
+            ('cancelled', 'ملغي'),
+        ],
+        error_messages={'invalid_choice': 'حالة غير صالحة'},
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
 
-    status = serializers.CharField(
-        max_length=20,
-        help_text='الحالة الجديدة',
+
+class ExportChangeStatusSerializer(serializers.Serializer):
+    """Serializer for changing export order status."""
+    status = serializers.ChoiceField(
+        choices=[
+            ('draft', 'مسودة'), ('confirmed', 'مؤكد'), ('packed', 'معبأ'),
+            ('customs', 'جمارك'), ('shipped', 'مشحون'), ('delivered', 'مسلّم'),
+            ('cancelled', 'ملغي'),
+        ],
+        error_messages={'invalid_choice': 'حالة غير صالحة'},
     )
-    notes = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        default='',
-    )
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+# Backward compatibility alias
+ChangeStatusSerializer = ExportChangeStatusSerializer

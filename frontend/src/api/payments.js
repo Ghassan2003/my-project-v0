@@ -1,0 +1,50 @@
+import { api } from './client.js';
+
+/** Financial payments: transactions, accounts, cheques, reconciliation, export. */
+export const paymentsAPI = {
+  getStats: () => api.get('/payments/stats/'),
+  getTransactions: (params) => api.get('/payments/transactions/', { params }),
+  createTransaction: (data) => api.post('/payments/transactions/create/', data),
+  deleteTransaction: (id) => api.delete(`/payments/transactions/${id}/delete/`),
+  getAccounts: (params) => api.get('/payments/accounts/', { params }),
+  createAccount: (data) => api.post('/payments/accounts/create/', data),
+  updateAccount: (id, data) => api.patch(`/payments/accounts/${id}/`, data),
+  getCheques: (params) => api.get('/payments/cheques/', { params }),
+  createCheque: (data) => api.post('/payments/cheques/create/', data),
+  updateChequeStatus: (id, data) => api.post(`/payments/cheques/${id}/status/`, data),
+  getReconciliations: (params) => api.get('/payments/reconciliations/', { params }),
+  createReconciliation: (data) => api.post('/payments/reconciliations/create/', data),
+  export: () => api.get('/payments/export/', { responseType: 'blob' }),
+  getTransaction: (id) => api.get(`/payments/transactions/${id}/`),
+  deleteAccount: (id) => api.delete(`/payments/accounts/${id}/delete/`),
+  getCheque: (id) => api.get(`/payments/cheques/${id}/`),
+  deleteCheque: (id) => api.delete(`/payments/cheques/${id}/delete/`),
+  getReconciliation: (id) => api.get(`/payments/reconciliations/${id}/`),
+  updateReconciliation: (id, data) => api.patch(`/payments/reconciliations/${id}/update/`, data),
+  deleteReconciliation: (id) => api.delete(`/payments/reconciliations/${id}/delete/`),
+};
+
+/** Invoicing: CRUD, payments, reminders, status, export. */
+export const invoicingAPI = {
+  getStats: () => api.get('/invoicing/stats/'),
+  getInvoices: (params) => api.get('/invoicing/', { params }),
+  createInvoice: (data) => api.post('/invoicing/create/', data),
+  getInvoice: (id) => api.get(`/invoicing/${id}/`),
+  updateInvoice: (id, data) => api.patch(`/invoicing/${id}/update/`, data),
+  deleteInvoice: (id) => api.delete(`/invoicing/${id}/delete/`),
+  restoreInvoice: (id) => api.post(`/invoicing/${id}/restore/`),
+  changeStatus: (id, data) => api.post(`/invoicing/${id}/change-status/`, data),
+  sendInvoice: (id) => api.post(`/invoicing/${id}/send/`),
+  duplicateInvoice: (id) => api.post(`/invoicing/${id}/duplicate/`),
+  getPayments: (invoiceId) => api.get(`/invoicing/${invoiceId}/payments/`),
+  createPayment: (invoiceId, data) => api.post(`/invoicing/${invoiceId}/payments/create/`, data),
+  deletePayment: (invoiceId, paymentPk) => api.delete(`/invoicing/payments/${paymentPk}/delete/`),
+  getReminders: (invoiceId) => api.get(`/invoicing/${invoiceId}/reminders/`),
+  createReminder: (invoiceId, data) => api.post(`/invoicing/${invoiceId}/reminders/create/`, data),
+  export: () => api.get('/invoicing/export/', { responseType: 'blob' }),
+  getPayment: (invoiceId, paymentPk) => api.get(`/invoicing/payments/${paymentPk}/`),
+  updatePayment: (invoiceId, paymentPk, data) => api.patch(`/invoicing/payments/${paymentPk}/update/`, data),
+  getReminder: (invoiceId, reminderPk) => api.get(`/invoicing/reminders/${reminderPk}/`),
+  updateReminder: (invoiceId, reminderPk, data) => api.patch(`/invoicing/reminders/${reminderPk}/update/`, data),
+  deleteReminder: (invoiceId, reminderPk) => api.delete(`/invoicing/reminders/${reminderPk}/delete/`),
+};

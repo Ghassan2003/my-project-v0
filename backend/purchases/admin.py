@@ -3,7 +3,7 @@ Admin configuration for Purchases models.
 """
 
 from django.contrib import admin
-from .models import Supplier, PurchaseOrder, PurchaseOrderItem
+from .models import Supplier, PurchaseOrder, PurchaseOrderItem, PurchaseRequisition, PurchaseRequisitionItem
 
 
 class PurchaseOrderItemInline(admin.TabularInline):
@@ -50,3 +50,32 @@ class PurchaseOrderItemAdmin(admin.ModelAdmin):
     list_filter = ('order__status',)
     search_fields = ('order__order_number', 'product_name')
     ordering = ('-order__created_at',)
+
+
+class PurchaseRequisitionItemInline(admin.TabularInline):
+    """Inline editor for purchase requisition items."""
+    model = PurchaseRequisitionItem
+    extra = 0
+    readonly_fields = ('subtotal',)
+    fields = ('product_name', 'quantity', 'unit_price', 'subtotal', 'notes')
+
+
+@admin.register(PurchaseRequisition)
+class PurchaseRequisitionAdmin(admin.ModelAdmin):
+    list_display = (
+        'requisition_number', 'title', 'priority', 'status',
+        'requested_by', 'approved_by', 'department', 'required_date',
+        'estimated_budget', 'created_at',
+    )
+    list_filter = ('status', 'priority', 'department')
+    search_fields = ('requisition_number', 'title', 'notes')
+    ordering = ('-created_at',)
+    readonly_fields = ('requisition_number', 'created_at', 'updated_at')
+    inlines = [PurchaseRequisitionItemInline]
+
+
+@admin.register(PurchaseRequisitionItem)
+class PurchaseRequisitionItemAdmin(admin.ModelAdmin):
+    list_display = ('requisition', 'product_name', 'quantity', 'unit_price', 'subtotal')
+    search_fields = ('requisition__requisition_number', 'product_name')
+    ordering = ('-requisition__created_at',)

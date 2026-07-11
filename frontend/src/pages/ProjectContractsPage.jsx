@@ -1,6 +1,6 @@
 /**
  * Project Contracts page - manage project contracts.
- * Features: list contracts, create contract modal, delete contract.
+ * Features: list contracts, create/edit contract modal, delete contract.
  * Supports dark mode and i18n.
  */
 
@@ -10,7 +10,7 @@ import { useI18n } from '../i18n/I18nContext';
 import {
   FileText, Plus, Search, Trash2, X, Save, Loader2,
   AlertTriangle, Filter, CalendarDays, FolderKanban,
-  DollarSign, Building2, User,
+  DollarSign, Building2, User, Pencil,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -29,11 +29,11 @@ export default function ProjectContractsPage() {
   const { t, locale } = useI18n();
 
   const STATUS_CONFIG = {
-    draft:       { label: t('draft') || 'مسودة',        color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
-    active:      { label: t('active') || 'نشط',         color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
-    expired:     { label: t('expired') || 'منتهي الصلاحية', color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
-    terminated:  { label: t('terminated') || 'ملغاة',   color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
-    under_review:{ label: t('underReview') || 'قيد المراجعة', color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
+    draft:       { label: t('draft'),        color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
+    active:      { label: t('active'),         color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' },
+    expired:     { label: t('expired'), color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' },
+    terminated:  { label: t('terminated'),   color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300' },
+    under_review:{ label: t('underReview'), color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' },
   };
 
   const numLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
@@ -50,6 +50,9 @@ export default function ProjectContractsPage() {
   const [formData, setFormData] = useState(emptyContractForm);
   const [formErrors, setFormErrors] = useState({});
   const [formLoading, setFormLoading] = useState(false);
+
+  // Edit state
+  const [editingContract, setEditingContract] = useState(null);
 
   // Delete confirmation
   const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -73,7 +76,7 @@ export default function ProjectContractsPage() {
       const data = response.data;
       setContracts(data.results || (Array.isArray(data) ? data : []));
     } catch {
-      toast.error(t('failedLoadingContracts') || 'فشل تحميل العقود');
+      toast.error(t('failedLoadingContracts'));
     } finally {
       setLoading(false);
     }
@@ -100,22 +103,40 @@ export default function ProjectContractsPage() {
   const totalValue = filteredContracts.reduce((sum, c) => sum + (c.value || 0), 0);
 
   const openCreateModal = () => {
+    setEditingContract(null);
     setFormData(emptyContractForm);
+    setFormErrors({});
+    setShowModal(true);
+  };
+
+  const handleEdit = (contract) => {
+    setEditingContract(contract);
+    setFormData({
+      project: contract.project || '',
+      contract_number: contract.contract_number || '',
+      client: contract.client || '',
+      value: contract.value != null ? String(contract.value) : '',
+      start_date: contract.start_date || '',
+      end_date: contract.end_date || '',
+      status: contract.status || 'draft',
+      description: contract.description || '',
+    });
     setFormErrors({});
     setShowModal(true);
   };
 
   const closeModal = () => {
     setShowModal(false);
+    setEditingContract(null);
     setFormData(emptyContractForm);
     setFormErrors({});
   };
 
   const validateForm = () => {
     const errors = {};
-    if (!formData.project) errors.project = t('projectRequired') || 'المشروع مطلوب';
-    if (!formData.contract_number.trim()) errors.contract_number = t('contractNumberRequired') || 'رقم العقد مطلوب';
-    if (!formData.client.trim()) errors.client = t('clientRequired') || 'العميل مطلوب';
+    if (!formData.project) errors.project = t('projectRequired');
+    if (!formData.contract_number.trim()) errors.contract_number = t('contractNumberRequired');
+    if (!formData.client.trim()) errors.client = t('clientRequired');
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -127,8 +148,13 @@ export default function ProjectContractsPage() {
     try {
       const payload = { ...formData };
       if (payload.value) payload.value = parseFloat(payload.value);
-      await projectContractsAPI.create(payload);
-      toast.success(t('contractCreated') || 'تم إنشاء العقد بنجاح');
+      if (editingContract) {
+        await projectContractsAPI.update(editingContract.id, payload);
+        toast.success(t('contractUpdated'));
+      } else {
+        await projectContractsAPI.create(payload);
+        toast.success(t('contractCreated'));
+      }
       closeModal();
       fetchContracts();
     } catch (error) {
@@ -141,9 +167,9 @@ export default function ProjectContractsPage() {
           }
         });
         if (Object.keys(fieldErrors).length > 0) setFormErrors(fieldErrors);
-        else toast.error(data.message || data.error || t('operationFailed') || 'فشلت العملية');
+        else toast.error(data.message || data.error || t('operationFailed'));
       } else {
-        toast.error(t('operationFailed') || 'فشلت العملية');
+        toast.error(editingContract ? t('failedUpdatingContract') : t('operationFailed'));
       }
     } finally {
       setFormLoading(false);
@@ -155,11 +181,11 @@ export default function ProjectContractsPage() {
     setDeleteLoading(true);
     try {
       await projectContractsAPI.delete(deleteConfirm.id);
-      toast.success(t('contractDeleted') || 'تم حذف العقد');
+      toast.success(t('contractDeleted'));
       setDeleteConfirm(null);
       fetchContracts();
     } catch (error) {
-      toast.error(error.response?.data?.error || t('failedDeletingContract') || 'فشل حذف العقد');
+      toast.error(error.response?.data?.error || t('failedDeletingContract'));
     } finally {
       setDeleteLoading(false);
     }
@@ -178,10 +204,10 @@ export default function ProjectContractsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {t('manageProjectContracts') || 'إدارة عقود المشاريع'}
+            {t('manageProjectContracts')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            {t('manageProjectContractsDesc') || 'إدارة عقود المشاريع والاتفاقيات مع العملاء'}
+            {t('manageProjectContractsDesc')}
           </p>
         </div>
         <button
@@ -189,7 +215,7 @@ export default function ProjectContractsPage() {
           className="flex items-center gap-2 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 text-white font-medium px-4 py-2.5 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          {t('addNewContract') || 'إضافة عقد'}
+          {t('addNewContract')}
         </button>
       </div>
 
@@ -202,7 +228,7 @@ export default function ProjectContractsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-gray-900 dark:text-gray-100" dir="ltr">{filteredContracts.length}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalContracts') || 'إجمالي العقود'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalContracts')}</p>
             </div>
           </div>
         </div>
@@ -213,7 +239,7 @@ export default function ProjectContractsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-green-600 dark:text-green-400" dir="ltr">{formatAmount(totalValue)}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalValue') || 'إجمالي القيمة'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalValue')}</p>
             </div>
           </div>
         </div>
@@ -226,7 +252,7 @@ export default function ProjectContractsPage() {
               <p className="text-2xl font-bold text-purple-600 dark:text-purple-400" dir="ltr">
                 {new Set(filteredContracts.map(c => c.client)).size}
               </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('uniqueClients') || 'عملاء فريدون'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('uniqueClients')}</p>
             </div>
           </div>
         </div>
@@ -240,7 +266,7 @@ export default function ProjectContractsPage() {
             type="text"
             value={searchTerm}
             onChange={handleSearch}
-            placeholder={t('searchContracts') || 'بحث في العقود...'}
+            placeholder={t('searchContracts')}
             className="w-full pr-10 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white"
           />
         </div>
@@ -251,7 +277,7 @@ export default function ProjectContractsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="appearance-none pr-9 pl-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
           >
-            <option value="">{t('allStatuses') || 'جميع الحالات'}</option>
+            <option value="">{t('allStatuses')}</option>
             {Object.entries(STATUS_CONFIG).map(([key, val]) => (
               <option key={key} value={key}>{val.label}</option>
             ))}
@@ -262,7 +288,7 @@ export default function ProjectContractsPage() {
           onChange={(e) => setProjectFilter(e.target.value)}
           className="appearance-none px-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
         >
-          <option value="">{t('allProjects') || 'جميع المشاريع'}</option>
+          <option value="">{t('allProjects')}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
@@ -278,22 +304,22 @@ export default function ProjectContractsPage() {
         ) : filteredContracts.length === 0 ? (
           <div className="text-center py-20 text-gray-400 dark:text-gray-500">
             <FileText className="w-16 h-16 mx-auto mb-4 text-gray-300 dark:text-gray-600" />
-            <p className="text-lg font-medium">{t('noContracts') || 'لا توجد عقود'}</p>
-            <p className="text-sm mt-1">{searchTerm ? t('noResults') || 'لا توجد نتائج' : (t('createFirstContract') || 'أنشئ أول عقد')}</p>
+            <p className="text-lg font-medium">{t('noContracts')}</p>
+            <p className="text-sm mt-1">{searchTerm ? t('noResults') : (t('createFirstContract'))}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('project') || 'المشروع'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('contractNumber') || 'رقم العقد'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('client') || 'العميل'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('value') || 'القيمة'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('startDate') || 'تاريخ البداية'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('endDate') || 'تاريخ النهاية'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status') || 'الحالة'}</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions') || 'الإجراءات'}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('project')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('contractNumber')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('client')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('value')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('startDate')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('endDate')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('status')}</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -321,7 +347,7 @@ export default function ProjectContractsPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-sm font-bold text-green-600 dark:text-green-400" dir="ltr">
-                        {formatAmount(contract.value)} {t('currency') || 'ر.س'}
+                        {formatAmount(contract.value)} {t('currency')}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{contract.start_date || '-'}</td>
                       <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{contract.end_date || '-'}</td>
@@ -331,13 +357,22 @@ export default function ProjectContractsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          onClick={() => setDeleteConfirm(contract)}
-                          className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                          title={t('delete') || 'حذف'}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleEdit(contract)}
+                            className="p-1.5 text-riadah-600 hover:bg-riadah-50 dark:text-accent-400 dark:hover:bg-riadah-900/20 rounded-lg transition-colors"
+                            title={t('edit')}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteConfirm(contract)}
+                            className="p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                            title={t('delete')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -348,14 +383,14 @@ export default function ProjectContractsPage() {
         )}
       </div>
 
-      {/* Create Contract Modal */}
+      {/* Create / Edit Contract Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={closeModal} />
           <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-gray-900/50 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {t('addNewContract') || 'إضافة عقد جديد'}
+                {editingContract ? t('editContract') : t('addNewContract')}
               </h3>
               <button onClick={closeModal} className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
@@ -364,7 +399,7 @@ export default function ProjectContractsPage() {
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t('project') || 'المشروع'} <span className="text-red-500">*</span>
+                  {t('project')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={formData.project}
@@ -373,7 +408,7 @@ export default function ProjectContractsPage() {
                     formErrors.project ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-300 dark:border-gray-600'
                   }`}
                 >
-                  <option value="">{t('selectProject') || 'اختر المشروع'}</option>
+                  <option value="">{t('selectProject')}</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
@@ -383,7 +418,7 @@ export default function ProjectContractsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {t('contractNumber') || 'رقم العقد'} <span className="text-red-500">*</span>
+                    {t('contractNumber')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -392,13 +427,13 @@ export default function ProjectContractsPage() {
                     className={`w-full px-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 ${
                       formErrors.contract_number ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-300 dark:border-gray-600'
                     }`}
-                    placeholder={t('contractNumberPlaceholder') || 'CONTRACT-001'}
+                    placeholder={t('contractNumberPlaceholder')}
                   />
                   {formErrors.contract_number && <p className="text-red-500 text-xs mt-1">{formErrors.contract_number}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    {t('client') || 'العميل'} <span className="text-red-500">*</span>
+                    {t('client')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -407,14 +442,14 @@ export default function ProjectContractsPage() {
                     className={`w-full px-3 py-2.5 border rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 ${
                       formErrors.client ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-gray-300 dark:border-gray-600'
                     }`}
-                    placeholder={t('clientNamePlaceholder') || 'اسم العميل'}
+                    placeholder={t('clientNamePlaceholder')}
                   />
                   {formErrors.client && <p className="text-red-500 text-xs mt-1">{formErrors.client}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('value') || 'القيمة'} ({t('currency') || 'ر.س'})</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('value')} ({t('currency')})</label>
                   <input
                     type="number"
                     min="0"
@@ -427,7 +462,7 @@ export default function ProjectContractsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('contractStatus') || 'حالة العقد'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('contractStatus')}</label>
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
@@ -441,7 +476,7 @@ export default function ProjectContractsPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('startDate') || 'تاريخ البداية'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('startDate')}</label>
                   <input
                     type="date"
                     value={formData.start_date}
@@ -450,7 +485,7 @@ export default function ProjectContractsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('endDate') || 'تاريخ النهاية'}</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('endDate')}</label>
                   <input
                     type="date"
                     value={formData.end_date}
@@ -460,13 +495,13 @@ export default function ProjectContractsPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('description') || 'الوصف'}</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('description')}</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   rows={2}
                   className="w-full px-3 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 resize-none"
-                  placeholder={t('contractDescriptionPlaceholder') || 'وصف العقد'}
+                  placeholder={t('contractDescriptionPlaceholder')}
                 />
               </div>
               <div className="flex items-center gap-3 pt-2">
@@ -476,9 +511,9 @@ export default function ProjectContractsPage() {
                   className="flex-1 bg-riadah-500 dark:bg-riadah-700 hover:bg-riadah-600 dark:hover:bg-riadah-800 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {formLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving') || 'جاري الحفظ'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving')}...</>
                   ) : (
-                    <><Save className="w-4 h-4" /> {t('createContract') || 'إنشاء عقد'}</>
+                    <><Save className="w-4 h-4" /> {editingContract ? t('save') : t('createContract')}</>
                   )}
                 </button>
                 <button
@@ -486,7 +521,7 @@ export default function ProjectContractsPage() {
                   onClick={closeModal}
                   className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -503,9 +538,9 @@ export default function ProjectContractsPage() {
               <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
                 <AlertTriangle className="w-8 h-8 text-red-600 dark:text-red-400" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm') || 'تأكيد'}</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm')}</h3>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                {t('confirmDeleteContract') || 'هل أنت متأكد من حذف العقد'} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.contract_number}"</span>?
+                {t('confirmDeleteContract')} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.contract_number}"</span>?
               </p>
               <div className="flex items-center gap-3">
                 <button
@@ -514,16 +549,16 @@ export default function ProjectContractsPage() {
                   className="flex-1 bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-800 disabled:bg-red-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
                 >
                   {deleteLoading ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting') || 'جاري الحذف'}...</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> {t('deleting')}...</>
                   ) : (
-                    <><Trash2 className="w-4 h-4" /> {t('delete') || 'حذف'}</>
+                    <><Trash2 className="w-4 h-4" /> {t('delete')}</>
                   )}
                 </button>
                 <button
                   onClick={() => setDeleteConfirm(null)}
                   className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                 >
-                  {t('cancel') || 'إلغاء'}
+                  {t('cancel')}
                 </button>
               </div>
             </div>

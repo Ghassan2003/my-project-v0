@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from rest_framework import serializers
 from django.utils import timezone
 from django.db.models import Sum
@@ -58,25 +60,36 @@ class POSShiftCreateSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        # Generate shift number: SH-YYYYMMDD-XXXX
+        # Generate shift number: SH-YYYYMMDD-XXXX (atomic to prevent race condition)
+        from django.db import transaction as db_transaction
+        from django.db.models import IntegrityError
+
         today = timezone.now().strftime('%Y%m%d')
         prefix = 'SH'
-        last_shift = POSShift.objects.filter(
-            shift_number__startswith=f'{prefix}-{today}'
-        ).order_by('-shift_number').first()
 
-        if last_shift:
+        for attempt in range(5):
             try:
-                last_seq = int(last_shift.shift_number.split('-')[-1])
-                new_seq = last_seq + 1
-            except (IndexError, ValueError):
-                new_seq = 1
-        else:
-            new_seq = 1
+                with db_transaction.atomic():
+                    last_shift = POSShift.objects.filter(
+                        shift_number__startswith=f'{prefix}-{today}'
+                    ).select_for_update().order_by('-shift_number').first()
 
-        validated_data['shift_number'] = f'{prefix}-{today}-{str(new_seq).zfill(4)}'
-        validated_data['status'] = 'open'
-        return super().create(validated_data)
+                    if last_shift:
+                        try:
+                            last_seq = int(last_shift.shift_number.split('-')[-1])
+                            new_seq = last_seq + 1
+                        except (IndexError, ValueError):
+                            new_seq = 1
+                    else:
+                        new_seq = 1
+
+                    validated_data['shift_number'] = f'{prefix}-{today}-{str(new_seq).zfill(4)}'
+                    validated_data['status'] = 'open'
+                    return super().create(validated_data)
+            except IntegrityError:
+                continue
+
+        raise serializers.ValidationError('تعذر توليد رقم وردية فريد بعد عدة محاولات')
 
 
 class POSShiftCloseSerializer(serializers.Serializer):
@@ -166,6 +179,7 @@ class POSSaleListSerializer(serializers.ModelSerializer):
     """مسلسل قائمة عمليات البيع"""
     cashier_name = serializers.SerializerMethodField()
     customer_name = serializers.SerializerMethodField()
+    items_count = serializers.SerializerMethodField()
 
     class Meta:
         model = POSSale
@@ -186,19 +200,8 @@ class POSSaleListSerializer(serializers.ModelSerializer):
             return obj.customer.name if hasattr(obj.customer, 'name') else str(obj.customer)
         return None
 
-
-# Add items_count to the serializer fields
-POSSaleListSerializer._declared_fields = {
-    **getattr(POSSaleListSerializer, '_declared_fields', {}),
-    'items_count': serializers.SerializerMethodField(),
-}
-
-
-def get_items_count(self, obj):
-    return len(obj.items) if obj.items else 0
-
-
-POSSaleListSerializer.get_items_count = get_items_count
+    def get_items_count(self, obj):
+        return len(obj.items) if obj.items else 0
 
 
 class POSSaleCreateSerializer(serializers.ModelSerializer):
@@ -253,7 +256,7 @@ class POSSaleCreateSerializer(serializers.ModelSerializer):
             for item in items
         )
         discount = attrs.get('discount_amount', 0)
-        vat = round((subtotal - discount) * 0.15, 2)
+        vat = float((Decimal(str(subtotal - discount)) * Decimal('0.15')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
         total = subtotal - discount + vat
 
         attrs['subtotal'] = subtotal
@@ -900,7 +903,7 @@ class InstallmentPlanCreateSerializer(serializers.ModelSerializer):
             'number_of_installments', 'installment_amount',
             'next_due_date', 'notes',
         ]
-        read_only_fields = ['id', 'paid_amount', 'remaining_amount', 'paid_installments']
+        read_only_fields = ['id']
 
     def validate_number_of_installments(self, value):
         if value <= 0:

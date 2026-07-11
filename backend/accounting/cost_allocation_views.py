@@ -4,7 +4,7 @@ Handles Cost Centers, Allocation Rules, Targets, Execution, and Logs.
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views
+    generics, status, filters, views, serializers,
 )
 from rest_framework.response import Response
 from django.db import transaction as db_transaction
@@ -20,69 +20,27 @@ from .cost_allocation import (
     execute_allocation_rule,
     execute_all_recurring_allocations,
 )
-from users.permissions import IsAccountantOrAdmin, IsAdmin
+from .models import Account
+
+from core.decorators import PermissionRequiredMixin
 
 
 # =============================================
 # Cost Center Serializers
 # =============================================
 
-class CostCenterListSerializer(generics.ListAPIView):
-    """Serializer for listing cost centers."""
 
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        return CostCenter.objects.all()
-
-    def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        data = []
-        for cc in queryset:
-            budget = cc.budget_amount
-            actual = cc.actual_amount
-            utilization = (
-                round((actual / budget) * 100, 2)
-                if budget > 0 else Decimal('0')
-            )
-            data.append({
-                'id': cc.id,
-                'code': cc.code,
-                'name': cc.name,
-                'name_en': cc.name_en,
-                'is_active': cc.is_active,
-                'budget_amount': str(budget),
-                'actual_amount': str(actual),
-                'utilization_percentage': utilization,
-            })
-        return Response(data)
-
-
-class CostCenterCreateSerializer(generics.CreateAPIView):
+class CostCenterCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating a cost center."""
 
-    permission_classes = [IsAccountantOrAdmin]
-
     class Meta:
-        from rest_framework import serializers
-
+        model = CostCenter
         fields = ['code', 'name', 'name_en', 'department', 'manager', 'parent', 'budget_amount']
-
-    def get_serializer_class(self):
-        from rest_framework import serializers
-
-        class _Serializer(serializers.ModelSerializer):
-            class Meta:
-                model = CostCenter
-                fields = ['code', 'name', 'name_en', 'department', 'manager', 'parent', 'budget_amount']
-
-        return _Serializer
 
 
 class CostCenterDetailSerializer:
     """Serializer for cost center detail view."""
 
-    permission_classes = [permissions.IsAuthenticated]
 
     @staticmethod
     def serialize(cost_center):
@@ -272,10 +230,11 @@ class AllocationExecutionSerializer:
 # Cost Center Views
 # =============================================
 
-class CostCenterListView(generics.ListAPIView):
+class CostCenterListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: قائمة مراكز التكلفة."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
         queryset = CostCenter.objects.select_related(
@@ -320,10 +279,11 @@ class CostCenterListView(generics.ListAPIView):
         return Response(data)
 
 
-class CostCenterCreateView(views.APIView):
+class CostCenterCreateView(PermissionRequiredMixin, views.APIView):
     """POST: إنشاء مركز تكلفة جديد."""
+    permission_module = 'accounting'
+    permission_action = 'create'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request):
         from rest_framework import serializers
@@ -353,10 +313,11 @@ class CostCenterCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class CostCenterDetailView(views.APIView):
+class CostCenterDetailView(PermissionRequiredMixin, views.APIView):
     """GET: تفاصيل مركز تكلفة."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:
@@ -374,10 +335,11 @@ class CostCenterDetailView(views.APIView):
         )
 
 
-class CostCenterUpdateView(views.APIView):
+class CostCenterUpdateView(PermissionRequiredMixin, views.APIView):
     """PATCH: تحديث مركز تكلفة."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def patch(self, request, pk):
         from rest_framework import serializers
@@ -420,10 +382,11 @@ class CostCenterUpdateView(views.APIView):
 # Allocation Rule Views
 # =============================================
 
-class AllocationRuleListView(generics.ListAPIView):
+class AllocationRuleListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: قائمة قواعد التوزيع."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
         queryset = AllocationRule.objects.select_related(
@@ -456,10 +419,11 @@ class AllocationRuleListView(generics.ListAPIView):
         return Response(data)
 
 
-class AllocationRuleCreateView(views.APIView):
+class AllocationRuleCreateView(PermissionRequiredMixin, views.APIView):
     """POST: إنشاء قاعدة توزيع جديدة مع الأهداف."""
+    permission_module = 'accounting'
+    permission_action = 'create'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     @db_transaction.atomic
     def post(self, request):
@@ -471,7 +435,7 @@ class AllocationRuleCreateView(views.APIView):
                 error_messages={'does_not_exist': 'مركز التكلفة الهدف غير موجود'}
             )
             target_account = serializers.PrimaryKeyRelatedField(
-                queryset=CostCenter,  # Will be overridden below
+                queryset=Account.objects.filter(is_active=True),
                 error_messages={'does_not_exist': 'الحساب الهدف غير موجود'}
             )
             percentage = serializers.DecimalField(
@@ -564,10 +528,11 @@ class AllocationRuleCreateView(views.APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class AllocationRuleDetailView(views.APIView):
+class AllocationRuleDetailView(PermissionRequiredMixin, views.APIView):
     """GET: تفاصيل قاعدة التوزيع مع الأهداف والسجلات."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         try:
@@ -590,10 +555,11 @@ class AllocationRuleDetailView(views.APIView):
         )
 
 
-class AllocationRuleExecuteView(views.APIView):
+class AllocationRuleExecuteView(PermissionRequiredMixin, views.APIView):
     """POST: تنفيذ قاعدة توزيع واحدة."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAccountantOrAdmin]
 
     def post(self, request, pk):
         try:
@@ -621,10 +587,11 @@ class AllocationRuleExecuteView(views.APIView):
         return Response(response_data, status=http_status)
 
 
-class AllocationRuleBatchExecuteView(views.APIView):
+class AllocationRuleBatchExecuteView(PermissionRequiredMixin, views.APIView):
     """POST: تنفيذ جميع قواعد التوزيع المتكررة المستحقة."""
+    permission_module = 'accounting'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request):
         result = execute_all_recurring_allocations(request.user)
@@ -654,10 +621,11 @@ class AllocationRuleBatchExecuteView(views.APIView):
 # Allocation Log Views
 # =============================================
 
-class AllocationLogListView(generics.ListAPIView):
+class AllocationLogListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: قائمة سجلات التوزيعات."""
+    permission_module = 'accounting'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
         queryset = AllocationLog.objects.select_related(

@@ -16,12 +16,12 @@ import { useI18n } from '../i18n/I18nContext';
 
 /* ─── الثوابت ─── */
 const REPORT_CARDS = [
-  { key: 'workforce', labelAr: 'تقرير القوى العاملة', labelEn: 'Workforce Report', icon: Users, color: 'bg-blue-500', bgLight: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-600 dark:text-blue-400' },
-  { key: 'turnover', labelAr: 'تقرير الدوران الوظيفي', labelEn: 'Turnover Report', icon: TrendingUp, color: 'bg-red-500', bgLight: 'bg-red-100 dark:bg-red-900/30', textColor: 'text-red-600 dark:text-red-400' },
-  { key: 'employeeCost', labelAr: 'تكلفة الموظف', labelEn: 'Employee Cost', icon: DollarSign, color: 'bg-emerald-500', bgLight: 'bg-emerald-100 dark:bg-emerald-900/30', textColor: 'text-emerald-600 dark:text-emerald-400' },
-  { key: 'leaves', labelAr: 'تقرير الإجازات', labelEn: 'Leave Report', icon: Calendar, color: 'bg-yellow-500', bgLight: 'bg-yellow-100 dark:bg-yellow-900/30', textColor: 'text-yellow-600 dark:text-yellow-400' },
-  { key: 'attendance', labelAr: 'تقرير الحضور', labelEn: 'Attendance Report', icon: Clock, color: 'bg-purple-500', bgLight: 'bg-purple-100 dark:bg-purple-900/30', textColor: 'text-purple-600 dark:text-purple-400' },
-  { key: 'performance', labelAr: 'تقرير الأداء', labelEn: 'Performance Report', icon: Star, color: 'bg-orange-500', bgLight: 'bg-orange-100 dark:bg-orange-900/30', textColor: 'text-orange-600 dark:text-orange-400' },
+  { key: 'workforce', labelKey: 'hrrpt_workforce', icon: Users, color: 'bg-blue-500', bgLight: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-600 dark:text-blue-400' },
+  { key: 'turnover', labelKey: 'hrrpt_turnover', icon: TrendingUp, color: 'bg-red-500', bgLight: 'bg-red-100 dark:bg-red-900/30', textColor: 'text-red-600 dark:text-red-400' },
+  { key: 'employeeCost', labelKey: 'hrrpt_employeeCost', icon: DollarSign, color: 'bg-emerald-500', bgLight: 'bg-emerald-100 dark:bg-emerald-900/30', textColor: 'text-emerald-600 dark:text-emerald-400' },
+  { key: 'leaves', labelKey: 'hrrpt_leaves', icon: Calendar, color: 'bg-yellow-500', bgLight: 'bg-yellow-100 dark:bg-yellow-900/30', textColor: 'text-yellow-600 dark:text-yellow-400' },
+  { key: 'attendance', labelKey: 'hrrpt_attendance', icon: Clock, color: 'bg-purple-500', bgLight: 'bg-purple-100 dark:bg-purple-900/30', textColor: 'text-purple-600 dark:text-purple-400' },
+  { key: 'performance', labelKey: 'hrrpt_performance', icon: Star, color: 'bg-orange-500', bgLight: 'bg-orange-100 dark:bg-orange-900/30', textColor: 'text-orange-600 dark:text-orange-400' },
 ];
 
 /* ─── Spinner ─── */
@@ -99,7 +99,7 @@ export default function HRReportsPage() {
       ];
       await Promise.allSettled(promises);
     } catch {
-      toast.error(t('errorLoadingData') || 'خطأ في تحميل البيانات');
+      toast.error(t('errorLoadingData'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -119,7 +119,7 @@ export default function HRReportsPage() {
 
   const renderWorkforceDetail = () => {
     if (!workforceData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = workforceData;
     const departments = d.department_distribution || d.departments || [];
@@ -129,16 +129,16 @@ export default function HRReportsPage() {
       <div className="space-y-6 p-5">
         {/* Summary Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={Users} label={t('totalEmployees') || 'إجمالي الموظفين'} value={totalEmployees} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={BarChart3} label={t('departments') || 'الأقسام'} value={departments.length} bgLight="bg-emerald-100 dark:bg-emerald-900/30" textColor="text-emerald-600 dark:text-emerald-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Users} label={t('activeEmployees') || 'موظفون نشطون'} value={d.active_employees || totalEmployees} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Users} label={t('newHires') || 'تعيينات جديدة'} value={d.new_hires || 0} trend={d.new_hires_trend} bgLight="bg-purple-100 dark:bg-purple-900/30" textColor="text-purple-600 dark:text-purple-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Users} label={t('totalEmployees')} value={totalEmployees} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={BarChart3} label={t('departments')} value={departments.length} bgLight="bg-emerald-100 dark:bg-emerald-900/30" textColor="text-emerald-600 dark:text-emerald-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Users} label={t('activeEmployees')} value={d.active_employees || totalEmployees} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Users} label={t('newHires')} value={d.new_hires || 0} trend={d.new_hires_trend} bgLight="bg-purple-100 dark:bg-purple-900/30" textColor="text-purple-600 dark:text-purple-400" isNumeric numLocale={numLocale} />
         </div>
 
         {/* Department Distribution */}
         {departments.length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('departmentDistribution') || 'توزيع الأقسام'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('departmentDistribution')}</h4>
             <div className="space-y-3">
               {departments.sort((a, b) => (b.count || b.employees || 0) - (a.count || a.employees || 0)).map((dept, i) => {
                 const count = dept.count || dept.employees || 0;
@@ -162,30 +162,30 @@ export default function HRReportsPage() {
 
   const renderTurnoverDetail = () => {
     if (!turnoverData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = turnoverData;
     return (
       <div className="space-y-6 p-5">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={TrendingUp} label={t('turnoverRate') || 'معدل الدوران'} value={`${d.turnover_rate || 0}%`} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" trend={d.turnover_rate ? -d.turnover_rate : 0} />
-          <ReportStatCard icon={Users} label={t('totalHires') || 'إجمالي التعيينات'} value={d.total_hires || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} trend={d.hires_trend} />
-          <ReportStatCard icon={Users} label={t('totalTerminations') || 'إجمالي الفصل'} value={d.total_terminations || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} trend={d.terminations_trend} />
-          <ReportStatCard icon={Users} label={t('resignations') || 'استقالات'} value={d.resignations || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={TrendingUp} label={t('turnoverRate')} value={`${d.turnover_rate || 0}%`} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" trend={d.turnover_rate ? -d.turnover_rate : 0} />
+          <ReportStatCard icon={Users} label={t('totalHires')} value={d.total_hires || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} trend={d.hires_trend} />
+          <ReportStatCard icon={Users} label={t('totalTerminations')} value={d.total_terminations || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} trend={d.terminations_trend} />
+          <ReportStatCard icon={Users} label={t('resignations')} value={d.resignations || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
         </div>
 
         {/* Monthly breakdown if available */}
         {(d.monthly_data || d.monthly_breakdown || []).length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('monthlyBreakdown') || 'التفصيل الشهري'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('monthlyBreakdown')}</h4>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-3 py-2 text-right font-medium">{t('month') || 'الشهر'}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t('hires') || 'تعيينات'}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t('terminations') || 'فصل'}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t('rate') || 'المعدل'}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('month')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('hires')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('terminations')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('rate')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -208,22 +208,22 @@ export default function HRReportsPage() {
 
   const renderEmployeeCostDetail = () => {
     if (!employeeCostData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = employeeCostData;
     return (
       <div className="space-y-6 p-5">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={DollarSign} label={t('totalSalaryCost') || 'إجمالي الرواتب'} value={formatCurrency(d.total_salary || d.total_cost || 0)} bgLight="bg-emerald-100 dark:bg-emerald-900/30" textColor="text-emerald-600 dark:text-emerald-400" />
-          <ReportStatCard icon={DollarSign} label={t('avgSalary') || 'متوسط الراتب'} value={formatCurrency(d.average_salary || d.avg_salary || 0)} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" />
-          <ReportStatCard icon={DollarSign} label={t('allowances') || 'البدلات'} value={formatCurrency(d.total_allowances || 0)} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" />
-          <ReportStatCard icon={DollarSign} label={t('deductions') || 'الخصومات'} value={formatCurrency(d.total_deductions || 0)} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" />
+          <ReportStatCard icon={DollarSign} label={t('totalSalaryCost')} value={formatCurrency(d.total_salary || d.total_cost || 0)} bgLight="bg-emerald-100 dark:bg-emerald-900/30" textColor="text-emerald-600 dark:text-emerald-400" />
+          <ReportStatCard icon={DollarSign} label={t('avgSalary')} value={formatCurrency(d.average_salary || d.avg_salary || 0)} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" />
+          <ReportStatCard icon={DollarSign} label={t('allowances')} value={formatCurrency(d.total_allowances || 0)} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" />
+          <ReportStatCard icon={DollarSign} label={t('deductions')} value={formatCurrency(d.total_deductions || 0)} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" />
         </div>
 
         {/* Cost breakdown */}
         {(d.by_department || d.department_breakdown || []).length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('costByDepartment') || 'التكلفة حسب القسم'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('costByDepartment')}</h4>
             <div className="space-y-3">
               {(d.by_department || d.department_breakdown || []).map((dept, i) => {
                 const cost = dept.total_cost || dept.cost || dept.salary_cost || 0;
@@ -247,7 +247,7 @@ export default function HRReportsPage() {
 
   const renderLeavesDetail = () => {
     if (!leavesData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = leavesData;
     const byType = d.by_type || d.leave_types || d.leave_by_type || [];
@@ -255,21 +255,21 @@ export default function HRReportsPage() {
     return (
       <div className="space-y-6 p-5">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={Calendar} label={t('totalLeaves') || 'إجمالي الإجازات'} value={d.total_leaves || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Calendar} label={t('pendingLeaves') || 'إجازات معلقة'} value={d.pending_leaves || 0} bgLight="bg-orange-100 dark:bg-orange-900/30" textColor="text-orange-600 dark:text-orange-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Calendar} label={t('approvedLeaves') || 'إجازات مقبولة'} value={d.approved_leaves || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Calendar} label={t('rejectedLeaves') || 'إجازات مرفوضة'} value={d.rejected_leaves || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Calendar} label={t('totalLeaves')} value={d.total_leaves || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Calendar} label={t('pendingLeaves')} value={d.pending_leaves || 0} bgLight="bg-orange-100 dark:bg-orange-900/30" textColor="text-orange-600 dark:text-orange-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Calendar} label={t('approvedLeaves')} value={d.approved_leaves || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Calendar} label={t('rejectedLeaves')} value={d.rejected_leaves || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} />
         </div>
 
         {byType.length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('leavesByType') || 'الإجازات حسب النوع'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('leavesByType')}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {byType.map((lt, i) => (
                 <div key={i} className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 border border-gray-100 dark:border-gray-600">
                   <p className="text-sm font-medium text-gray-700 dark:text-gray-300">{lt.type || lt.leave_type || lt.name || '-'}</p>
                   <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">{lt.count || lt.days || 0}</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{lt.days_label || (locale === 'ar' ? 'يوم' : 'days')}</p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{lt.days_label || t('hrrpt_days')}</p>
                 </div>
               ))}
             </div>
@@ -281,22 +281,22 @@ export default function HRReportsPage() {
 
   const renderAttendanceDetail = () => {
     if (!attendanceData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = attendanceData;
     return (
       <div className="space-y-6 p-5">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={Clock} label={t('attendanceRate') || 'معدل الحضور'} value={`${d.attendance_rate || 0}%`} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" trend={d.attendance_rate ? d.attendance_rate - 95 : 0} />
-          <ReportStatCard icon={Users} label={t('avgDailyAttendance') || 'متوسط الحضور اليومي'} value={d.avg_daily || d.average_daily || 0} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Clock} label={t('lateArrivals') || 'تأخيرات'} value={d.late_count || d.late_arrivals || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Clock} label={t('absences') || 'غياب'} value={d.absence_count || d.absences || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Clock} label={t('attendanceRate')} value={`${d.attendance_rate || 0}%`} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" trend={d.attendance_rate ? d.attendance_rate - 95 : 0} />
+          <ReportStatCard icon={Users} label={t('avgDailyAttendance')} value={d.avg_daily || d.average_daily || 0} bgLight="bg-blue-100 dark:bg-blue-900/30" textColor="text-blue-600 dark:text-blue-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Clock} label={t('lateArrivals')} value={d.late_count || d.late_arrivals || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Clock} label={t('absences')} value={d.absence_count || d.absences || 0} bgLight="bg-red-100 dark:bg-red-900/30" textColor="text-red-600 dark:text-red-400" isNumeric numLocale={numLocale} />
         </div>
 
         {/* Patterns / weekly breakdown */}
         {(d.weekly_data || d.patterns || []).length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('weeklyPatterns') || 'أنماط أسبوعية'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('weeklyPatterns')}</h4>
             <div className="flex items-end gap-3 h-40 px-2">
               {(d.weekly_data || d.patterns || []).map((day, i) => {
                 const val = day.count || day.attendance || 0;
@@ -319,7 +319,7 @@ export default function HRReportsPage() {
 
   const renderPerformanceDetail = () => {
     if (!performanceData) return (
-      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData') || 'لا توجد بيانات'}</div>
+      <div className="p-8 text-center text-gray-400 dark:text-gray-500">{t('noData')}</div>
     );
     const d = performanceData;
     const scores = d.score_distribution || d.distribution || d.by_score || [];
@@ -327,16 +327,16 @@ export default function HRReportsPage() {
     return (
       <div className="space-y-6 p-5">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <ReportStatCard icon={Star} label={t('avgScore') || 'متوسط الدرجة'} value={d.average_score || d.avg_score || 0} bgLight="bg-orange-100 dark:bg-orange-900/30" textColor="text-orange-600 dark:text-orange-400" />
-          <ReportStatCard icon={Star} label={t('completedReviews') || 'التقييمات المكتملة'} value={d.completed_reviews || d.total_reviews || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Star} label={t('pendingReviews') || 'تقييمات معلقة'} value={d.pending_reviews || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
-          <ReportStatCard icon={Star} label={t('highPerformers') || 'متميزون'} value={d.high_performers || 0} bgLight="bg-purple-100 dark:bg-purple-900/30" textColor="text-purple-600 dark:text-purple-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Star} label={t('avgScore')} value={d.average_score || d.avg_score || 0} bgLight="bg-orange-100 dark:bg-orange-900/30" textColor="text-orange-600 dark:text-orange-400" />
+          <ReportStatCard icon={Star} label={t('completedReviews')} value={d.completed_reviews || d.total_reviews || 0} bgLight="bg-green-100 dark:bg-green-900/30" textColor="text-green-600 dark:text-green-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Star} label={t('pendingReviews')} value={d.pending_reviews || 0} bgLight="bg-yellow-100 dark:bg-yellow-900/30" textColor="text-yellow-600 dark:text-yellow-400" isNumeric numLocale={numLocale} />
+          <ReportStatCard icon={Star} label={t('highPerformers')} value={d.high_performers || 0} bgLight="bg-purple-100 dark:bg-purple-900/30" textColor="text-purple-600 dark:text-purple-400" isNumeric numLocale={numLocale} />
         </div>
 
         {/* Score distribution */}
         {scores.length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('scoreDistribution') || 'توزيع الدرجات'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('scoreDistribution')}</h4>
             <div className="space-y-2">
               {scores.map((sc, i) => (
                 <div key={i} className="flex items-center gap-3">
@@ -354,7 +354,7 @@ export default function HRReportsPage() {
         {/* Department performance */}
         {(d.by_department || d.department_performance || []).length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('performanceByDepartment') || 'الأداء حسب القسم'}</h4>
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('performanceByDepartment')}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {(d.by_department || d.department_performance || []).map((dept, i) => (
                 <div key={i} className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 border border-gray-100 dark:border-gray-600">
@@ -405,20 +405,20 @@ export default function HRReportsPage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('hrReports') || 'تقارير الموارد البشرية'}</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('hrReportsDesc') || 'تحليلات وإحصائيات شاملة للموارد البشرية'}</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('hrReports')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('hrReportsDesc')}</p>
         </div>
         <button onClick={handleRefresh} disabled={refreshing}
           className="flex items-center gap-2 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-600 transition-colors shadow-sm font-medium disabled:opacity-50">
           {refreshing ? <Spinner /> : <RefreshCw className="w-4 h-4" />}
-          {t('refresh') || 'تحديث'}
+          {t('refresh')}
         </button>
       </div>
 
       {/* ─── بطاقات ملخص التقارير ─── */}
       {loading ? (
         <div className="flex items-center justify-center py-16 text-gray-400 dark:text-gray-500 gap-3">
-          <Spinner /><span>{t('loadingReports') || 'جاري تحميل التقارير...'}</span>
+          <Spinner /><span>{t('loadingReports')}</span>
         </div>
       ) : (
         <>
@@ -440,7 +440,7 @@ export default function HRReportsPage() {
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="flex-1">
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{locale === 'ar' ? card.labelAr : card.labelEn}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">{t(card.labelKey)}</p>
                     </div>
                     <FileText className={`w-4 h-4 ${activeReport === card.key ? 'text-riadah-500' : 'text-gray-300 dark:text-gray-600'}`} />
                   </div>
@@ -456,7 +456,7 @@ export default function HRReportsPage() {
               <div className="p-5 border-b dark:border-gray-700 flex items-center justify-between">
                 <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                   {(() => { const card = REPORT_CARDS.find((c) => c.key === activeReport); const Icon = card?.icon || BarChart3; return <Icon className="w-5 h-5 text-riadah-500" />; })()}
-                  {locale === 'ar' ? REPORT_CARDS.find((c) => c.key === activeReport)?.labelAr : REPORT_CARDS.find((c) => c.key === activeReport)?.labelEn}
+                  {t(REPORT_CARDS.find((c) => c.key === activeReport)?.labelKey)}
                 </h3>
                 <button onClick={() => setActiveReport(null)}
                   className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">

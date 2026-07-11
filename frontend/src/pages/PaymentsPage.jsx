@@ -17,44 +17,44 @@ import toast from 'react-hot-toast';
 
 // ─── Lookup Maps ──────────────────────────────────────────────────
 const TYPE_MAP = {
-  receipt:     ['قبض',   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-  payment:     ['دفع',   'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
-  transfer:    ['تحويل', 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
-  adjustment:  ['تسوية', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
+  receipt:     ['payment_typeReceipt',   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
+  payment:     ['payment_typePayment',   'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
+  transfer:    ['payment_typeTransfer', 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
+  adjustment:  ['payment_typeAdjustment', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
 };
 
 const TXN_STATUS = {
-  completed: ['مكتمل', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-  pending:   ['معلق', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
-  cancelled: ['ملغي',  'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'],
+  completed: ['completed', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
+  pending:   ['pending',   'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
+  cancelled: ['cancelled',  'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'],
 };
 
 const CHEQUE_STATUS = {
-  received:  ['مستلم',  'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-  deposited: ['مودع',  'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
-  cleared:   ['مصروف', 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
-  bounced:   ['مرتجع', 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
-  cancelled: ['ملغي',  'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'],
+  received:  ['payment_chequeReceived',  'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
+  deposited: ['payment_chequeDeposited', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
+  cleared:   ['payment_chequeCleared',   'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
+  bounced:   ['payment_chequeBounced',   'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
+  cancelled: ['cancelled', 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'],
 };
 
 const RECON_STATUS = {
-  draft:       ['مسودة', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
-  reconciled:  ['مطابق', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
-  discrepancy: ['فرق',   'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
+  draft:       ['draft', 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'],
+  reconciled:  ['payment_reconReconciled', 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'],
+  discrepancy: ['payment_reconDiscrepancy', 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'],
 };
 
 const METHOD_MAP = {
-  bank_transfer: 'تحويل بنكي',
-  cash:          'نقدي',
-  cheque:        'شيك',
-  card:          'بطاقة',
-  mobile:        'محفظة إلكترونية',
+  bank_transfer: 'payment_methodBankTransfer',
+  cash:          'payment_methodCash',
+  cheque:        'payment_methodCheque',
+  card:          'payment_methodCard',
+  mobile:        'payment_methodMobile',
 };
 
 const ACCT_TYPE_MAP = {
-  bank_account:  'حساب بنكي',
-  cash_box:      'صندوق نقدي',
-  mobile_wallet: 'محفظة إلكترونية',
+  bank_account:  'payment_acctBank',
+  cash_box:      'payment_acctCash',
+  mobile_wallet: 'payment_acctMobile',
 };
 
 const ACCT_TYPE_COLORS = {
@@ -64,9 +64,9 @@ const ACCT_TYPE_COLORS = {
 };
 
 // ─── Shared Helpers ───────────────────────────────────────────────
-const badge = (map, key) => {
+const badge = (t, map, key) => {
   const [label, cls] = map[key] || [key, ''];
-  return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{label}</span>;
+  return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{t(label)}</span>;
 };
 
 const TH = 'text-right px-3 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap';
@@ -91,6 +91,7 @@ function Modal({ title, onClose, children, wide }) {
 
 // ─── Delete Confirmation ─────────────────────────────────────────
 function DeleteConfirm({ message, onConfirm, loading, onCancel }) {
+  const { t } = useI18n();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={onCancel} />
@@ -99,13 +100,13 @@ function DeleteConfirm({ message, onConfirm, loading, onCancel }) {
           <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
             <AlertTriangle className="w-7 h-7 text-red-600 dark:text-red-400" />
           </div>
-          <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">تأكيد الحذف</h3>
+          <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('payment_confirmDelete')}</h3>
           <p className="text-gray-600 dark:text-gray-300 mb-5">{message}</p>
           <div className="flex gap-3">
             <button onClick={onConfirm} disabled={loading} className="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 text-sm">
-              {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> جاري الحذف...</> : <><Trash2 className="w-4 h-4" /> حذف</>}
+              {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> {t('payment_deleting')}</> : <><Trash2 className="w-4 h-4" /> {t('delete')}</>}
             </button>
-            <button onClick={onCancel} className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm">إلغاء</button>
+            <button onClick={onCancel} className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm">{t('cancel')}</button>
           </div>
         </div>
       </div>
@@ -219,7 +220,7 @@ function TransactionsTab({ t, fmt, fmtInt }) {
     try {
       const r = await paymentsAPI.getAccounts({ page_size: 200 });
       setAccounts(r.data.results || (Array.isArray(r.data) ? r.data : []));
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   }, []);
 
   useEffect(() => { fetchStats(); fetch(1); fetchAccounts(); }, [fetchStats, fetch, fetchAccounts]);
@@ -317,10 +318,10 @@ function TransactionsTab({ t, fmt, fmtInt }) {
           <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t('paySearchTransactions')} className="w-full pr-9 pl-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 dark:text-white text-sm focus:ring-2 focus:ring-accent-500" />
         </div>
         <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-          <option value="">{t('payAllTypes')}</option>{Object.entries(TYPE_MAP).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
+          <option value="">{t('payAllTypes')}</option>{Object.entries(TYPE_MAP).map(([k, [v]]) => <option key={k} value={k}>{t(v)}</option>)}
         </select>
         <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-          <option value="">{t('payAllStatuses')}</option>{Object.entries(TXN_STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
+          <option value="">{t('payAllStatuses')}</option>{Object.entries(TXN_STATUS).map(([k, [v]]) => <option key={k} value={k}>{t(v)}</option>)}
         </select>
       </div>
 
@@ -338,16 +339,16 @@ function TransactionsTab({ t, fmt, fmtInt }) {
                 {transactions.map((txn) => (
                   <tr key={txn.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                     <td className="px-3 py-2.5"><span className="font-mono text-sm font-semibold text-riadah-700 dark:text-accent-300 bg-riadah-50 dark:bg-riadah-900/30 px-2 py-0.5 rounded">{txn.transaction_number}</span></td>
-                    <td className="px-3 py-2.5">{badge(TYPE_MAP, txn.type)}</td>
+                    <td className="px-3 py-2.5">{badge(t, TYPE_MAP, txn.type)}</td>
                     <td className="px-3 py-2.5 text-sm font-medium text-gray-900 dark:text-gray-100">{txn.account_name || '—'}</td>
                     <td className={`px-3 py-2.5 text-sm font-semibold ${txn.type === 'receipt' ? 'text-emerald-600 dark:text-emerald-400' : txn.type === 'payment' ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'}`} dir="ltr">
                       {txn.type === 'receipt' ? '+' : txn.type === 'payment' ? '-' : ''}{fmt(txn.amount)}
                     </td>
                     <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300">{txn.date}</td>
-                    <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300">{METHOD_MAP[txn.payment_method] || txn.payment_method || '—'}</td>
+                    <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300">{t(METHOD_MAP[txn.payment_method]) || txn.payment_method || '—'}</td>
                     <td className="px-3 py-2.5 text-sm text-gray-500">{txn.reference || '—'}</td>
                     <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300 max-w-[150px] truncate">{txn.description || '—'}</td>
-                    <td className="px-3 py-2.5">{badge(TXN_STATUS, txn.status)}</td>
+                    <td className="px-3 py-2.5">{badge(t, TXN_STATUS, txn.status)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-1">
                         <button onClick={() => openDetail(txn)} className="p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" title={t('view')}><Eye className="w-4 h-4" /></button>
@@ -382,7 +383,7 @@ function TransactionsTab({ t, fmt, fmtInt }) {
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('payTransactionType')} <span className="text-red-500">*</span></label>
                 <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-                  {Object.entries(TYPE_MAP).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(TYPE_MAP).map(([k, [v]]) => <option key={k} value={k}>{t(v)}</option>)}
                 </select>
               </div>
               <div>
@@ -422,7 +423,7 @@ function TransactionsTab({ t, fmt, fmtInt }) {
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('payPaymentMethod')}</label>
                 <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-                  {Object.entries(METHOD_MAP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(METHOD_MAP).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
                 </select>
               </div>
             </div>
@@ -453,7 +454,7 @@ function TransactionsTab({ t, fmt, fmtInt }) {
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('status')}</label>
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-                {Object.entries(TXN_STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(TXN_STATUS).map(([k, [v]]) => <option key={k} value={k}>{t(v)}</option>)}
               </select>
             </div>
             <div className="flex gap-3 pt-2">
@@ -472,18 +473,18 @@ function TransactionsTab({ t, fmt, fmtInt }) {
           <div className="space-y-4 max-h-[70vh] overflow-y-auto">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                [t('payTransactionType'), badge(TYPE_MAP, detailData.type)],
+                [t('payTransactionType'), badge(t, TYPE_MAP, detailData.type)],
                 [t('payAccount'), detailData.account_name || '—'],
                 [t('payToAccount'), detailData.to_account_name || '—'],
                 [t('payAmount'), fmt(detailData.amount)],
                 [t('payCurrency'), detailData.currency || 'SAR'],
                 [t('payTransactionDate'), detailData.date || '—'],
-                [t('payPaymentMethod'), METHOD_MAP[detailData.payment_method] || '—'],
+                [t('payPaymentMethod'), t(METHOD_MAP[detailData.payment_method]) || '—'],
                 [t('payReference'), detailData.reference || '—'],
                 [t('payReferenceType'), detailData.reference_type || '—'],
                 [t('payCustomer'), detailData.customer || '—'],
                 [t('paySupplier'), detailData.supplier || '—'],
-                [t('status'), badge(TXN_STATUS, detailData.status)],
+                [t('status'), badge(t, TXN_STATUS, detailData.status)],
               ].map(([label, value], i) => (
                 <div key={i} className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2.5">
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-0.5">{label}</p>
@@ -594,7 +595,7 @@ function AccountsTab({ t, fmt }) {
               <div className="relative">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="font-bold text-lg">{acct.account_name}</h3>
-                  <span className="text-xs px-2 py-1 rounded-full bg-white/20">{ACCT_TYPE_MAP[acct.account_type] || acct.account_type}</span>
+                  <span className="text-xs px-2 py-1 rounded-full bg-white/20">{t(ACCT_TYPE_MAP[acct.account_type]) || acct.account_type}</span>
                 </div>
                 {acct.bank_name && <p className="text-sm opacity-80 mb-1">{acct.bank_name}</p>}
                 {acct.account_number && <p className="text-xs opacity-60 mb-3 font-mono">{acct.account_number}</p>}
@@ -628,7 +629,7 @@ function AccountsTab({ t, fmt }) {
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('payAccountType')}</label>
                 <select value={form.account_type} onChange={(e) => setForm({ ...form, account_type: e.target.value })} className={inp}>
-                  {Object.entries(ACCT_TYPE_MAP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(ACCT_TYPE_MAP).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
                 </select>
               </div>
               <div>
@@ -682,7 +683,7 @@ function AccountsTab({ t, fmt }) {
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('payAccountType')}</label>
                 <select value={form.account_type} onChange={(e) => setForm({ ...form, account_type: e.target.value })} className={inp}>
-                  {Object.entries(ACCT_TYPE_MAP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(ACCT_TYPE_MAP).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
                 </select>
               </div>
               <div>
@@ -834,7 +835,7 @@ function ChequesTab({ t, fmt }) {
           <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t('paySearchCheques')} className="w-full pr-9 pl-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 dark:text-white text-sm focus:ring-2 focus:ring-accent-500" />
         </div>
         <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 dark:text-white text-sm">
-          <option value="">{t('payAllStatuses')}</option>{Object.entries(CHEQUE_STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}
+          <option value="">{t('payAllStatuses')}</option>{Object.entries(CHEQUE_STATUS).map(([k, [v]]) => <option key={k} value={k}>{t(v)}</option>)}
         </select>
       </div>
 
@@ -857,7 +858,7 @@ function ChequesTab({ t, fmt }) {
                     <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300">{ch.due_date}</td>
                     <td className="px-3 py-2.5 text-sm text-gray-600 dark:text-gray-300">{ch.payer_name || ch.payee_name || '—'}</td>
                     <td className="px-3 py-2.5">{typeBadge(ch.cheque_type)}</td>
-                    <td className="px-3 py-2.5">{badge(CHEQUE_STATUS, ch.status)}</td>
+                    <td className="px-3 py-2.5">{badge(t, CHEQUE_STATUS, ch.status)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-1 flex-wrap">
                         {ch.status === 'received' && (
@@ -984,7 +985,7 @@ function ReconciliationsTab({ t, fmt }) {
     try {
       const r = await paymentsAPI.getAccounts({ page_size: 200 });
       setAccounts(r.data.results || (Array.isArray(r.data) ? r.data : []));
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   }, []);
 
   useEffect(() => { fetch(1); fetchAccounts(); }, [fetch, fetchAccounts]);
@@ -1080,7 +1081,7 @@ function ReconciliationsTab({ t, fmt }) {
                           </span>
                         ) : '—'}
                       </td>
-                      <td className="px-3 py-2.5">{badge(RECON_STATUS, rec.status)}</td>
+                      <td className="px-3 py-2.5">{badge(t, RECON_STATUS, rec.status)}</td>
                       <td className="px-3 py-2.5">
                         <button onClick={() => setDelConf(rec)} className="p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                       </td>

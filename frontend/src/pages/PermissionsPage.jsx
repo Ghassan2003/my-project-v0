@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { permissionsAPI } from '../api';
+import { ROLE_I18N_KEYS } from '../constants/roles';
 import {
   Shield, Loader2, Save, RefreshCw, Check, X, Search,
   Lock, Unlock, Eye, Plus, Minus, Settings, Users,
@@ -12,15 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { useI18n } from '../i18n/I18nContext';
 
-const ROLE_LABELS = {
-  admin: 'admin',
-  warehouse: 'warehouse',
-  sales: 'sales',
-  accountant: 'accountant',
-  hr: 'hr',
-  purchasing: 'purchasing',
-  project_manager: 'project_manager',
-};
+const ROLE_LABELS = ROLE_I18N_KEYS;
 
 const MODULE_LABELS = {
   dashboard: 'dashboard',
@@ -36,6 +29,19 @@ const MODULE_LABELS = {
   reports: 'reportsCenterTitle',
   backup: 'backup',
   permissions: 'permissionsTitle',
+  pos: 'pos',
+  invoicing: 'invoicing',
+  payroll: 'payroll',
+  payments: 'payments',
+  videos: 'videoInstructions',
+  tenders: 'tenders',
+  importexport: 'importExport',
+  equipmaint: 'equipmaint',
+  analytics: 'analytics',
+  chatbot: 'chatbot',
+  startup_finance: 'startupFinance',
+  warehouse: 'warehouse',
+  crm: 'crm',
 };
 
 const ACTION_LABELS = {
@@ -95,7 +101,10 @@ export default function PermissionsPage() {
     fetchData();
   }, [fetchData]);
 
+  const isAdminRole = selectedRole === 'admin';
+
   const togglePermission = (permissionId) => {
+    if (isAdminRole) return; // Admin always has all permissions, no need to toggle
     setHasChanges(true);
     setLocalRolePerms(prev => {
       const newPerms = { ...prev };
@@ -111,6 +120,7 @@ export default function PermissionsPage() {
   };
 
   const toggleAllModule = (module) => {
+    if (isAdminRole) return; // Admin always has all permissions
     setHasChanges(true);
     const modulePerms = permissions.filter(p => p.module === module).map(p => p.id);
     setLocalRolePerms(prev => {
@@ -134,6 +144,8 @@ export default function PermissionsPage() {
       await permissionsAPI.updateRole(selectedRole, permIds);
       setHasChanges(false);
       toast.success(t('permissionsUpdated'));
+      // Refresh data from server to stay in sync
+      fetchData();
     } catch (error) {
       toast.error(t('error'));
     } finally {
@@ -207,9 +219,9 @@ export default function PermissionsPage() {
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || !hasChanges}
+            disabled={saving || !hasChanges || isAdminRole}
             className={`flex items-center gap-2 font-medium px-4 py-2.5 rounded-lg transition-colors ${
-              hasChanges
+              hasChanges && !isAdminRole
                 ? 'bg-riadah-500 hover:bg-riadah-600 dark:bg-riadah-700 dark:hover:bg-riadah-800 text-white'
                 : 'bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed'
             }`}
@@ -220,10 +232,17 @@ export default function PermissionsPage() {
         </div>
       </div>
 
-      {hasChanges && (
+      {hasChanges && !isAdminRole && (
         <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
           <Settings className="w-4 h-4" />
           {t('savePermissions')}
+        </div>
+      )}
+
+      {isAdminRole && (
+        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 px-4 py-3 rounded-lg text-sm flex items-center gap-2">
+          <Shield className="w-4 h-4" />
+          {t('adminFullAccess')}
         </div>
       )}
 
@@ -326,7 +345,8 @@ export default function PermissionsPage() {
                     <div className="flex items-center justify-between mb-3">
                       <button
                         onClick={() => toggleAllModule(module)}
-                        className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-200 hover:text-accent-500 dark:hover:text-accent-400 transition-colors"
+                        disabled={isAdminRole}
+                        className={`flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-200 hover:text-accent-500 dark:hover:text-accent-400 transition-colors ${isAdminRole ? 'opacity-50 cursor-not-allowed' : ''}`}
                       >
                         {allSelected ? (
                           <Unlock className="w-4 h-4 text-green-500 dark:text-green-400" />
@@ -344,14 +364,18 @@ export default function PermissionsPage() {
                     <div className="flex flex-wrap gap-2">
                       {perms.map(perm => {
                         const isChecked = currentPermSet.has(perm.id);
+                        const isDisabled = isAdminRole;
                         return (
                           <button
                             key={perm.id}
                             onClick={() => togglePermission(perm.id)}
+                            disabled={isDisabled}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
-                              isChecked
-                                ? `${ACTION_COLORS[perm.action] || 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'} border-transparent shadow-sm`
-                                : 'bg-gray-50 dark:bg-gray-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
+                              isDisabled
+                                ? 'bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-600 cursor-not-allowed opacity-60'
+                                : isChecked
+                                  ? `${ACTION_COLORS[perm.action] || 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'} border-transparent shadow-sm`
+                                  : 'bg-gray-50 dark:bg-gray-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
                             }`}
                             title={`${t(MODULE_LABELS[perm.module])} - ${t(ACTION_LABELS[perm.action])}`}
                           >

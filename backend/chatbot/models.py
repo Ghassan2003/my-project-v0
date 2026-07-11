@@ -50,7 +50,13 @@ class Conversation(models.Model):
 
     @property
     def message_count(self):
-        """Return the number of messages in this conversation."""
+        """Return the number of messages in this conversation.
+        Prefer using .annotate(Count('messages')) on the queryset when listing
+        multiple conversations to avoid N+1 queries.
+        """
+        # Use _message_count from annotation if available (set by admin or list views)
+        if hasattr(self, '_message_count'):
+            return self._message_count
         return self.messages.count()
 
 

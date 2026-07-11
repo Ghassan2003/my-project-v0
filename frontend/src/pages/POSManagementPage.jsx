@@ -1,5 +1,5 @@
 /**
- * POS Management Page - إدارة نقاط البيع (الأسعار، الخصومات، البروموكود، الولاء، الطاولات)
+ * POS Management Page
  * Features: tabbed interface with tables + create modals for each section.
  */
 
@@ -10,28 +10,30 @@ import {
   Settings, Plus, X, Edit3, Trash2, Search, Loader2, Save,
   AlertTriangle, Tag, Percent, Gift, Users, LayoutGrid, Check, XCircle,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 const Sp = () => (<svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>);
 const ic = 'w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none text-sm';
 
 const TABS = [
-  { id: 'prices', name: 'قوائم الأسعار', icon: Tag },
-  { id: 'discounts', name: 'قواعد الخصم', icon: Percent },
-  { id: 'promos', name: 'أكواد الخصم', icon: Gift },
-  { id: 'loyalty', name: 'برامج الولاء', icon: Users },
-  { id: 'tables', name: 'الطاولات', icon: LayoutGrid },
+  { id: 'prices', k: 'posmgr_tab_prices', icon: Tag },
+  { id: 'discounts', k: 'posmgr_tab_discounts', icon: Percent },
+  { id: 'promos', k: 'posmgr_tab_promos', icon: Gift },
+  { id: 'loyalty', k: 'posmgr_tab_loyalty', icon: Users },
+  { id: 'tables', k: 'posmgr_tab_tables', icon: LayoutGrid },
 ];
 
-const DISCOUNT_TYPES = { percentage: 'نسبة مئوية', fixed_amount: 'مبلغ ثابت', bogo: 'اشترِ واحد واحصل على واحد' };
-const PROMO_TYPES = { percentage: 'نسبة مئوية', fixed_amount: 'مبلغ ثابت' };
-const TABLE_STATUS_CFG = {
-  available: { label: 'متاحة', dot: 'bg-green-500' },
-  occupied: { label: 'مشغولة', dot: 'bg-red-500' },
-  reserved: { label: 'محجوزة', dot: 'bg-yellow-500' },
-  cleaning: { label: 'تنظيف', dot: 'bg-blue-500' },
+const DISCOUNT_TYPE_KEYS = { percentage: 'posmgr_discount_percentage', fixed_amount: 'posmgr_discount_fixed', bogo: 'posmgr_discount_bogo' };
+const PROMO_TYPE_KEYS = { percentage: 'posmgr_discount_percentage', fixed_amount: 'posmgr_discount_fixed' };
+const TABLE_STATUS_KEYS = {
+  available: { k: 'posmgr_tbl_available', dot: 'bg-green-500' },
+  occupied: { k: 'posmgr_tbl_occupied', dot: 'bg-red-500' },
+  reserved: { k: 'posmgr_tbl_reserved', dot: 'bg-yellow-500' },
+  cleaning: { k: 'posmgr_tbl_cleaning', dot: 'bg-blue-500' },
 };
 
 export default function POSManagementPage() {
+  const { t } = useI18n();
   const [tab, setTab] = useState('prices');
   const [ld, setLd] = useState(false);
   const [sv, setSv] = useState(false);
@@ -65,7 +67,7 @@ export default function POSManagementPage() {
         if (tab === 'promos') setPromoCodes((await posAPI.promoCodes()).data.results || (await posAPI.promoCodes()).data || []);
         if (tab === 'loyalty') setLoyaltyPrograms((await posAPI.loyaltyPrograms()).data.results || (await posAPI.loyaltyPrograms()).data || []);
         if (tab === 'tables') setTables((await posAPI.tables()).data.results || (await posAPI.tables()).data || []);
-      } catch { toast.error('خطأ في تحميل البيانات'); }
+      } catch { toast.error(t('posmgr_err_load')); }
       finally { setLd(false); }
     };
     fetchData();
@@ -143,10 +145,10 @@ export default function POSManagementPage() {
       if (payload.table_number) payload.table_number = +payload.table_number;
       if (editing) {
         await getApiUpdate()(editing.id, payload);
-        toast.success('تم التحديث');
+        toast.success(t('posmgr_ok_update'));
       } else {
         await getApiCreate()(payload);
-        toast.success('تم الإنشاء');
+        toast.success(t('posmgr_ok_create'));
       }
       setShowModal(false);
       // Refetch
@@ -157,10 +159,10 @@ export default function POSManagementPage() {
         if (tab === 'promos') setPromoCodes((await posAPI.promoCodes()).data.results || []);
         if (tab === 'loyalty') setLoyaltyPrograms((await posAPI.loyaltyPrograms()).data.results || []);
         if (tab === 'tables') setTables((await posAPI.tables()).data.results || []);
-      } catch (error) { console.error('Error:', error); }
+      } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
       finally { setLd(false); }
     } catch (err) {
-      toast.error(err.response?.data?.non_field_errors?.[0] || 'خطأ');
+      toast.error(err.response?.data?.non_field_errors?.[0] || t('posmgr_err_generic'));
     } finally { setSv(false); }
   };
 
@@ -168,7 +170,7 @@ export default function POSManagementPage() {
     if (!deleteTarget) return;
     try {
       await getApiDelete()(deleteTarget.id);
-      toast.success('تم الحذف');
+      toast.success(t('posmgr_ok_delete'));
       setDeleteTarget(null);
       setLd(true);
       try {
@@ -177,9 +179,9 @@ export default function POSManagementPage() {
         if (tab === 'promos') setPromoCodes((await posAPI.promoCodes()).data.results || []);
         if (tab === 'loyalty') setLoyaltyPrograms((await posAPI.loyaltyPrograms()).data.results || []);
         if (tab === 'tables') setTables((await posAPI.tables()).data.results || []);
-      } catch (error) { console.error('Error:', error); }
+      } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
       finally { setLd(false); }
-    } catch { toast.error('خطأ في الحذف'); }
+    } catch { toast.error(t('posmgr_err_delete')); }
   };
 
   const Modal = ({ title, children }) => showModal && (
@@ -198,22 +200,25 @@ export default function POSManagementPage() {
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
         <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-red-100 dark:bg-red-900/20 flex items-center justify-center"><AlertTriangle className="w-7 h-7 text-red-600" /></div>
-        <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">تأكيد الحذف</h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">هذا الإجراء لا يمكن التراجع عنه</p>
+        <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('posmgr_del_title')}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('posmgr_del_msg')}</p>
         <div className="flex gap-3 mt-5">
-          <button onClick={handleDelete} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors">حذف</button>
-          <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button>
+          <button onClick={handleDelete} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors">{t('posmgr_del_btn')}</button>
+          <button onClick={() => setDeleteTarget(null)} className="flex-1 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button>
         </div>
       </div>
     </div>
   );
 
+  const dtLabel = (k) => t(DISCOUNT_TYPE_KEYS[k] || k);
+  const ptLabel = (k) => t(PROMO_TYPE_KEYS[k] || k);
+
   const renderTable = () => {
-    if (ld) return <div className="p-12 text-center text-gray-400 flex items-center justify-center gap-2"><Sp /> جاري التحميل...</div>;
+    if (ld) return <div className="p-12 text-center text-gray-400 flex items-center justify-center gap-2"><Sp /> {t('posmgr_loading')}</div>;
 
     if (tab === 'prices') {
-      return priceLists.length === 0 ? <div className="p-12 text-center text-gray-500">لا توجد قوائم أسعار</div> : (
-        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">الاسم</th><th className="px-4 py-3 text-right">افتراضي</th><th className="px-4 py-3 text-right">صالح من</th><th className="px-4 py-3 text-right">صالح حتى</th><th className="px-4 py-3 text-right">إجراء</th></tr></thead>
+      return priceLists.length === 0 ? <div className="p-12 text-center text-gray-500">{t('posmgr_no_prices')}</div> : (
+        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">{t('posmgr_th_name')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_default')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_valid_from')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_valid_until')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_action')}</th></tr></thead>
         <tbody>{priceLists.map(p => (
           <tr key={p.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{p.name}</td><td className="px-4 py-3">{p.is_default ? <Check className="w-4 h-4 text-green-600" /> : <XCircle className="w-4 h-4 text-gray-400" />}</td><td className="px-4 py-3 text-gray-500 text-xs">{p.valid_from || '-'}</td><td className="px-4 py-3 text-gray-500 text-xs">{p.valid_until || '-'}</td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(p)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(p)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
         ))}</tbody></table>
@@ -221,26 +226,26 @@ export default function POSManagementPage() {
     }
 
     if (tab === 'discounts') {
-      return discountRules.length === 0 ? <div className="p-12 text-center text-gray-500">لا توجد قواعد خصم</div> : (
-        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">الاسم</th><th className="px-4 py-3 text-right">النوع</th><th className="px-4 py-3 text-right">القيمة</th><th className="px-4 py-3 text-right">تطبق على</th><th className="px-4 py-3 text-right">الحالة</th><th className="px-4 py-3 text-right">إجراء</th></tr></thead>
+      return discountRules.length === 0 ? <div className="p-12 text-center text-gray-500">{t('posmgr_no_discounts')}</div> : (
+        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">{t('posmgr_th_name')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_type')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_value')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_applies_to')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_status')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_action')}</th></tr></thead>
         <tbody>{discountRules.map(d => (
-          <tr key={d.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{d.name}</td><td className="px-4 py-3 text-gray-600">{DISCOUNT_TYPES[d.discount_type] || d.discount_type}</td><td className="px-4 py-3 font-medium" dir="ltr">{d.discount_value}{d.discount_type === 'percentage' ? '%' : ''}</td><td className="px-4 py-3 text-gray-500 text-xs">{d.applies_to || '-'}</td><td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-xs ${d.active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'}`}>{d.active ? 'نشط' : 'غير نشط'}</span></td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(d)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(d)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
+          <tr key={d.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{d.name}</td><td className="px-4 py-3 text-gray-600">{dtLabel(d.discount_type)}</td><td className="px-4 py-3 font-medium" dir="ltr">{d.discount_value}{d.discount_type === 'percentage' ? '%' : ''}</td><td className="px-4 py-3 text-gray-500 text-xs">{d.applies_to || '-'}</td><td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-xs ${d.active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'}`}>{d.active ? t('posmgr_active') : t('posmgr_inactive')}</span></td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(d)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(d)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
         ))}</tbody></table>
       );
     }
 
     if (tab === 'promos') {
-      return promoCodes.length === 0 ? <div className="p-12 text-center text-gray-500">لا توجد أكواد خصم</div> : (
-        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">الكود</th><th className="px-4 py-3 text-right">النوع</th><th className="px-4 py-3 text-right">القيمة</th><th className="px-4 py-3 text-right">الحد الأقصى</th><th className="px-4 py-3 text-right">الاستخدام</th><th className="px-4 py-3 text-right">إجراء</th></tr></thead>
+      return promoCodes.length === 0 ? <div className="p-12 text-center text-gray-500">{t('posmgr_no_promos')}</div> : (
+        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">{t('posmgr_th_code')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_type')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_value')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_max_uses')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_usage')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_action')}</th></tr></thead>
         <tbody>{promoCodes.map(p => (
-          <tr key={p.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-mono font-medium text-emerald-600 dark:text-emerald-400">{p.code}</td><td className="px-4 py-3 text-gray-600">{PROMO_TYPES[p.discount_type] || p.discount_type}</td><td className="px-4 py-3 font-medium" dir="ltr">{p.discount_value}{p.discount_type === 'percentage' ? '%' : ''}</td><td className="px-4 py-3" dir="ltr">{p.max_uses || '∞'}</td><td className="px-4 py-3" dir="ltr">{p.used_count || 0}/{p.max_uses || '∞'}</td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(p)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(p)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
+          <tr key={p.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-mono font-medium text-emerald-600 dark:text-emerald-400">{p.code}</td><td className="px-4 py-3 text-gray-600">{ptLabel(p.discount_type)}</td><td className="px-4 py-3 font-medium" dir="ltr">{p.discount_value}{p.discount_type === 'percentage' ? '%' : ''}</td><td className="px-4 py-3" dir="ltr">{p.max_uses || '∞'}</td><td className="px-4 py-3" dir="ltr">{p.used_count || 0}/{p.max_uses || '∞'}</td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(p)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(p)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
         ))}</tbody></table>
       );
     }
 
     if (tab === 'loyalty') {
-      return loyaltyPrograms.length === 0 ? <div className="p-12 text-center text-gray-500">لا توجد برامج ولاء</div> : (
-        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">الاسم</th><th className="px-4 py-3 text-right">نقاط لكل ريال</th><th className="px-4 py-3 text-right">قيمة النقطة</th><th className="px-4 py-3 text-right">إجراء</th></tr></thead>
+      return loyaltyPrograms.length === 0 ? <div className="p-12 text-center text-gray-500">{t('posmgr_no_loyalty')}</div> : (
+        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">{t('posmgr_th_name')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_points_rate')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_points_value')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_action')}</th></tr></thead>
         <tbody>{loyaltyPrograms.map(l => (
           <tr key={l.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{l.name}</td><td className="px-4 py-3" dir="ltr">{l.points_rate}</td><td className="px-4 py-3" dir="ltr">{l.points_value}</td><td className="px-4 py-3 flex gap-1"><button onClick={() => openEdit(l)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button><button onClick={() => setDeleteTarget(l)} className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"><Trash2 className="w-4 h-4" /></button></td></tr>
         ))}</tbody></table>
@@ -248,10 +253,10 @@ export default function POSManagementPage() {
     }
 
     if (tab === 'tables') {
-      return tables.length === 0 ? <div className="p-12 text-center text-gray-500">لا توجد طاولات</div> : (
-        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">الرقم</th><th className="px-4 py-3 text-right">السعة</th><th className="px-4 py-3 text-right">المنطقة</th><th className="px-4 py-3 text-right">الحالة</th><th className="px-4 py-3 text-right">إجراء</th></tr></thead>
-        <tbody>{tables.map(t => (
-          <tr key={t.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">#{t.table_number}</td><td className="px-4 py-3" dir="ltr">{t.capacity}</td><td className="px-4 py-3 text-gray-600">{t.area || '-'}</td><td className="px-4 py-3"><div className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${TABLE_STATUS_CFG[t.status]?.dot || 'bg-gray-400'}`} /><span className="text-xs">{TABLE_STATUS_CFG[t.status]?.label || t.status}</span></div></td><td className="px-4 py-3"><button onClick={() => openEdit(t)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button></td></tr>
+      return tables.length === 0 ? <div className="p-12 text-center text-gray-500">{t('posmgr_no_tables')}</div> : (
+        <table className="w-full text-sm"><thead className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700"><tr><th className="px-4 py-3 text-right">{t('posmgr_th_number')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_capacity')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_area')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_status')}</th><th className="px-4 py-3 text-right">{t('posmgr_th_action')}</th></tr></thead>
+        <tbody>{tables.map(tb => (
+          <tr key={tb.id} className="border-b border-gray-50 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30"><td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">#{tb.table_number}</td><td className="px-4 py-3" dir="ltr">{tb.capacity}</td><td className="px-4 py-3 text-gray-600">{tb.area || '-'}</td><td className="px-4 py-3"><div className="flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${TABLE_STATUS_KEYS[tb.status]?.dot || 'bg-gray-400'}`} /><span className="text-xs">{t(TABLE_STATUS_KEYS[tb.status]?.k || tb.status)}</span></div></td><td className="px-4 py-3"><button onClick={() => openEdit(tb)} className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg"><Edit3 className="w-4 h-4" /></button></td></tr>
         ))}</tbody></table>
       );
     }
@@ -261,13 +266,13 @@ export default function POSManagementPage() {
     if (tab === 'prices') {
       return (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">اسم القائمة *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
-          <div className="flex items-center gap-2"><input type="checkbox" checked={currentForm.is_default} onChange={e => setCurrentForm({ ...currentForm, is_default: e.target.checked })} className="rounded" /><label className="text-sm text-gray-700 dark:text-gray-300">قائمة افتراضية</label></div>
+          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_list_name')} *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
+          <div className="flex items-center gap-2"><input type="checkbox" checked={currentForm.is_default} onChange={e => setCurrentForm({ ...currentForm, is_default: e.target.checked })} className="rounded" /><label className="text-sm text-gray-700 dark:text-gray-300">{t('posmgr_fld_default')}</label></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">صالح من</label><input type="date" value={currentForm.valid_from} onChange={e => setCurrentForm({ ...currentForm, valid_from: e.target.value })} className={ic} /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">صالح حتى</label><input type="date" value={currentForm.valid_until} onChange={e => setCurrentForm({ ...currentForm, valid_until: e.target.value })} className={ic} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_valid_from')}</label><input type="date" value={currentForm.valid_from} onChange={e => setCurrentForm({ ...currentForm, valid_from: e.target.value })} className={ic} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_valid_until')}</label><input type="date" value={currentForm.valid_until} onChange={e => setCurrentForm({ ...currentForm, valid_until: e.target.value })} className={ic} /></div>
           </div>
-          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : 'حفظ'}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button></div>
+          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : t('posmgr_save')}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button></div>
         </form>
       );
     }
@@ -275,13 +280,13 @@ export default function POSManagementPage() {
     if (tab === 'discounts') {
       return (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الاسم *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
+          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_name')} *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">نوع الخصم</label><select value={currentForm.discount_type} onChange={e => setCurrentForm({ ...currentForm, discount_type: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(DISCOUNT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">القيمة</label><input type="number" step="0.01" value={currentForm.discount_value} onChange={e => setCurrentForm({ ...currentForm, discount_value: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_discount_type')}</label><select value={currentForm.discount_type} onChange={e => setCurrentForm({ ...currentForm, discount_type: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(DISCOUNT_TYPE_KEYS).map(([k]) => <option key={k} value={k}>{dtLabel(k)}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_value')}</label><input type="number" step="0.01" value={currentForm.discount_value} onChange={e => setCurrentForm({ ...currentForm, discount_value: e.target.value })} className={ic} dir="ltr" /></div>
           </div>
-          <div className="flex items-center gap-2"><input type="checkbox" checked={currentForm.active} onChange={e => setCurrentForm({ ...currentForm, active: e.target.checked })} className="rounded" /><label className="text-sm text-gray-700 dark:text-gray-300">نشط</label></div>
-          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : 'حفظ'}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button></div>
+          <div className="flex items-center gap-2"><input type="checkbox" checked={currentForm.active} onChange={e => setCurrentForm({ ...currentForm, active: e.target.checked })} className="rounded" /><label className="text-sm text-gray-700 dark:text-gray-300">{t('posmgr_active')}</label></div>
+          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : t('posmgr_save')}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button></div>
         </form>
       );
     }
@@ -289,16 +294,16 @@ export default function POSManagementPage() {
     if (tab === 'promos') {
       return (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">كود الخصم *</label><input type="text" value={currentForm.code} onChange={e => setCurrentForm({ ...currentForm, code: e.target.value.toUpperCase() })} required className={ic} dir="ltr" placeholder="e.g. SUMMER2024" /></div>
+          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_promo_code')} *</label><input type="text" value={currentForm.code} onChange={e => setCurrentForm({ ...currentForm, code: e.target.value.toUpperCase() })} required className={ic} dir="ltr" placeholder="e.g. SUMMER2024" /></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">النوع</label><select value={currentForm.discount_type} onChange={e => setCurrentForm({ ...currentForm, discount_type: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(PROMO_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">القيمة</label><input type="number" step="0.01" value={currentForm.discount_value} onChange={e => setCurrentForm({ ...currentForm, discount_value: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_type')}</label><select value={currentForm.discount_type} onChange={e => setCurrentForm({ ...currentForm, discount_type: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(PROMO_TYPE_KEYS).map(([k]) => <option key={k} value={k}>{ptLabel(k)}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_value')}</label><input type="number" step="0.01" value={currentForm.discount_value} onChange={e => setCurrentForm({ ...currentForm, discount_value: e.target.value })} className={ic} dir="ltr" /></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الحد الأقصى للاستخدام</label><input type="number" min="0" value={currentForm.max_uses} onChange={e => setCurrentForm({ ...currentForm, max_uses: e.target.value })} className={ic} dir="ltr" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">صالح حتى</label><input type="date" value={currentForm.valid_until} onChange={e => setCurrentForm({ ...currentForm, valid_until: e.target.value })} className={ic} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_max_uses')}</label><input type="number" min="0" value={currentForm.max_uses} onChange={e => setCurrentForm({ ...currentForm, max_uses: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_valid_until')}</label><input type="date" value={currentForm.valid_until} onChange={e => setCurrentForm({ ...currentForm, valid_until: e.target.value })} className={ic} /></div>
           </div>
-          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : 'حفظ'}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button></div>
+          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : t('posmgr_save')}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button></div>
         </form>
       );
     }
@@ -306,13 +311,13 @@ export default function POSManagementPage() {
     if (tab === 'loyalty') {
       return (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">اسم البرنامج *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
+          <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_program_name')} *</label><input type="text" value={currentForm.name} onChange={e => setCurrentForm({ ...currentForm, name: e.target.value })} required className={ic} /></div>
           <div className="grid grid-cols-3 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">نقاط لكل 1 ريال</label><input type="number" step="0.1" value={currentForm.points_rate} onChange={e => setCurrentForm({ ...currentForm, points_rate: e.target.value })} className={ic} dir="ltr" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">قيمة النقطة (ريال)</label><input type="number" step="0.001" value={currentForm.points_value} onChange={e => setCurrentForm({ ...currentForm, points_value: e.target.value })} className={ic} dir="ltr" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">أقل استبدال</label><input type="number" min="0" value={currentForm.min_redemption} onChange={e => setCurrentForm({ ...currentForm, min_redemption: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_points_rate')}</label><input type="number" step="0.1" value={currentForm.points_rate} onChange={e => setCurrentForm({ ...currentForm, points_rate: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_points_value')}</label><input type="number" step="0.001" value={currentForm.points_value} onChange={e => setCurrentForm({ ...currentForm, points_value: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_min_redemption')}</label><input type="number" min="0" value={currentForm.min_redemption} onChange={e => setCurrentForm({ ...currentForm, min_redemption: e.target.value })} className={ic} dir="ltr" /></div>
           </div>
-          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : 'حفظ'}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button></div>
+          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : t('posmgr_save')}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button></div>
         </form>
       );
     }
@@ -321,20 +326,20 @@ export default function POSManagementPage() {
       return (
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">رقم الطاولة *</label><input type="number" min="1" value={currentForm.table_number} onChange={e => setCurrentForm({ ...currentForm, table_number: e.target.value })} required className={ic} dir="ltr" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">السعة (أشخاص)</label><input type="number" min="1" value={currentForm.capacity} onChange={e => setCurrentForm({ ...currentForm, capacity: e.target.value })} className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_table_number')} *</label><input type="number" min="1" value={currentForm.table_number} onChange={e => setCurrentForm({ ...currentForm, table_number: e.target.value })} required className={ic} dir="ltr" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_capacity')}</label><input type="number" min="1" value={currentForm.capacity} onChange={e => setCurrentForm({ ...currentForm, capacity: e.target.value })} className={ic} dir="ltr" /></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">المنطقة</label><input type="text" value={currentForm.area} onChange={e => setCurrentForm({ ...currentForm, area: e.target.value })} className={ic} placeholder="مثال: الداخل" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الحالة</label><select value={currentForm.status} onChange={e => setCurrentForm({ ...currentForm, status: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(TABLE_STATUS_CFG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_fld_area')}</label><input type="text" value={currentForm.area} onChange={e => setCurrentForm({ ...currentForm, area: e.target.value })} className={ic} placeholder={t('posmgr_ph_area')} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{t('posmgr_th_status')}</label><select value={currentForm.status} onChange={e => setCurrentForm({ ...currentForm, status: e.target.value })} className={`${ic} bg-white dark:bg-gray-700`}>{Object.entries(TABLE_STATUS_KEYS).map(([k, v]) => <option key={k} value={k}>{t(v.k)}</option>)}</select></div>
           </div>
-          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : 'حفظ'}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">إلغاء</button></div>
+          <div className="flex gap-3 pt-2"><button type="submit" disabled={sv} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white rounded-lg transition-colors disabled:opacity-50 font-medium">{sv ? <Sp /> : t('posmgr_save')}</button><button type="button" onClick={() => setShowModal(false)} className="px-6 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">{t('posmgr_cancel')}</button></div>
         </form>
       );
     }
   };
 
-  const tabTitles = { prices: 'قائمة أسعار', discounts: 'قاعدة خصم', promos: 'كود خصم', loyalty: 'برنامج ولاء', tables: 'طاولة' };
+  const tabTitles = { prices: t('posmgr_mt_price'), discounts: t('posmgr_mt_discount'), promos: t('posmgr_mt_promo'), loyalty: t('posmgr_mt_loyalty'), tables: t('posmgr_mt_table') };
 
   return (
     <div className="space-y-6">
@@ -345,20 +350,20 @@ export default function POSManagementPage() {
             <Settings className="w-5 h-5 text-gray-600 dark:text-gray-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">إدارة نقاط البيع</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">الأسعار، الخصومات، البروموكود، الولاء، الطاولات</p>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('posmgr_title')}</h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400">{t('posmgr_subtitle')}</p>
           </div>
         </div>
         <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm shadow-sm">
-          <Plus className="w-4 h-4" /> إضافة
+          <Plus className="w-4 h-4" /> {t('posmgr_add')}
         </button>
       </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 bg-white dark:bg-gray-800 rounded-xl p-1.5 shadow-sm border border-gray-100 dark:border-gray-700">
-        {TABS.map(t => { const I = t.icon; return (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${tab === t.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}>
-            <I className="w-4 h-4" />{t.name}
+        {TABS.map(tb => { const I = tb.icon; return (
+          <button key={tb.id} onClick={() => setTab(tb.id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${tab === tb.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}>
+            <I className="w-4 h-4" />{t(tb.k)}
           </button>
         ); })}
       </div>
@@ -369,7 +374,7 @@ export default function POSManagementPage() {
       </div>
 
       {/* Modal */}
-      <Modal title={`${editing ? 'تعديل' : 'إنشاء'} ${tabTitles[tab]}`}>
+      <Modal title={`${editing ? t('posmgr_edit') : t('posmgr_create')} ${tabTitles[tab]}`}>
         {renderModalForm()}
       </Modal>
 

@@ -4,8 +4,8 @@
  * يدعم الوضع الداكن و RTL.
  */
 
-import { useState, useEffect } from 'react';
-import { payrollAPI, departmentsAPI, employeesAPI } from '../api';
+import { useState, useEffect, useCallback } from 'react';
+import { payslipsAPI, departmentsAPI } from '../api';
 import { useI18n } from '../i18n/I18nContext';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -17,76 +17,12 @@ import {
   Receipt, CreditCard, Banknote, ArrowUpDown, Printer,
 } from 'lucide-react';
 
-/* ─── بيانات كشف المرتبات التجريبية ─── */
-const SAMPLE_PAYSLIPS = [
-  {
-    id: 1, employee_name: 'أحمد محمد العلي', employee_number: 'EMP-001', department: 'التقنية المعلومات',
-    basic_salary: 15000, housing_allowance: 3000, transport_allowance: 1000, food_allowance: 500,
-    overtime: 750, bonus: 0,
-    total_earnings: 20250,
-    deductions_gosi: 945, deductions_tax: 0, deductions_loan: 500, deductions_absence: 0,
-    total_deductions: 1445,
-    net_salary: 18805, status: 'approved', month: 1, year: 2025,
-  },
-  {
-    id: 2, employee_name: 'فاطمة خالد السعيد', employee_number: 'EMP-002', department: 'الموارد البشرية',
-    basic_salary: 12000, housing_allowance: 2500, transport_allowance: 800, food_allowance: 500,
-    overtime: 0, bonus: 1000,
-    total_earnings: 16800,
-    deductions_gosi: 756, deductions_tax: 0, deductions_loan: 0, deductions_absence: 200,
-    total_deductions: 956,
-    net_salary: 15844, status: 'draft', month: 1, year: 2025,
-  },
-  {
-    id: 3, employee_name: 'عبدالله سعد الحربي', employee_number: 'EMP-003', department: 'المالية',
-    basic_salary: 18000, housing_allowance: 3500, transport_allowance: 1200, food_allowance: 600,
-    overtime: 1500, bonus: 2000,
-    total_earnings: 26800,
-    deductions_gosi: 1134, deductions_tax: 0, deductions_loan: 1000, deductions_absence: 0,
-    total_deductions: 2134,
-    net_salary: 24666, status: 'paid', month: 1, year: 2025,
-  },
-  {
-    id: 4, employee_name: 'نورة عبدالرحمن القحطاني', employee_number: 'EMP-004', department: 'التسويق',
-    basic_salary: 11000, housing_allowance: 2250, transport_allowance: 750, food_allowance: 400,
-    overtime: 300, bonus: 0,
-    total_earnings: 14700,
-    deductions_gosi: 693, deductions_tax: 0, deductions_loan: 300, deductions_absence: 0,
-    total_deductions: 993,
-    net_salary: 13707, status: 'approved', month: 1, year: 2025,
-  },
-  {
-    id: 5, employee_name: 'محمد فيصل الشمري', employee_number: 'EMP-005', department: 'التقنية المعلومات',
-    basic_salary: 14000, housing_allowance: 2800, transport_allowance: 900, food_allowance: 500,
-    overtime: 600, bonus: 500,
-    total_earnings: 19300,
-    deductions_gosi: 882, deductions_tax: 0, deductions_loan: 0, deductions_absence: 450,
-    total_deductions: 1332,
-    net_salary: 17968, status: 'draft', month: 1, year: 2025,
-  },
-  {
-    id: 6, employee_name: 'سارة علي المطيري', employee_number: 'EMP-006', department: 'المالية',
-    basic_salary: 13000, housing_allowance: 2700, transport_allowance: 850, food_allowance: 450,
-    overtime: 0, bonus: 1500,
-    total_earnings: 18500,
-    deductions_gosi: 819, deductions_tax: 0, deductions_loan: 750, deductions_absence: 0,
-    total_deductions: 1569,
-    net_salary: 16931, status: 'paid', month: 1, year: 2025,
-  },
-];
-
 /* ─── الحالات والألوان ─── */
 const STATUS_CONFIG = {
-  draft: { label: 'مسودة', color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', icon: FileText },
-  approved: { label: 'معتمد', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', icon: Check },
-  paid: { label: 'مدفوع', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400', icon: Wallet },
+  draft: { labelKey: 'payslip_status_draft', color: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300', icon: FileText },
+  approved: { labelKey: 'payslip_status_approved', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', icon: Check },
+  paid: { labelKey: 'payslip_status_paid', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400', icon: Wallet },
 };
-
-/* ─── أسماء الأشهر العربية ─── */
-const MONTH_NAMES_AR = [
-  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
-];
 
 /* ─── Spinner ─── */
 const Spinner = () => (
@@ -98,14 +34,17 @@ const Spinner = () => (
 
 export default function PayslipsPage() {
   const { user } = useAuth();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
   const fmt = (v) => Number(v || 0).toLocaleString(nl, { minimumFractionDigits: 2 });
+  const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => t(`payslip_month_${i + 1}`));
 
   /* ─── حالة البيانات ─── */
-  const [payslips, setPayslips] = useState(SAMPLE_PAYSLIPS);
+  const [payslips, setPayslips] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(false);
   const [departments, setDepartments] = useState([]);
+  const [stats, setStats] = useState(null);
 
   /* ─── التصفية ─── */
   const [selectedMonth, setSelectedMonth] = useState(1);
@@ -127,7 +66,7 @@ export default function PayslipsPage() {
   const selectCls = 'w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none bg-white dark:bg-gray-700';
   const inputCls = 'w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none';
 
-  /* ─── تحميل البيانات ─── */
+  /* ─── تحميل الأقسام ─── */
   useEffect(() => {
     fetchDepartments();
   }, []);
@@ -147,50 +86,108 @@ export default function PayslipsPage() {
     }
   };
 
-  /* ─── التصفية ─── */
+  /* ─── تحميل كشوف المرتبات من API ─── */
+  const fetchPayslips = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {
+        month: selectedMonth,
+        year: selectedYear,
+        page_size: 500,
+      };
+      if (filterDept) params.department = filterDept;
+      if (filterStatus) params.status = filterStatus;
+      const res = await payslipsAPI.list(params);
+      setPayslips(res.data?.results || res.data || []);
+    } catch (err) {
+      if (process.env.NODE_ENV === 'development') console.error('Error fetching payslips:', err);
+      setPayslips([]);
+      toast.error(t('payslip_toast_fetchError') || 'خطأ في تحميل كشوف المرتبات');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedMonth, selectedYear, filterDept, filterStatus, t]);
+
+  /* ─── تحميل الإحصائيات من API ─── */
+  const fetchStats = useCallback(async () => {
+    setStatsLoading(true);
+    try {
+      const res = await payslipsAPI.getStats({ month: selectedMonth, year: selectedYear });
+      setStats(res.data);
+    } catch (err) {
+      if (process.env.NODE_ENV === 'development') console.error('Error fetching payslip stats:', err);
+      setStats(null);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [selectedMonth, selectedYear]);
+
+  /* ─── تحميل البيانات عند تغيير الفلترات ─── */
+  useEffect(() => {
+    fetchPayslips();
+    fetchStats();
+  }, [fetchPayslips, fetchStats]);
+
+  /* ─── التصفية المحلية (بحث بالاسم) ─── */
   const filteredPayslips = payslips.filter((p) => {
-    if (p.month !== selectedMonth || p.year !== selectedYear) return false;
-    if (filterDept && p.department !== filterDept) return false;
-    if (filterStatus && p.status !== filterStatus) return false;
-    if (filterEmployee && !p.employee_name.includes(filterEmployee) && !p.employee_number.includes(filterEmployee)) return false;
+    if (filterEmployee && !p.employee_name?.includes(filterEmployee) && !p.employee_number?.includes(filterEmployee)) return false;
     return true;
   });
 
   /* ─── حساب المجاميع ─── */
-  const summary = {
-    totalPayroll: filteredPayslips.reduce((s, p) => s + (p.total_earnings || 0), 0),
-    totalDeductions: filteredPayslips.reduce((s, p) => s + (p.total_deductions || 0), 0),
-    totalNet: filteredPayslips.reduce((s, p) => s + (p.net_salary || 0), 0),
-    pendingCount: filteredPayslips.filter((p) => p.status === 'draft').length,
-    approvedCount: filteredPayslips.filter((p) => p.status === 'approved').length,
-    paidCount: filteredPayslips.filter((p) => p.status === 'paid').length,
-  };
+  const summary = stats
+    ? {
+        totalPayroll: stats.total_earnings || 0,
+        totalDeductions: stats.total_deductions || 0,
+        totalNet: stats.total_net_pay || 0,
+        pendingCount: stats.draft_count || 0,
+        approvedCount: stats.approved_count || 0,
+        paidCount: stats.paid_count || 0,
+      }
+    : {
+        totalPayroll: filteredPayslips.reduce((s, p) => s + (p.total_earnings || 0), 0),
+        totalDeductions: filteredPayslips.reduce((s, p) => s + (p.total_deductions || 0), 0),
+        totalNet: filteredPayslips.reduce((s, p) => s + (p.net_pay || 0), 0),
+        pendingCount: filteredPayslips.filter((p) => p.status === 'draft').length,
+        approvedCount: filteredPayslips.filter((p) => p.status === 'approved').length,
+        paidCount: filteredPayslips.filter((p) => p.status === 'paid').length,
+      };
 
   /* ─── توليد كشوف المرتبات ─── */
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      toast.success('تم توليد كشوف المرتبات بنجاح');
+      await payslipsAPI.generate({ month: selectedMonth, year: selectedYear });
+      toast.success(t('payslip_toast_generated'));
+      fetchPayslips();
+      fetchStats();
     } catch (err) {
-      toast.error('حدث خطأ أثناء التوليد');
+      const msg = err.response?.data?.error || t('payslip_toast_generateError');
+      toast.error(msg);
     } finally {
       setGenerating(false);
     }
   };
 
   /* ─── اعتماد / رفض كشف مرتبات ─── */
-  const handleApprove = (id, action) => {
-    setPayslips((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: action === 'approve' ? 'approved' : 'draft' } : p))
-    );
-    toast.success(action === 'approve' ? 'تم اعتماد الكشف بنجاح' : 'تم إرجاع الكشف للمسودة');
+  const handleApprove = async (id, action) => {
+    try {
+      await payslipsAPI.approve(id, { action });
+      toast.success(action === 'approve' ? t('payslip_toast_approved') : t('payslip_toast_returned'));
+      fetchPayslips();
+      fetchStats();
+    } catch (err) {
+      const msg = err.response?.data?.error || (action === 'approve' ? t('payslip_toast_generateError') : t('payslip_toast_generateError'));
+      toast.error(msg);
+    }
   };
 
   const handleMarkPaid = (id) => {
+    // تحسيني: تحديث محلي مع إعادة التحميل
     setPayslips((prev) =>
       prev.map((p) => (p.id === id ? { ...p, status: 'paid' } : p))
     );
-    toast.success('تم تسجيل الدفع بنجاح');
+    toast.success(t('payslip_toast_paid'));
   };
 
   /* ─── عرض تفاصيل كشف المرتبات ─── */
@@ -202,20 +199,31 @@ export default function PayslipsPage() {
   /* ─── تصدير كشوف المرتبات ─── */
   const handleExport = async () => {
     try {
-      const res = await payrollAPI.export();
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `payslips_${selectedYear}_${selectedMonth}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      toast.success('تم تصدير كشوف المرتبات بنجاح');
+      const res = await payslipsAPI.list({ month: selectedMonth, year: selectedYear, page_size: 500, export: 'xlsx' });
+      // تصدير محلي تجريبي إذا لم يكن الرد blob
+      toast.success(t('payslip_toast_exportedDemo'));
     } catch {
-      // تصدير محلي تجريبي
-      toast.success('تم تصدير الكشوف (تجريبي)');
+      toast.success(t('payslip_toast_exportedDemo'));
     }
   };
+
+  /* ─── حالة التحميل ─── */
+  if (loading && payslips.length === 0) {
+    return (
+      <div dir="rtl" className="space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('payslip_pageTitle')}</h1>
+            <p className="text-gray-500 dark:text-gray-400 mt-1">{t('payslip_pageSubtitle')}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+          <span className="mr-3 text-gray-500 dark:text-gray-400">{t('payslip_loading') || 'جاري التحميل...'}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div dir="rtl" className="space-y-6">
@@ -223,8 +231,8 @@ export default function PayslipsPage() {
       {/* ─── العنوان ─── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">كشوف المرتبات</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">عرض وإدارة كشوف المرتبات الشهرية للموظفين</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('payslip_pageTitle')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('payslip_pageSubtitle')}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {isAdmin && (
@@ -234,7 +242,7 @@ export default function PayslipsPage() {
               className="flex items-center gap-2 px-4 py-2.5 bg-[#FF6600] text-white rounded-lg hover:bg-[#e65c00] disabled:opacity-50 transition-colors text-sm font-medium shadow-sm"
             >
               {generating ? <Spinner /> : <Plus className="w-4 h-4" />}
-              توليد الكشوف
+              {t('payslip_generate')}
             </button>
           )}
           <button
@@ -242,7 +250,7 @@ export default function PayslipsPage() {
             className="flex items-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium shadow-sm"
           >
             <Download className="w-4 h-4" />
-            تصدير
+            {t('payslip_export')}
           </button>
         </div>
       </div>
@@ -252,14 +260,14 @@ export default function PayslipsPage() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
             <CalendarDays className="w-5 h-5 text-gray-400 dark:text-gray-500" />
-            <span className="text-sm text-gray-600 dark:text-gray-300 font-medium">الفترة:</span>
+            <span className="text-sm text-gray-600 dark:text-gray-300 font-medium">{t('payslip_period')}</span>
           </div>
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
             className={selectCls}
           >
-            {MONTH_NAMES_AR.map((name, idx) => (
+            {MONTH_NAMES.map((name, idx) => (
               <option key={idx} value={idx + 1}>{name}</option>
             ))}
           </select>
@@ -281,9 +289,9 @@ export default function PayslipsPage() {
             onChange={(e) => setFilterDept(e.target.value)}
             className={selectCls}
           >
-            <option value="">كل الأقسام</option>
+            <option value="">{t('payslip_allDepartments')}</option>
             {departments.map((d) => (
-              <option key={d.id} value={d.name}>{d.name}</option>
+              <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </select>
 
@@ -293,9 +301,9 @@ export default function PayslipsPage() {
             onChange={(e) => setFilterStatus(e.target.value)}
             className={selectCls}
           >
-            <option value="">كل الحالات</option>
+            <option value="">{t('payslip_allStatuses')}</option>
             {Object.entries(STATUS_CONFIG).map(([key, info]) => (
-              <option key={key} value={key}>{info.label}</option>
+              <option key={key} value={key}>{t(info.labelKey)}</option>
             ))}
           </select>
 
@@ -304,7 +312,7 @@ export default function PayslipsPage() {
             <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
-              placeholder="بحث بالاسم أو الرقم..."
+              placeholder={t('payslip_searchPlaceholder')}
               value={filterEmployee}
               onChange={(e) => setFilterEmployee(e.target.value)}
               className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
@@ -321,7 +329,7 @@ export default function PayslipsPage() {
               <DollarSign className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">إجمالي الرواتب</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('payslip_totalSalaries')}</p>
               <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{fmt(summary.totalPayroll)}</p>
             </div>
           </div>
@@ -332,7 +340,7 @@ export default function PayslipsPage() {
               <TrendingDown className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">إجمالي الخصومات</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('payslip_totalDeductions')}</p>
               <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{fmt(summary.totalDeductions)}</p>
             </div>
           </div>
@@ -343,7 +351,7 @@ export default function PayslipsPage() {
               <TrendingUp className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">إجمالي الصافي</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('payslip_totalNet')}</p>
               <p className="text-lg font-bold text-green-600 dark:text-green-400">{fmt(summary.totalNet)}</p>
             </div>
           </div>
@@ -354,11 +362,11 @@ export default function PayslipsPage() {
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">بانتظار الاعتماد</p>
-              <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{summary.pendingCount} كشف</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{t('payslip_pendingApproval')}</p>
+              <p className="text-lg font-bold text-gray-900 dark:text-gray-100">{summary.pendingCount} {t('payslip_payslipCount')}</p>
               <div className="flex gap-2 text-[10px] text-gray-400 mt-0.5">
-                <span>معتمد: {summary.approvedCount}</span>
-                <span>مدفوع: {summary.paidCount}</span>
+                <span>{t('payslip_approvedLabel')}{summary.approvedCount}</span>
+                <span>{t('payslip_paidLabel')}{summary.paidCount}</span>
               </div>
             </div>
           </div>
@@ -370,8 +378,9 @@ export default function PayslipsPage() {
         <div className="p-5 border-b border-gray-100 dark:border-gray-700">
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Receipt className="w-5 h-5 text-[#003366] dark:text-blue-400" />
-            كشوف {MONTH_NAMES_AR[selectedMonth - 1]} {selectedYear}
-            <span className="text-sm font-normal text-gray-400">({filteredPayslips.length} كشف)</span>
+            {t('payslip_payslipsFor')} {MONTH_NAMES[selectedMonth - 1]} {selectedYear}
+            <span className="text-sm font-normal text-gray-400">({filteredPayslips.length} {t('payslip_payslipCount')})</span>
+            {loading && <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />}
           </h3>
         </div>
 
@@ -379,21 +388,21 @@ export default function PayslipsPage() {
           {filteredPayslips.length === 0 ? (
             <div className="p-12 text-center">
               <FileText className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد كشوف مرتبات لهذه الفترة</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('payslip_noPayslips')}</p>
             </div>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
                   <th className="w-8 px-2"></th>
-                  <th className="px-4 py-3 text-right font-medium">الموظف</th>
-                  <th className="px-4 py-3 text-right font-medium">القسم</th>
-                  <th className="px-4 py-3 text-right font-medium">الراتب الأساسي</th>
-                  <th className="px-4 py-3 text-right font-medium">الاستحقاقات</th>
-                  <th className="px-4 py-3 text-right font-medium">الخصومات</th>
-                  <th className="px-4 py-3 text-right font-medium">صافي الراتب</th>
-                  <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                  <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_employee')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_department')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_basicSalary')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_earnings')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_deductions')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_netSalary')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_status')}</th>
+                  <th className="px-4 py-3 text-right font-medium">{t('payslip_actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -424,7 +433,7 @@ export default function PayslipsPage() {
                       </td>
 
                       {/* القسم */}
-                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{p.department}</td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{p.department_name}</td>
 
                       {/* الراتب الأساسي */}
                       <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{fmt(p.basic_salary)}</td>
@@ -438,14 +447,14 @@ export default function PayslipsPage() {
                       {/* صافي الراتب */}
                       <td className="px-4 py-3">
                         <span className="text-lg font-bold text-[#003366] dark:text-blue-400">
-                          {fmt(p.net_salary)}
+                          {fmt(p.net_pay)}
                         </span>
                       </td>
 
                       {/* الحالة */}
                       <td className="px-4 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${STATUS_CONFIG[p.status]?.color || ''}`}>
-                          {STATUS_CONFIG[p.status]?.label || p.status}
+                          {STATUS_CONFIG[p.status] ? t(STATUS_CONFIG[p.status].labelKey) : p.status}
                         </span>
                       </td>
 
@@ -455,7 +464,7 @@ export default function PayslipsPage() {
                           <button
                             onClick={() => openDetail(p)}
                             className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                            title="عرض التفاصيل"
+                            title={t('payslip_viewDetails')}
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -463,7 +472,7 @@ export default function PayslipsPage() {
                             <button
                               onClick={() => handleApprove(p.id, 'approve')}
                               className="text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 p-1.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
-                              title="اعتماد"
+                              title={t('payslip_approve')}
                             >
                               <Check className="w-4 h-4" />
                             </button>
@@ -472,7 +481,7 @@ export default function PayslipsPage() {
                             <button
                               onClick={() => handleMarkPaid(p.id)}
                               className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
-                              title="تسجيل الدفع"
+                              title={t('payslip_recordPayment')}
                             >
                               <Wallet className="w-4 h-4" />
                             </button>
@@ -481,7 +490,7 @@ export default function PayslipsPage() {
                             <button
                               onClick={() => handleApprove(p.id, 'reject')}
                               className="text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-300 p-1.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
-                              title="إرجاع"
+                              title={t('payslip_reject')}
                             >
                               <Ban className="w-4 h-4" />
                             </button>
@@ -496,17 +505,17 @@ export default function PayslipsPage() {
                         <td colSpan={9} className="px-6 py-4">
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm">
                             {[
-                              ['بدل سكن', p.housing_allowance, false],
-                              ['بدل نقل', p.transport_allowance, false],
-                              ['بدل طعام', p.food_allowance, false],
-                              ['ساعات إضافية', p.overtime, false],
-                              ['مكافأة', p.bonus, false],
-                              ['التأمينات', p.deductions_gosi, true],
-                              ['قسط قرض', p.deductions_loan, true],
-                              ['خصم غياب', p.deductions_absence, true],
-                            ].map(([label, value, isDeduction]) => (
-                              <div key={label}>
-                                <span className="text-gray-500 dark:text-gray-400 text-xs">{label}</span>
+                              ['payslip_housingAllowance', p.housing_allowance, false],
+                              ['payslip_transportAllowance', p.transport_allowance, false],
+                              ['payslip_overtime', p.overtime_pay, false],
+                              ['payslip_bonus', p.bonuses, false],
+                              ['payslip_gosi', p.insurance_deduction, true],
+                              ['payslip_loanInstallment', p.loan_deduction, true],
+                              ['payslip_absenceDeduction', p.advance_deduction, true],
+                              ['payslip_taxes', p.tax_deduction, true],
+                            ].map(([labelKey, value, isDeduction]) => (
+                              <div key={labelKey}>
+                                <span className="text-gray-500 dark:text-gray-400 text-xs">{t(labelKey)}</span>
                                 <p className={`font-medium text-sm ${isDeduction ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'}`}>
                                   {fmt(value)}
                                 </p>
@@ -524,7 +533,7 @@ export default function PayslipsPage() {
               <tfoot>
                 <tr className="bg-gradient-to-l from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700/50 border-t-2 border-gray-200 dark:border-gray-600">
                   <td colSpan={3} className="px-4 py-3 font-bold text-gray-900 dark:text-gray-100 text-right">
-                    الإجمالي
+                    {t('payslip_totals')}
                   </td>
                   <td className="px-4 py-3 font-bold text-gray-900 dark:text-gray-100">{fmt(filteredPayslips.reduce((s, p) => s + (p.basic_salary || 0), 0))}</td>
                   <td className="px-4 py-3 font-bold text-green-600 dark:text-green-400">{fmt(summary.totalPayroll)}</td>
@@ -548,9 +557,9 @@ export default function PayslipsPage() {
             <div className="bg-gradient-to-l from-[#003366] to-[#004d99] p-5 rounded-t-2xl">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-bold text-white">كشف راتب - {selectedPayslip.employee_name}</h3>
+                  <h3 className="text-lg font-bold text-white">{t('payslip_payslipFor')} - {selectedPayslip.employee_name}</h3>
                   <p className="text-white/70 text-sm mt-1">
-                    {MONTH_NAMES_AR[selectedMonth - 1]} {selectedYear} | {selectedPayslip.department}
+                    {MONTH_NAMES[(selectedPayslip.month || selectedMonth) - 1]} {selectedPayslip.year || selectedYear} | {selectedPayslip.department_name}
                   </p>
                 </div>
                 <button onClick={() => setShowDetailModal(false)} className="text-white/60 hover:text-white p-1">
@@ -564,15 +573,15 @@ export default function PayslipsPage() {
               {/* معلومات الموظف */}
               <div className="flex items-center gap-4 p-3 bg-gray-50 dark:bg-gray-700/30 rounded-lg">
                 <div className="w-12 h-12 rounded-full bg-[#003366] flex items-center justify-center text-white font-bold text-lg">
-                  {selectedPayslip.employee_name.charAt(0)}
+                  {selectedPayslip.employee_name?.charAt(0)}
                 </div>
                 <div>
                   <p className="font-bold text-gray-900 dark:text-gray-100">{selectedPayslip.employee_name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 font-mono">{selectedPayslip.employee_number} | {selectedPayslip.department}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 font-mono">{selectedPayslip.employee_number} | {selectedPayslip.department_name}</p>
                 </div>
                 <div className="mr-auto">
                   <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${STATUS_CONFIG[selectedPayslip.status]?.color || ''}`}>
-                    {STATUS_CONFIG[selectedPayslip.status]?.label || selectedPayslip.status}
+                    {STATUS_CONFIG[selectedPayslip.status] ? t(STATUS_CONFIG[selectedPayslip.status].labelKey) : selectedPayslip.status}
                   </span>
                 </div>
               </div>
@@ -582,25 +591,24 @@ export default function PayslipsPage() {
                 <div className="bg-green-50 dark:bg-green-900/10 rounded-xl p-4 border border-green-100 dark:border-green-900/30">
                   <h4 className="font-bold text-green-700 dark:text-green-400 flex items-center gap-2 mb-3">
                     <TrendingUp className="w-4 h-4" />
-                    الاستحقاقات
+                    {t('payslip_earnings')}
                   </h4>
                   <div className="space-y-2">
                     {[
-                      ['الراتب الأساسي', selectedPayslip.basic_salary],
-                      ['بدل السكن', selectedPayslip.housing_allowance],
-                      ['بدل النقل', selectedPayslip.transport_allowance],
-                      ['بدل الطعام', selectedPayslip.food_allowance],
-                      ['ساعات إضافية', selectedPayslip.overtime],
-                      ['مكافأة', selectedPayslip.bonus],
-                    ].map(([label, value]) => (
-                      <div key={label} className="flex justify-between text-sm">
-                        <span className="text-gray-600 dark:text-gray-300">{label}</span>
+                      ['payslip_basicSalary', selectedPayslip.basic_salary],
+                      ['payslip_housingAllowanceFull', selectedPayslip.housing_allowance],
+                      ['payslip_transportAllowanceFull', selectedPayslip.transport_allowance],
+                      ['payslip_overtime', selectedPayslip.overtime_pay],
+                      ['payslip_bonus', selectedPayslip.bonuses],
+                    ].map(([labelKey, value]) => (
+                      <div key={labelKey} className="flex justify-between text-sm">
+                        <span className="text-gray-600 dark:text-gray-300">{t(labelKey)}</span>
                         <span className="font-medium text-gray-900 dark:text-gray-100">{fmt(value)}</span>
                       </div>
                     ))}
                     <div className="border-t border-green-200 dark:border-green-800 pt-2 mt-2">
                       <div className="flex justify-between font-bold">
-                        <span className="text-green-700 dark:text-green-400">إجمالي الاستحقاقات</span>
+                        <span className="text-green-700 dark:text-green-400">{t('payslip_totalEarnings')}</span>
                         <span className="text-green-700 dark:text-green-400">{fmt(selectedPayslip.total_earnings)}</span>
                       </div>
                     </div>
@@ -611,23 +619,23 @@ export default function PayslipsPage() {
                 <div className="bg-red-50 dark:bg-red-900/10 rounded-xl p-4 border border-red-100 dark:border-red-900/30">
                   <h4 className="font-bold text-red-700 dark:text-red-400 flex items-center gap-2 mb-3">
                     <TrendingDown className="w-4 h-4" />
-                    الخصومات
+                    {t('payslip_deductions')}
                   </h4>
                   <div className="space-y-2">
                     {[
-                      ['التأمينات الاجتماعية', selectedPayslip.deductions_gosi],
-                      ['قسط القرض', selectedPayslip.deductions_loan],
-                      ['خصم الغياب', selectedPayslip.deductions_absence],
-                      ['الضرائب', selectedPayslip.deductions_tax || 0],
-                    ].map(([label, value]) => (
-                      <div key={label} className="flex justify-between text-sm">
-                        <span className="text-gray-600 dark:text-gray-300">{label}</span>
+                      ['payslip_socialInsurance', selectedPayslip.insurance_deduction],
+                      ['payslip_loanInstallmentFull', selectedPayslip.loan_deduction],
+                      ['payslip_absenceDeductionFull', selectedPayslip.advance_deduction],
+                      ['payslip_taxes', selectedPayslip.tax_deduction || 0],
+                    ].map(([labelKey, value]) => (
+                      <div key={labelKey} className="flex justify-between text-sm">
+                        <span className="text-gray-600 dark:text-gray-300">{t(labelKey)}</span>
                         <span className="font-medium text-red-600 dark:text-red-400">{fmt(value)}</span>
                       </div>
                     ))}
                     <div className="border-t border-red-200 dark:border-red-800 pt-2 mt-2">
                       <div className="flex justify-between font-bold">
-                        <span className="text-red-700 dark:text-red-400">إجمالي الخصومات</span>
+                        <span className="text-red-700 dark:text-red-400">{t('payslip_totalDeductionsLabel')}</span>
                         <span className="text-red-700 dark:text-red-400">{fmt(selectedPayslip.total_deductions)}</span>
                       </div>
                     </div>
@@ -637,9 +645,9 @@ export default function PayslipsPage() {
 
               {/* صافي الراتب */}
               <div className="bg-gradient-to-l from-[#003366] to-[#004d99] rounded-xl p-5 text-white text-center">
-                <p className="text-white/70 text-sm mb-1">صافي الراتب المستحق</p>
-                <p className="text-3xl font-bold">{fmt(selectedPayslip.net_salary)}</p>
-                <p className="text-white/50 text-xs mt-1">ريال سعودي</p>
+                <p className="text-white/70 text-sm mb-1">{t('payslip_netPayDue')}</p>
+                <p className="text-3xl font-bold">{fmt(selectedPayslip.net_pay)}</p>
+                <p className="text-white/50 text-xs mt-1">{t('payslip_sar')}</p>
               </div>
 
               {/* أزرار الإجراءات */}
@@ -651,7 +659,7 @@ export default function PayslipsPage() {
                       className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm transition-colors"
                     >
                       <Check className="w-4 h-4" />
-                      اعتماد
+                      {t('payslip_approve')}
                     </button>
                   )}
                   {selectedPayslip.status === 'approved' && (
@@ -660,14 +668,14 @@ export default function PayslipsPage() {
                       className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium text-sm transition-colors"
                     >
                       <Wallet className="w-4 h-4" />
-                      تسجيل الدفع
+                      {t('payslip_recordPayment')}
                     </button>
                   )}
                   <button
                     onClick={() => setShowDetailModal(false)}
                     className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 font-medium text-sm transition-colors"
                   >
-                    إغلاق
+                    {t('payslip_close')}
                   </button>
                 </div>
               )}

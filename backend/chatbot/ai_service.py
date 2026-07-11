@@ -4,7 +4,18 @@ Connects to HuggingFace Inference API using the Llama 3.1 8B Instruct model.
 """
 
 import logging
+import re
+
 import requests
+
+from .translations import (
+    AI_SERVICE_UNAVAILABLE,
+    AI_TIMEOUT,
+    AI_HTTP_ERROR,
+    AI_CONNECTION_ERROR,
+    AI_PARSE_ERROR,
+    AI_EMPTY_RESPONSE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +85,7 @@ def generate_response(prompt, context=None):
         str: The generated response text.
     """
     if not HUGGINGFACE_TOKEN:
-        return (
-            'عذراً، خدمة الذكاء الاصطناعي غير متاحة حالياً. '
-            'يرجى التواصل مع المسؤول لإعداد مفتاح HuggingFace API Token. '
-            'في الوقت الحالي، يمكنني مساعدتك بالاستعلامات المباشرة عن بيانات النظام '
-            '(المبيعات، الموارد البشرية، المحاسبة، المشتريات، CRM، المشاريع، نقاط البيع، الرواتب).'
-        )
+        return AI_SERVICE_UNAVAILABLE
 
     # Build the full prompt with system message and optional context
     full_prompt = _build_full_prompt(prompt, context)
@@ -123,26 +129,26 @@ def generate_response(prompt, context=None):
         generated_text = _clean_response(generated_text)
 
         if not generated_text:
-            return 'عذراً، لم أتمكن من توليد إجابة مناسبة. يرجى إعادة صياغة سؤالك.'
+            return AI_EMPTY_RESPONSE
 
         return generated_text
 
     except requests.exceptions.Timeout:
-        logger.error('HuggingFace API request timed out.')
-        return 'عذراً، استغرقت معالجة طلبك وقتاً طويلاً. يرجى المحاولة مرة أخرى.'
+        logger.error('HuggingFace API request timed out.', exc_info=True)
+        return AI_TIMEOUT
 
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else 'N/A'
-        logger.error('HuggingFace API HTTP error (status=%s): %s', status_code, e)
-        return 'عذراً، حدث خطأ في خدمة الذكاء الاصطناعي. يرجى المحاولة لاحقاً.'
+        logger.error('HuggingFace API HTTP error (status=%s): %s', status_code, e, exc_info=True)
+        return AI_HTTP_ERROR
 
     except requests.exceptions.RequestException as e:
-        logger.error('HuggingFace API request error: %s', e)
-        return 'عذراً، حدث خطأ في الاتصال بخدمة الذكاء الاصطناعي. يرجى المحاولة لاحقاً.'
+        logger.error('HuggingFace API request error: %s', e, exc_info=True)
+        return AI_CONNECTION_ERROR
 
     except (KeyError, IndexError, ValueError, TypeError) as e:
-        logger.error('Error parsing HuggingFace API response: %s', e)
-        return 'عذراً، حدث خطأ في معالجة الرد. يرجى المحاولة لاحقاً.'
+        logger.error('Error parsing HuggingFace API response: %s', e, exc_info=True)
+        return AI_PARSE_ERROR
 
 
 def _build_full_prompt(prompt, context=None):
@@ -152,14 +158,14 @@ def _build_full_prompt(prompt, context=None):
     parts = []
 
     # System message - Llama 3.1 Instruct special tokens
-    parts.append(f'<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n{SYSTEM_PROMPT}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n')
+    parts.append(f'<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n{SYSTEM_PROMPT}<|eot_id|>\n')
 
     # Optional context (treated as previous assistant knowledge)
     if context and context.strip():
-        parts.append(f'<|start_header_id|>user<|end_header_id|>\nمعلومات إضافية:\n{context}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n')
+        parts.append(f'<|start_header_id|>user<|end_header_id|>\nمعلومات إضافية:\n{context}<|eot_id|>\n')
 
     # User prompt
-    parts.append(f'<|start_header_id|>user<|end_header_id|>\n{prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n')
+    parts.append(f'<|start_header_id|>user<|end_header_id|>\n{prompt}<|eot_id|>\n<|start_header_id|>assistant<|end_header_id|>\n')
 
     return '\n'.join(parts)
 
@@ -170,7 +176,6 @@ def _clean_response(text):
     Removes any artifact tags and extra whitespace.
     """
     # Remove potential leftover tags from the model output
-    import re
     text = re.sub(r'<\|[^>]+\|>', '', text)
     # Remove leading/trailing whitespace
     text = text.strip()

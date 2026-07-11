@@ -128,7 +128,7 @@ export default function HRDashboard() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -184,37 +184,37 @@ export default function HRDashboard() {
     const deptCount = d.hr?.total_departments || 1;
     return total > 0 ? [
       { name: t('employees'), [t('employees')]: d.hr?.active_employees || total },
-      { name: t('onLeave') || 'في إجازة', [t('employees')]: d.hr?.on_leave_employees || 0 },
+      { name: t('onLeave'), [t('employees')]: d.hr?.on_leave_employees || 0 },
     ] : [];
   }, [d, t]);
 
   const attendanceData = useMemo(() => [
-    { name: t('present') || 'حاضر', value: d.hr?.today_attendance || 0 },
-    { name: t('absent') || 'غائب', value: d.hr?.today_absent || 0 },
-    { name: t('onLeave') || 'في إجازة', value: d.hr?.on_leave_employees || 0 },
+    { name: t('present'), value: d.hr?.today_attendance || 0 },
+    { name: t('absent'), value: d.hr?.today_absent || 0 },
+    { name: t('onLeave'), value: d.hr?.on_leave_employees || 0 },
   ].filter(s => s.value > 0), [d, t]);
 
   const leaveStatusData = useMemo(() => {
     const leaves = d.hr?.leave_status_distribution || [];
     if (leaves.length > 0) {
       return leaves.map(l => ({
-        name: l.status === 'pending' ? (t('pending') || 'معلقة') : l.status === 'approved' ? (t('approved') || 'موافق عليها') : l.status === 'rejected' ? (t('rejected') || 'مرفوضة') : l.status,
+        name: l.status === 'pending' ? (t('pending')) : l.status === 'approved' ? (t('approved')) : l.status === 'rejected' ? (t('rejected')) : l.status,
         value: l.count || 0,
       })).filter(s => s.value > 0);
     }
     // Fallback
     const items = [
-      { name: t('pending') || 'معلقة', value: d.hr?.pending_leaves || 0 },
-      { name: t('approved') || 'موافق عليها', value: d.hr?.approved_leaves || 0 },
-      { name: t('rejected') || 'مرفوضة', value: d.hr?.rejected_leaves || 0 },
+      { name: t('pending'), value: d.hr?.pending_leaves || 0 },
+      { name: t('approved'), value: d.hr?.approved_leaves || 0 },
+      { name: t('rejected'), value: d.hr?.rejected_leaves || 0 },
     ].filter(s => s.value > 0);
     return items;
   }, [d, t]);
 
   const payrollSummaryData = useMemo(() => [
-    { name: t('paidThisMonth') || 'مدفوع هذا الشهر', value: parseFloat(d.payroll?.total_paid_this_month || 0) },
-    { name: t('advances') || 'سلفيات', value: parseFloat(d.payroll?.advances_total || 0) },
-    { name: t('loans') || 'قروض', value: parseFloat(d.payroll?.loans_total || 0) },
+    { name: t('paidThisMonth'), value: parseFloat(d.payroll?.total_paid_this_month || 0) },
+    { name: t('advances'), value: parseFloat(d.payroll?.advances_total || 0) },
+    { name: t('loans'), value: parseFloat(d.payroll?.loans_total || 0) },
   ].filter(s => s.value > 0), [d, t]);
 
   /* ── colorMap ── */
@@ -235,19 +235,19 @@ export default function HRDashboard() {
 
   /* ── KPI Cards ── */
   const kpiCards = [
-    { title: t('totalEmployees') || 'إجمالي الموظفين', value: d.hr?.total_employees ?? 0, icon: Users, color: 'blue', sub: `${t('active')}: ${d.hr?.active_employees ?? 0}`, path: '/employees' },
-    { title: t('activeEmployees') || 'موظفين نشطين', value: d.hr?.active_employees ?? 0, icon: UserCog, color: 'green', sub: `${t('departments')}: ${d.hr?.total_departments ?? 0}`, path: '/employees' },
-    { title: t('departments') || 'الأقسام', value: d.hr?.total_departments ?? 0, icon: Building2, color: 'indigo', sub: t('totalDepartments') || 'إجمالي الأقسام', path: '/departments' },
-    { title: t('salaryExpense') || 'مصروف الرواتب', value: `${fmt(d.hr?.total_salary_expense)} ${cur}`, icon: Wallet, color: 'amber', sub: t('monthly') || 'شهري', path: '/payroll' },
-    { title: t('todayAbsent') || 'غائبون اليوم', value: d.hr?.today_absent ?? 0, icon: UserX, color: 'red', sub: `${t('totalEmployees')}: ${d.hr?.total_employees ?? 0}`, path: '/attendance' },
-    { title: t('payrollThisMonth') || 'رواتب الشهر', value: `${fmt(d.payroll?.total_paid_this_month)} ${cur}`, icon: CreditCard, color: 'teal', sub: `${d.payroll?.total_pending_records ?? 0} ${t('pending') || 'معلقة'}`, path: '/payroll' },
+    { title: t('totalEmployees'), value: d.hr?.total_employees ?? 0, icon: Users, color: 'blue', sub: `${t('active')}: ${d.hr?.active_employees ?? 0}`, path: '/employees' },
+    { title: t('activeEmployees'), value: d.hr?.active_employees ?? 0, icon: UserCog, color: 'green', sub: `${t('departments')}: ${d.hr?.total_departments ?? 0}`, path: '/employees' },
+    { title: t('departments'), value: d.hr?.total_departments ?? 0, icon: Building2, color: 'indigo', sub: t('totalDepartments'), path: '/departments' },
+    { title: t('salaryExpense'), value: `${fmt(d.hr?.total_salary_expense)} ${cur}`, icon: Wallet, color: 'amber', sub: t('monthly'), path: '/payroll' },
+    { title: t('todayAbsent'), value: d.hr?.today_absent ?? 0, icon: UserX, color: 'red', sub: `${t('totalEmployees')}: ${d.hr?.total_employees ?? 0}`, path: '/attendance' },
+    { title: t('payrollThisMonth'), value: `${fmt(d.payroll?.total_paid_this_month)} ${cur}`, icon: CreditCard, color: 'teal', sub: `${d.payroll?.total_pending_records ?? 0} ${t('pending')}`, path: '/payroll' },
   ];
 
   const quickActions = [
-    { title: t('employees') || 'الموظفين', icon: Users, path: '/employees' },
-    { title: t('attendance') || 'الحضور', icon: ClipboardList, path: '/attendance' },
-    { title: t('payroll') || 'الرواتب', icon: Wallet, path: '/payroll' },
-    { title: t('departments') || 'الأقسام', icon: Building2, path: '/departments' },
+    { title: t('employees'), icon: Users, path: '/employees' },
+    { title: t('attendance'), icon: ClipboardList, path: '/attendance' },
+    { title: t('payroll'), icon: Wallet, path: '/payroll' },
+    { title: t('departments'), icon: Building2, path: '/departments' },
   ];
 
   return (
@@ -257,7 +257,7 @@ export default function HRDashboard() {
         <div className="flex items-center gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
-              {t('hrDashboard') || 'لوحة تحكم الموارد البشرية'}
+              {t('hrDashboard')}
               {/* Live indicator */}
               <span className="relative flex items-center justify-center" title={`${t('liveStats')} - ${t('lastUpdated')}: ${formatLastUpdated()}`}>
                 <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-green-400 opacity-75 animate-ping" />
@@ -265,7 +265,7 @@ export default function HRDashboard() {
               </span>
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('hrOverview') || 'نظرة عامة على الموارد البشرية'}
+              {t('hrOverview')}
               <span className="mx-1.5 text-gray-300 dark:text-gray-600">•</span>
               <span className="text-xs">{t('lastUpdated')}: {formatLastUpdated()}</span>
             </p>
@@ -295,7 +295,7 @@ export default function HRDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
-            title: t('totalEmployees') || 'إجمالي الموظفين',
+            title: t('totalEmployees'),
             value: d.hr?.total_employees ?? 0,
             icon: Users,
             color: '#3b82f6',
@@ -304,7 +304,7 @@ export default function HRDashboard() {
             path: '/employees',
           },
           {
-            title: t('onLeaveToday') || 'في إجازة اليوم',
+            title: t('onLeaveToday'),
             value: d.hr?.on_leave_employees ?? 0,
             icon: Calendar,
             color: '#f59e0b',
@@ -313,7 +313,7 @@ export default function HRDashboard() {
             path: '/leaves',
           },
           {
-            title: t('pendingLeaves') || 'طلبات إجازة معلقة',
+            title: t('pendingLeaves'),
             value: d.hr?.pending_leaves ?? 0,
             icon: AlertTriangle,
             color: '#ef4444',
@@ -322,7 +322,7 @@ export default function HRDashboard() {
             path: '/leaves',
           },
           {
-            title: t('todayAttendance') || 'حضور اليوم',
+            title: t('todayAttendance'),
             value: d.hr?.today_attendance ?? 0,
             icon: UserCheck,
             color: '#10b981',
@@ -392,7 +392,7 @@ export default function HRDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Employee Distribution Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('employeeDistribution') || 'توزيع الموظفين حسب القسم'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('employeeDistribution')}</h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
               {departmentData.length > 0 ? (
@@ -416,7 +416,7 @@ export default function HRDashboard() {
 
         {/* Attendance Overview Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('attendanceOverview') || 'نظرة عامة على الحضور'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('attendanceOverview')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -457,7 +457,7 @@ export default function HRDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Payroll Summary Donut Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('payrollSummary') || 'ملخص الرواتب'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('payrollSummary')}</h3>
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-36 h-36 sm:w-44 sm:h-44 flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
@@ -495,7 +495,7 @@ export default function HRDashboard() {
 
         {/* Leave Status Bar Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('leaveStatus') || 'حالة الإجازات'}</h3>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">{t('leaveStatus')}</h3>
           <div className="h-52 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               {leaveStatusData.length > 0 ? (
@@ -521,10 +521,10 @@ export default function HRDashboard() {
       {/* ── Quick Summary Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
-          { label: t('salaryExpense') || 'مصروف الرواتب', value: d.hr?.total_salary_expense || 0, color: 'amber', icon: Wallet },
-          { label: t('activeLoans') || 'قروض نشطة', value: d.payroll?.active_loans || 0, color: 'red', icon: CreditCard },
-          { label: t('activeAdvances') || 'سلفيات نشطة', value: d.payroll?.active_advances || 0, color: 'orange', icon: DollarSign },
-          { label: t('pendingPayrollRecords') || 'سجلات رواتب معلقة', value: d.payroll?.total_pending_records || 0, color: 'blue', icon: ClipboardList },
+          { label: t('salaryExpense'), value: d.hr?.total_salary_expense || 0, color: 'amber', icon: Wallet },
+          { label: t('activeLoans'), value: d.payroll?.active_loans || 0, color: 'red', icon: CreditCard },
+          { label: t('activeAdvances'), value: d.payroll?.active_advances || 0, color: 'orange', icon: DollarSign },
+          { label: t('pendingPayrollRecords'), value: d.payroll?.total_pending_records || 0, color: 'blue', icon: ClipboardList },
         ].map((item, i) => {
           const colorClasses = {
             amber: 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300',
@@ -551,7 +551,7 @@ export default function HRDashboard() {
         {/* Pending Leave Requests */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('pendingLeaveRequests') || 'طلبات إجازة معلقة'}</h3>
+            <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{t('pendingLeaveRequests')}</h3>
             <span className="bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-medium px-2 py-0.5 rounded-full">
               {d.hr?.pending_leaves ?? 0}
             </span>
@@ -563,7 +563,7 @@ export default function HRDashboard() {
               </div>
               <div className="text-left">
                 <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{d.hr?.pending_leaves ?? 0}</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{t('pending') || 'معلقة'}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{t('pending')}</p>
               </div>
             </div>
             <div className="flex items-center justify-center gap-4 text-xs text-gray-500 dark:text-gray-400 mb-3">

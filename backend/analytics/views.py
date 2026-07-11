@@ -1,6 +1,7 @@
 import logging
 
-from rest_framework import viewsets, permissions, status, filters
+from rest_framework import viewsets, status, filters
+from core.decorators import PermissionRequiredMixin
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,33 +12,21 @@ from django.db.models.functions import TruncDate, TruncMonth, Coalesce
 from django.core.cache import cache
 
 from .models import (
-    ForecastResult, AnomalyRecord, CustomerSegment,
-    SupplierScore, ModelMetrics
+    ForecastResult, AnomalyRecord, CustomerSegment, SupplierScore, ModelMetrics
 )
 from .serializers import (
-    ForecastResultSerializer, AnomalyRecordSerializer,
-    AnomalyReviewSerializer, CustomerSegmentSerializer,
-    SupplierScoreSerializer, ModelMetricsSerializer
+    ForecastResultSerializer, AnomalyRecordSerializer, AnomalyReviewSerializer, CustomerSegmentSerializer, SupplierScoreSerializer, ModelMetricsSerializer
 )
 
 logger = logging.getLogger(__name__)
 
 
-class IsAdminOrReadOnly(permissions.BasePermission):
-    def has_permission(self, request, view):
-        if not (request.user and request.user.is_authenticated):
-            return False
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        return (
-            request.user.is_superuser or getattr(request.user, 'role', '') == 'admin'
-        )
-
-
-class SalesForecastViewSet(viewsets.ReadOnlyModelViewSet):
+class SalesForecastViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """Sales forecasting API"""
+
+    permission_module = 'analytics'
+    permission_action = 'view'
     serializer_class = ForecastResultSerializer
-    permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.OrderingFilter, filters.SearchFilter]
     ordering_fields = ['forecast_date', 'predicted_value']
     ordering = ['forecast_date']
@@ -46,11 +35,12 @@ class SalesForecastViewSet(viewsets.ReadOnlyModelViewSet):
         return ForecastResult.objects.filter(model_type='sales')
 
 
-class DemandForecastViewSet(viewsets.ReadOnlyModelViewSet):
+class DemandForecastViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """Product demand forecasting API"""
-    serializer_class = ForecastResultSerializer
-    permission_classes = [IsAdminOrReadOnly]
 
+    permission_module = 'analytics'
+    permission_action = 'view'
+    serializer_class = ForecastResultSerializer
     def get_queryset(self):
         qs = ForecastResult.objects.filter(model_type='demand')
         product_id = self.request.query_params.get('product_id')
@@ -59,19 +49,22 @@ class DemandForecastViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
 
-class CashflowForecastViewSet(viewsets.ReadOnlyModelViewSet):
+class CashflowForecastViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """Cash flow forecasting API"""
-    serializer_class = ForecastResultSerializer
-    permission_classes = [IsAdminOrReadOnly]
 
+    permission_module = 'analytics'
+    permission_action = 'view'
+    serializer_class = ForecastResultSerializer
     def get_queryset(self):
         return ForecastResult.objects.filter(model_type='cashflow')
 
 
-class AnomalyViewSet(viewsets.ModelViewSet):
+class AnomalyViewSet(PermissionRequiredMixin, viewsets.ModelViewSet):
     """Anomaly detection API"""
+
+    permission_module = 'analytics'
+    permission_action = {'get': 'view', 'post': 'create', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = AnomalyRecord.objects.all()
-    permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.OrderingFilter, filters.SearchFilter]
     ordering_fields = ['detected_at', 'severity', 'anomaly_score']
     ordering = ['-detected_at']
@@ -101,9 +94,7 @@ class AnomalyViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(anomaly, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save(
-            reviewed_by=request.user,
-            reviewed_at=timezone.now(),
-            is_reviewed=True
+            reviewed_by=request.user, reviewed_at=timezone.now(), is_reviewed=True
         )
         return Response(AnomalyRecordSerializer(anomaly).data)
 
@@ -120,17 +111,17 @@ class AnomalyViewSet(viewsets.ModelViewSet):
             'anomaly_type'
         ).annotate(count=Count('id'))
         return Response({
-            'total_unreviewed': total_unreviewed,
-            'unreviewed_by_severity': list(stats),
-            'total_by_type': list(total_by_type)
+            'total_unreviewed': total_unreviewed, 'unreviewed_by_severity': list(stats), 'total_by_type': list(total_by_type)
         })
 
 
-class CustomerSegmentViewSet(viewsets.ReadOnlyModelViewSet):
+class CustomerSegmentViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """Customer segmentation API"""
+
+    permission_module = 'analytics'
+    permission_action = 'view'
     queryset = CustomerSegment.objects.select_related('customer').all()
     serializer_class = CustomerSegmentSerializer
-    permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.OrderingFilter, filters.SearchFilter]
     search_fields = ['customer__name']
     ordering_fields = ['rfm_total', 'total_spent', 'order_count', 'segment_name']
@@ -139,54 +130,54 @@ class CustomerSegmentViewSet(viewsets.ReadOnlyModelViewSet):
     def summary(self, request):
         """Get segment distribution summary"""
         summary = CustomerSegment.objects.values('segment_name').annotate(
-            count=Count('id'),
-            total_revenue=Coalesce(Sum('total_spent'), 0),
-            avg_rfm=Avg('rfm_total')
+            count=Count('id'), total_revenue=Coalesce(Sum('total_spent'), 0), avg_rfm=Avg('rfm_total')
         ).order_by('-total_revenue')
         return Response(list(summary))
 
 
-class SupplierScoreViewSet(viewsets.ReadOnlyModelViewSet):
+class SupplierScoreViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """Supplier scoring API"""
+
+    permission_module = 'analytics'
+    permission_action = 'view'
     queryset = SupplierScore.objects.select_related('supplier').all()
     serializer_class = SupplierScoreSerializer
-    permission_classes = [IsAdminOrReadOnly]
     ordering_fields = ['overall_score', 'delivery_score', 'quality_score']
     ordering = ['-overall_score']
 
 
-class ModelMetricsViewSet(viewsets.ReadOnlyModelViewSet):
+class ModelMetricsViewSet(PermissionRequiredMixin, viewsets.ReadOnlyModelViewSet):
     """ML model performance metrics API"""
+
+    permission_module = 'analytics'
+    permission_action = 'view'
     queryset = ModelMetrics.objects.filter(is_active=True)
     serializer_class = ModelMetricsSerializer
-    permission_classes = [permissions.IsAdminUser]
     filter_backends = [filters.OrderingFilter]
     ordering = ['-trained_at']
 
 
-class InvoiceRiskView(APIView):
+class InvoiceRiskView(PermissionRequiredMixin, APIView):
     """Run invoice payment risk classification (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
-
+    permission_module = 'analytics'
+    permission_action = 'create'
     def post(self, request):
         from .services.classification.invoice_risk import run_invoice_risk_classification
         try:
             results = run_invoice_risk_classification()
             return Response(results)
         except Exception as e:
-            logger.error('Invoice risk classification failed: %s', e)
+            logger.error('Invoice risk classification failed: %s', e, exc_info=True)
             return Response(
-                {'error': 'فشل تصنيف مخاطر الفواتير: {}'.format(str(e))},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+                {'error': 'حدث خطأ في الخادم'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR, )
 
 
-class RunForecastView(APIView):
+class RunForecastView(PermissionRequiredMixin, APIView):
     """Manually trigger forecasting models (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
-
+    permission_module = 'analytics'
+    permission_action = 'create'
     def post(self, request):
         from .tasks import run_daily_forecast
         # Try Celery with short timeout to avoid 20s hang when Redis is down
@@ -200,33 +191,25 @@ class RunForecastView(APIView):
             if result == 0:
                 async_result = run_daily_forecast.delay()
                 return Response({
-                    'message': 'تم تشغيل نماذج التنبؤ بنجاح',
-                    'task_id': async_result.id,
-                    'status': 'pending',
-                })
-        except Exception:
-            pass
+                    'message': 'تم تشغيل نماذج التنبؤ بنجاح', 'task_id': async_result.id, 'status': 'pending', })
+        except Exception as e:
+            logger.warning("Redis not available for forecast task, falling back to sync: %s", e, exc_info=True)
         # Fallback: run synchronously
         try:
             results = run_daily_forecast()
             return Response({
-                'message': 'تم تشغيل نماذج التنبؤ بنجاح (متزامن)',
-                'results': results,
-                'status': 'completed',
-            })
+                'message': 'تم تشغيل نماذج التنبؤ بنجاح (متزامن)', 'results': results, 'status': 'completed', })
         except Exception as e:
-            logger.error('Failed to run forecast: %s', e)
+            logger.error('Failed to run forecast: %s', e, exc_info=True)
             return Response(
-                {'error': 'فشل تشغيل التنبؤ: {}'.format(str(e))},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+                {'error': 'حدث خطأ في الخادم'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR, )
 
 
-class RunAnomalyDetectionView(APIView):
+class RunAnomalyDetectionView(PermissionRequiredMixin, APIView):
     """Manually trigger anomaly detection (admin only)."""
 
-    permission_classes = [permissions.IsAdminUser]
-
+    permission_module = 'analytics'
+    permission_action = 'create'
     def post(self, request):
         from .tasks import run_daily_anomaly_detection
         # Try Celery with short timeout to avoid 20s hang when Redis is down
@@ -240,23 +223,15 @@ class RunAnomalyDetectionView(APIView):
             if result == 0:
                 async_result = run_daily_anomaly_detection.delay()
                 return Response({
-                    'message': 'تم تشغيل كشف الشذوذ بنجاح',
-                    'task_id': async_result.id,
-                    'status': 'pending',
-                })
-        except Exception:
-            pass
+                    'message': 'تم تشغيل كشف الشذوذ بنجاح', 'task_id': async_result.id, 'status': 'pending', })
+        except Exception as e:
+            logger.warning("Redis not available for anomaly detection task, falling back to sync: %s", e, exc_info=True)
         # Fallback: run synchronously
         try:
             results = run_daily_anomaly_detection()
             return Response({
-                'message': 'تم تشغيل كشف الشذوذ بنجاح (متزامن)',
-                'results': results,
-                'status': 'completed',
-            })
+                'message': 'تم تشغيل كشف الشذوذ بنجاح (متزامن)', 'results': results, 'status': 'completed', })
         except Exception as e:
-            logger.error('Failed to run anomaly detection: %s', e)
+            logger.error('Failed to run anomaly detection: %s', e, exc_info=True)
             return Response(
-                {'error': 'فشل تشغيل كشف الشذوذ: {}'.format(str(e))},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+                {'error': 'حدث خطأ في الخادم'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR, )

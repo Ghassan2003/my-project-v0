@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim()) {
-      toast.error(locale === 'ar' ? 'البريد الإلكتروني مطلوب' : 'Email is required');
+      toast.error(t('emailRequired'));
       return;
     }
 
@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
     try {
       const response = await forgotPasswordAPI.request(email);
       setSent(true);
-      if (response.data._dev_code) setDevCode(response.data._dev_code);
+      if (import.meta.env.DEV && response.data._dev_code) setDevCode(response.data._dev_code);
       toast.success(t('forgotPasswordSent'));
     } catch (error) {
       const msg = error.response?.data?.email?.[0] || error.response?.data?.error || t('error');
@@ -79,8 +79,8 @@ export default function ForgotPasswordPage() {
             </p>
             <p className="font-semibold mb-6 text-lg" style={{ color: '#FF7A18' }} dir="ltr">{email}</p>
 
-            {/* Dev code */}
-            {devCode && (
+            {/* Dev code - development only */}
+            {import.meta.env.DEV && devCode && (
               <div className="mb-6 p-4 rounded-xl border" style={{
                 background: isDark ? 'rgba(120,53,15,0.15)' : 'rgba(255,251,235,0.8)',
                 borderColor: isDark ? 'rgba(146,64,14,0.3)' : 'rgba(251,191,36,0.3)',
@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
 
             <div className="space-y-3">
               <button
-                onClick={() => navigate('/reset-password', { state: { email, devCode } })}
+                onClick={() => navigate('/reset-password', { state: { email, ...(import.meta.env.DEV && devCode ? { devCode } : {}) } })}
                 className="w-full text-white font-semibold py-3.5 rounded-xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2"
                 style={{
                   background: 'linear-gradient(135deg, #FF7A18, #FFB84D)',
@@ -174,7 +174,7 @@ export default function ForgotPasswordPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={locale === 'ar' ? 'أدخل بريدك الإلكتروني' : 'Enter your email address'}
+                  placeholder={t('enterEmailAddress')}
                   className="w-full pe-4 ps-11 py-3.5 bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 outline-none transition-all duration-200"
                   onFocus={(e) => { e.target.style.borderColor = '#FF6600'; e.target.style.boxShadow = '0 0 0 3px rgba(255,102,0,0.1)'; }}
                   onBlur={(e) => { e.target.style.borderColor = ''; e.target.style.boxShadow = 'none'; }}

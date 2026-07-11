@@ -67,15 +67,15 @@ const sortOptions = [
 ];
 
 // ── Helper: time ago ──────────────────────────────────────────────────
-function timeAgo(dateStr, locale) {
+function timeAgo(dateStr, locale, t) {
   try {
     const now = new Date();
     const date = new Date(dateStr);
     const seconds = Math.floor((now - date) / 1000);
-    if (seconds < 60) return locale === 'ar' ? 'الآن' : 'Just now';
-    if (seconds < 3600) return `${Math.floor(seconds / 60)} ${locale === 'ar' ? 'دقيقة' : 'min'}`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)} ${locale === 'ar' ? 'ساعة' : 'hr'}`;
-    if (seconds < 604800) return `${Math.floor(seconds / 86400)} ${locale === 'ar' ? 'يوم' : 'days'}`;
+    if (seconds < 60) return t('notif_now');
+    if (seconds < 3600) return `${Math.floor(seconds / 60)} ${t('notif_minute')}`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)} ${t('notif_hour')}`;
+    if (seconds < 604800) return `${Math.floor(seconds / 86400)} ${t('notif_day')}`;
     return date.toLocaleDateString(locale === 'ar' ? 'ar-SA' : 'en-US');
   } catch {
     return dateStr || '';
@@ -233,9 +233,9 @@ export default function NotificationsPage() {
       await notificationsAPI.markAllRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
       await fetchStats();
-      toast.success(locale === 'ar' ? 'تم تحديد الكل كمقروء' : 'All marked as read');
+      toast.success(t('notif_markAllReadOk'));
     } catch {
-      toast.error(locale === 'ar' ? 'فشل تحديث الإشعارات' : 'Failed to update notifications');
+      toast.error(t('notif_failedUpdate'));
     }
   };
 
@@ -245,7 +245,7 @@ export default function NotificationsPage() {
       await notificationsAPI.markRead(notif.id);
       setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n)));
       await fetchStats();
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   const handleDelete = async (id) => {
@@ -257,7 +257,7 @@ export default function NotificationsPage() {
       await fetchStats();
       toast.success(t('notificationDeleted'));
     } catch {
-      toast.error(locale === 'ar' ? 'فشل حذف الإشعار' : 'Failed to delete notification');
+      toast.error(t('notif_failedDelete'));
     }
     setActionLoading(false);
     setShowDeleteConfirm(false);
@@ -273,7 +273,7 @@ export default function NotificationsPage() {
       await fetchStats();
       toast.success(t('notificationsDeleted'));
     } catch {
-      toast.error(locale === 'ar' ? 'فشل حذف الإشعارات' : 'Failed to delete notifications');
+      toast.error(t('notif_failedBulkDelete'));
     }
     setActionLoading(false);
     setShowBulkDeleteConfirm(false);
@@ -290,7 +290,7 @@ export default function NotificationsPage() {
     setNotifications((prev) => prev.map((n) => (selectedIds.has(n.id) ? { ...n, is_read: true } : n)));
     setSelectedIds(new Set());
     await fetchStats();
-    toast.success(locale === 'ar' ? 'تم تحديد المحدد كمقروء' : 'Selected marked as read');
+    toast.success(t('notif_selectedMarkRead'));
   };
 
   const toggleSelect = (id) => {
@@ -313,7 +313,7 @@ export default function NotificationsPage() {
   // ── Admin: Send notification ───────────────────────────────────────
   const handleAdminSend = async () => {
     if (!adminForm.title.trim() || !adminForm.message.trim()) {
-      toast.error(locale === 'ar' ? 'العنوان والرسالة مطلوبان' : 'Title and message are required');
+      toast.error(t('notif_titleMsgRequired'));
       return;
     }
     setActionLoading(true);
@@ -342,7 +342,7 @@ export default function NotificationsPage() {
       await fetchNotifications();
       await fetchStats();
     } catch {
-      toast.error(locale === 'ar' ? 'فشل إرسال الإشعار' : 'Failed to send notification');
+      toast.error(t('notif_failedSend'));
     }
     setActionLoading(false);
   };
@@ -352,12 +352,12 @@ export default function NotificationsPage() {
     setActionLoading(true);
     try {
       await notificationsAPI.cleanup(cleanupDays);
-      toast.success(locale === 'ar' ? 'تم تنظيف الإشعارات القديمة' : 'Old notifications cleaned up');
+      toast.success(t('notif_cleanupSuccess'));
       setShowCleanupModal(false);
       await fetchNotifications();
       await fetchStats();
     } catch {
-      toast.error(locale === 'ar' ? 'فشل تنظيف الإشعارات' : 'Failed to clean up notifications');
+      toast.error(t('notif_failedCleanup'));
     }
     setActionLoading(false);
   };
@@ -443,7 +443,7 @@ export default function NotificationsPage() {
               className="flex items-center gap-1 text-xs text-red-500 hover:text-red-600 transition-colors mr-auto"
             >
               <X className="w-3 h-3" />
-              {locale === 'ar' ? 'مسح الفلاتر' : 'Clear filters'}
+              {t('notif_clearFilters')}
             </button>
           )}
         </div>
@@ -509,7 +509,7 @@ export default function NotificationsPage() {
       {selectedIds.size > 0 && (
         <div className="bg-riadah-50 dark:bg-riadah-900/20 rounded-xl border border-riadah-200 dark:border-riadah-800 p-3 flex flex-wrap items-center gap-3 animate-fade-in">
           <span className="text-sm font-medium text-riadah-700 dark:text-accent-300">
-            {selectedIds.size} {locale === 'ar' ? 'إشعار محدد' : 'selected'}
+            {selectedIds.size} {t('notif_selected')}
           </span>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -546,14 +546,14 @@ export default function NotificationsPage() {
         <EmptyState
           icon={BellOff}
           title={t('noNotifications')}
-          description={locale === 'ar' ? 'لا توجد إشعارات لعرضها' : 'No notifications to display'}
+          description={t('notif_noNotifDisplay')}
           action={
             hasFilters ? (
               <button
                 onClick={clearFilters}
                 className="px-4 py-2 rounded-xl text-sm font-medium text-white bg-riadah-500 hover:bg-riadah-600 transition-colors"
               >
-                {locale === 'ar' ? 'مسح الفلاتر' : 'Clear Filters'}
+                {t('notif_clearFilters')}
               </button>
             ) : null
           }
@@ -616,7 +616,7 @@ export default function NotificationsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className={`text-sm font-semibold truncate ${!notif.is_read ? 'text-gray-900 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
-                        {notif.title || (locale === 'ar' ? 'إشعار' : 'Notification')}
+                        {notif.title || t('notif_notification')}
                       </h3>
                       {!notif.is_read && (
                         <span className={`w-2 h-2 rounded-full ${colors.dot} flex-shrink-0`} />
@@ -633,7 +633,7 @@ export default function NotificationsPage() {
                     <div className="flex items-center gap-2 mt-2">
                       <Clock className="w-3 h-3 text-gray-400" />
                       <span className="text-xs text-gray-400">
-                        {timeAgo(notif.created_at, locale)}
+                        {timeAgo(notif.created_at, locale, t)}
                       </span>
                       {notif.sender_name && (
                         <span className="text-xs text-gray-400">
@@ -678,7 +678,7 @@ export default function NotificationsPage() {
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 mt-2 text-xs text-accent-500 dark:text-accent-400 hover:text-accent-600 dark:hover:text-accent-300 transition-colors"
                         >
-                          {locale === 'ar' ? 'فتح الرابط' : 'Open link'}
+                          {t('notif_openLink')}
                           <span className="text-xs">↗</span>
                         </a>
                       )}
@@ -708,7 +708,7 @@ export default function NotificationsPage() {
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget.id)}
         title={t('deleteNotification')}
-        message={locale === 'ar' ? 'هل أنت متأكد من حذف هذا الإشعار؟' : 'Are you sure you want to delete this notification?'}
+        message={t('notif_confirmDeleteSingle')}
         type="danger"
         loading={actionLoading}
       />
@@ -754,7 +754,7 @@ export default function NotificationsPage() {
           {/* Recipient type */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              {locale === 'ar' ? 'المستلم' : 'Recipient'}
+              {t('notif_recipient')}
             </label>
             <div className="flex items-center gap-4">
               {[
@@ -781,14 +781,14 @@ export default function NotificationsPage() {
           {adminForm.recipient_type === 'user' && (
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                {locale === 'ar' ? 'معرف المستخدم' : 'User ID'}
+                {t('notif_userId')}
               </label>
               <input
                 type="number"
                 value={adminForm.recipient_id}
                 onChange={(e) => setAdminForm({ ...adminForm, recipient_id: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg text-sm border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none transition-colors"
-                placeholder={locale === 'ar' ? 'أدخل معرف المستخدم' : 'Enter user ID'}
+                placeholder={t('notif_enterUserId')}
               />
             </div>
           )}
@@ -797,7 +797,7 @@ export default function NotificationsPage() {
               value={adminForm.recipient_role}
               onChange={(v) => setAdminForm({ ...adminForm, recipient_role: v })}
               options={['admin', 'warehouse', 'sales', 'accountant', 'hr', 'purchasing', 'project_manager']}
-              label={locale === 'ar' ? 'الدور' : 'Role'}
+              label={t('notif_role')}
             />
           )}
 
@@ -811,7 +811,7 @@ export default function NotificationsPage() {
               value={adminForm.title}
               onChange={(e) => setAdminForm({ ...adminForm, title: e.target.value })}
               className="w-full px-3 py-2 rounded-lg text-sm border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none transition-colors"
-              placeholder={locale === 'ar' ? 'عنوان الإشعار' : 'Notification title'}
+              placeholder={t('notif_notifTitle')}
             />
           </div>
 
@@ -825,7 +825,7 @@ export default function NotificationsPage() {
               onChange={(e) => setAdminForm({ ...adminForm, message: e.target.value })}
               rows={4}
               className="w-full px-3 py-2 rounded-lg text-sm border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none transition-colors resize-none"
-              placeholder={locale === 'ar' ? 'نص الإشعار...' : 'Notification message...'}
+              placeholder={t('notif_notifMessage')}
             />
           </div>
 
@@ -848,7 +848,7 @@ export default function NotificationsPage() {
           {/* Link (optional) */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              {locale === 'ar' ? 'رابط (اختياري)' : 'Link (optional)'}
+              {t('notif_linkOptional')}
             </label>
             <input
               type="url"

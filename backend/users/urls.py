@@ -4,10 +4,12 @@ Includes: Auth, 2FA, Permissions, Password Policy.
 """
 
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
+from rest_framework.throttling import ScopedRateThrottle
 
 from .views import (
     LoginView,
+    ThrottledTokenRefreshView,
+    LogoutView,
     TwoFactorLoginView,
     RegisterView,
     UserProfileView,
@@ -51,9 +53,10 @@ from .views import (
 
 urlpatterns = [
     # Authentication endpoints
-    path('login/', LoginView.as_view(), name='login'),
+    path('login/', LoginView.as_view(throttle_classes=[ScopedRateThrottle]), name='login'),
     path('login/2fa/', TwoFactorLoginView.as_view(), name='login-2fa'),
-    path('refresh/', TokenRefreshView.as_view(), name='token-refresh'),
+    path('refresh/', ThrottledTokenRefreshView.as_view(throttle_classes=[ScopedRateThrottle]), name='token-refresh'),
+    path('logout/', LogoutView.as_view(), name='logout'),
     path('register/', RegisterView.as_view(), name='register'),
 
     # Profile endpoints

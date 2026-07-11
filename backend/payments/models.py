@@ -3,7 +3,8 @@ Payment Models for ERP System.
 Manages Payment Accounts, Financial Transactions, Cheques, and Reconciliations.
 """
 
-from django.db import models
+from django.db import models, transaction as db_transaction, IntegrityError
+from django.db.models import F
 from django.utils import timezone
 
 
@@ -89,8 +90,26 @@ class PaymentAccount(models.Model):
 
     def save(self, *args, **kwargs):
         if self.is_default:
-            PaymentAccount.objects.filter(is_default=True).update(is_default=False)
-        super().save(*args, **kwargs)
+            from django.db import transaction
+            with transaction.atomic():
+                PaymentAccount.objects.select_for_update().filter(is_default=True).update(is_default=False)
+                super().save(*args, **kwargs)
+        else:
+            # Check if we ARE the current default being unset — promote next
+            if self.pk:
+                current = PaymentAccount.objects.filter(pk=self.pk, is_default=True).first()
+                if current:
+                    from django.db import transaction
+                    with transaction.atomic():
+                        next_default = PaymentAccount.objects.select_for_update().filter(
+                            is_active=True
+                        ).exclude(pk=self.pk).order_by('created_at').first()
+                        if next_default:
+                            next_default.is_default = True
+                            next_default.save(update_fields=['is_default'])
+                        super().save(*args, **kwargs)
+                        return
+            super().save(*args, **kwargs)
 
 
 # =============================================
@@ -250,11 +269,15 @@ class FinancialTransaction(models.Model):
         return f'{self.transaction_number} - {self.get_transaction_type_display()} - {self.amount}'
 
     def generate_transaction_number(self):
-        """Generate a unique transaction number: TRX-YYYYMMDD-XXXX."""
+        """Generate a unique transaction number: TRX-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
         last_trx = FinancialTransaction.objects.filter(
             transaction_number__startswith=f'TRX-{today}'
-        ).order_by('-transaction_number').first()
+        ).select_for_update().order_by('-transaction_number').first()
 
         if last_trx:
             try:
@@ -267,9 +290,67 @@ class FinancialTransaction(models.Model):
         return f'TRX-{today}-{seq:04d}'
 
     def save(self, *args, **kwargs):
+        is_new = self._state.adding
+        old_amount = None
+        old_account_id = None
+        if not is_new:
+            try:
+                old = FinancialTransaction.objects.select_for_update().get(pk=self.pk)
+                old_amount = old.amount
+                old_account_id = old.account_id
+            except FinancialTransaction.DoesNotExist:
+                pass
+
         if not self.transaction_number:
-            self.transaction_number = self.generate_transaction_number()
-        super().save(*args, **kwargs)
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.transaction_number = self.generate_transaction_number()
+                        super().save(*args, **kwargs)
+                        self._update_account_balance()
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique FinancialTransaction number after 5 attempts")
+
+        # Existing transaction — update balance delta
+        with db_transaction.atomic():
+            if old_amount is not None and old_account_id is not None and self.account_id:
+                from payments.models import PaymentAccount
+                if old_account_id == self.account_id:
+                    # Same account: apply the difference
+                    delta = self.amount - old_amount
+                    if delta != 0:
+                        PaymentAccount.objects.select_for_update().filter(
+                            pk=self.account_id
+                        ).update(current_balance=F('current_balance') + delta)
+                else:
+                    # Different account: reverse old, apply new
+                    if old_amount:
+                        PaymentAccount.objects.select_for_update().filter(
+                            pk=old_account_id
+                        ).update(current_balance=F('current_balance') - old_amount)
+                    self._update_account_balance()
+            super().save(*args, **kwargs)
+
+    def _update_account_balance(self):
+        """Update the linked PaymentAccount balance using F() for atomicity.
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()``.
+        Uses ``select_for_update`` on the account row to prevent concurrent
+        balance modifications from racing.
+        """
+        if not self.account_id:
+            return
+        if self.transaction_type == 'receipt':
+            PaymentAccount.objects.select_for_update().filter(
+                pk=self.account_id
+            ).update(current_balance=F('current_balance') + self.amount)
+        elif self.transaction_type == 'payment':
+            PaymentAccount.objects.select_for_update().filter(
+                pk=self.account_id
+            ).update(current_balance=F('current_balance') - self.amount)
+        # 'transfer' is handled by the transfer view separately
 
 
 # =============================================
@@ -464,11 +545,15 @@ class Reconciliation(models.Model):
         return f'{self.reconciliation_number} - {self.account.account_name}'
 
     def generate_reconciliation_number(self):
-        """Generate a unique reconciliation number: REC-YYYYMMDD-XXXX."""
+        """Generate a unique reconciliation number: REC-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``db_transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
         today = timezone.now().strftime('%Y%m%d')
         last_rec = Reconciliation.objects.filter(
             reconciliation_number__startswith=f'REC-{today}'
-        ).order_by('-reconciliation_number').first()
+        ).select_for_update().order_by('-reconciliation_number').first()
 
         if last_rec:
             try:
@@ -482,10 +567,20 @@ class Reconciliation(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.reconciliation_number:
-            self.reconciliation_number = self.generate_reconciliation_number()
-        if self.system_balance == self.actual_balance:
-            self.status = 'reconciled'
-        elif self.status == 'reconciled' and self.system_balance != self.actual_balance:
+            for attempt in range(5):
+                try:
+                    with db_transaction.atomic():
+                        self.reconciliation_number = self.generate_reconciliation_number()
+                        # Only auto-set status on initial creation
+                        if self.status == 'draft' and self.system_balance == self.actual_balance:
+                            self.status = 'reconciled'
+                        super().save(*args, **kwargs)
+                    return
+                except IntegrityError:
+                    continue
+            raise RuntimeError("Could not generate unique Reconciliation number after 5 attempts")
+        # On subsequent saves, only update from reconciled→discrepancy, never the reverse
+        if self.status == 'reconciled' and self.system_balance != self.actual_balance:
             self.status = 'discrepancy'
         super().save(*args, **kwargs)
 

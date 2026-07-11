@@ -6,54 +6,14 @@ Includes installment tracking, auto-calculated deductions, and overtime rate com
 
 from decimal import Decimal
 
-from django.db import models
+from django.db import models, transaction
+from django.db.utils import IntegrityError
 from django.utils import timezone
 
 
 # =============================================
 # Helper Functions
 # =============================================
-
-def generate_loan_number():
-    """Generate a unique loan number: LOAN-YYYYMMDD-XXXX."""
-    today = timezone.now().strftime('%Y%m%d')
-    prefix = f'LOAN-{today}-'
-
-    from hr.models import Loan
-    last_loan = Loan.objects.filter(
-        loan_number__startswith=prefix,
-    ).order_by('-loan_number').first()
-
-    if last_loan:
-        try:
-            seq = int(last_loan.loan_number.split('-')[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    else:
-        seq = 1
-
-    return f'{prefix}{seq:04d}'
-
-
-def generate_advance_number():
-    """Generate a unique salary advance number: ADV-YYYYMMDD-XXXX."""
-    today = timezone.now().strftime('%Y%m%d')
-    prefix = f'ADV-{today}-'
-
-    from hr.models import SalaryAdvance
-    last_advance = SalaryAdvance.objects.filter(
-        advance_number__startswith=prefix,
-    ).order_by('-advance_number').first()
-
-    if last_advance:
-        try:
-            seq = int(last_advance.advance_number.split('-')[-1]) + 1
-        except (ValueError, IndexError):
-            seq = 1
-    else:
-        seq = 1
-
-    return f'{prefix}{seq:04d}'
 
 
 def calculate_monthly_installment(amount, months, interest_rate):
@@ -264,9 +224,40 @@ class Loan(models.Model):
     def __str__(self):
         return f'{self.loan_number} - {self.employee.full_name} - {self.amount} ريال ({self.get_status_display()})'
 
+    def generate_loan_number(self):
+        """Generate a unique loan number: LOAN-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'LOAN-{today}-'
+        # Lock the last row for today to serialize concurrent number generation
+        last_loan = Loan.objects.filter(
+            loan_number__startswith=prefix,
+        ).select_for_update().order_by('-loan_number').first()
+
+        if last_loan:
+            try:
+                seq = int(last_loan.loan_number.split('-')[-1]) + 1
+            except (ValueError, IndexError):
+                seq = 1
+        else:
+            seq = 1
+
+        return f'{prefix}{seq:04d}'
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.loan_number:
-            self.loan_number = generate_loan_number()
+            for attempt in range(5):
+                try:
+                    self.loan_number = self.generate_loan_number()
+                    break
+                except IntegrityError:
+                    continue
+            else:
+                raise RuntimeError('Could not generate unique Loan number after 5 attempts')
 
         # Auto-calculate monthly installment
         if self.amount and self.repayment_period_months:
@@ -285,6 +276,9 @@ class Loan(models.Model):
     @property
     def total_paid(self):
         """Calculate total amount paid through installment payments."""
+        annotated = getattr(self, '_annotated_total_paid', None)
+        if annotated is not None:
+            return annotated
         return self.payments.filter(status='paid').aggregate(
             total=models.Sum('paid_amount'),
         )['total'] or Decimal('0')
@@ -300,11 +294,17 @@ class Loan(models.Model):
     @property
     def installments_paid_count(self):
         """Count of fully paid installments."""
+        annotated = getattr(self, '_annotated_installments_paid_count', None)
+        if annotated is not None:
+            return annotated
         return self.payments.filter(status='paid').count()
 
     @property
     def installments_overdue_count(self):
         """Count of overdue installments."""
+        annotated = getattr(self, '_annotated_installments_overdue_count', None)
+        if annotated is not None:
+            return annotated
         return self.payments.filter(status='overdue').count()
 
 
@@ -547,9 +547,40 @@ class SalaryAdvance(models.Model):
     def __str__(self):
         return f'{self.advance_number} - {self.employee.full_name} - {self.amount} ريال ({self.get_status_display()})'
 
+    def generate_advance_number(self):
+        """Generate a unique salary advance number: ADV-YYYYMMDD-XXXX.
+
+        IMPORTANT: Must be called inside ``transaction.atomic()`` so that
+        the ``select_for_update`` row lock is effective.
+        """
+        today = timezone.now().strftime('%Y%m%d')
+        prefix = f'ADV-{today}-'
+        # Lock the last row for today to serialize concurrent number generation
+        last_advance = SalaryAdvance.objects.filter(
+            advance_number__startswith=prefix,
+        ).select_for_update().order_by('-advance_number').first()
+
+        if last_advance:
+            try:
+                seq = int(last_advance.advance_number.split('-')[-1]) + 1
+            except (ValueError, IndexError):
+                seq = 1
+        else:
+            seq = 1
+
+        return f'{prefix}{seq:04d}'
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if not self.advance_number:
-            self.advance_number = generate_advance_number()
+            for attempt in range(5):
+                try:
+                    self.advance_number = self.generate_advance_number()
+                    break
+                except IntegrityError:
+                    continue
+            else:
+                raise RuntimeError('Could not generate unique SalaryAdvance number after 5 attempts')
 
         # Auto-calculate monthly deduction
         if self.amount and self.repayment_months and self.repayment_months > 0:
@@ -560,11 +591,12 @@ class SalaryAdvance(models.Model):
         if self.total_remaining < 0:
             self.total_remaining = Decimal('0')
 
-        # Auto-update status based on deduction progress
-        if self.total_deducted >= self.amount and self.amount > 0:
-            self.status = 'fully_deducted'
-        elif self.total_deducted > 0:
-            self.status = 'partially_deducted'
+        # Auto-update status based on deduction progress (only from draft/pending states)
+        if self.status in ('pending', 'draft', 'approved'):
+            if self.total_deducted >= self.amount and self.amount > 0:
+                self.status = 'fully_deducted'
+            elif self.total_deducted > 0:
+                self.status = 'partially_deducted'
 
         super().save(*args, **kwargs)
 

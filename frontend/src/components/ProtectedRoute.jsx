@@ -1,36 +1,32 @@
 /**
- * مكون حماية المسارات - يتحقق من المصادقة والدور والصلاحيات.
- * إذا لم يكن المستخدم مصرحاً له، يعرض صفحة "وصول مرفوض" بدل التوجيه الصامت.
- * يدعم:
- * - التحقق من المصادقة (isAuthenticated)
- * - التحقق من الدور (roles)
- * - التحقق من الصلاحية التفصيلية (permission)
+ * ProtectedRoute — Frontend route guard.
+ * 
+ * ⚠️ IMPORTANT: These guards are for UX only. The backend MUST enforce
+ * all authorization checks independently. Never rely solely on frontend
+ * route protection for security.
+ * 
+ * Supports:
+ * - Authentication check (isAuthenticated)
+ * - Role check (roles)
+ * - Detailed permission check (permission)
  */
 
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
+import { ROLE_HOME_MAP } from '../constants/roles';
 import LoadingSpinner from './LoadingSpinner';
 import { ShieldX, Home, ArrowRight } from 'lucide-react';
 
-// خريطة الصفحات الرئيسية لكل دور
-const ROLE_HOME_MAP = {
-  admin: '/dashboard',
-  sales: '/orders',
-  accountant: '/accounts',
-  hr: '/employees',
-  purchasing: '/purchases',
-  project_manager: '/projects',
-};
-
-// تسميات الأدوار بالعربية
+// تسميات الأدوار (مفاتيح ترجمة)
 const ROLE_LABELS = {
-  admin: 'مدير النظام',
-  sales: 'موظف المبيعات',
-  accountant: 'المحاسب',
-  hr: 'موظف الموارد البشرية',
-  purchasing: 'موظف المشتريات',
-  project_manager: 'مدير المشاريع',
+  admin: 'protect_role_admin',
+  sales: 'protect_role_sales',
+  accountant: 'protect_role_accountant',
+  hr: 'protect_role_hr',
+  purchasing: 'protect_role_purchasing',
+  project_manager: 'protect_role_project_manager',
+  warehouse: 'protect_role_warehouse',
 };
 
 export default function ProtectedRoute({ children, roles = [], permission = null }) {
@@ -78,7 +74,7 @@ export default function ProtectedRoute({ children, roles = [], permission = null
  */
 function AccessDeniedInline({ userRole, homePath, requiredPermission }) {
   const navigate = useNavigate();
-  const { locale } = useI18n();
+  const { t } = useI18n();
 
   return (
     <div className="min-h-[60vh] flex items-center justify-center p-4">
@@ -89,25 +85,23 @@ function AccessDeniedInline({ userRole, homePath, requiredPermission }) {
         </div>
 
         <h2 className="text-2xl font-bold text-gray-800 dark:text-white mb-2">
-          {locale === 'ar' ? 'غير مصرح بالوصول' : 'Access Denied'}
+          {t('protect_accessDenied')}
         </h2>
         <p className="text-gray-500 dark:text-gray-400 mb-6">
-          {locale === 'ar'
-            ? 'ليس لديك صلاحية للوصول إلى هذه الصفحة'
-            : 'You do not have permission to access this page'}
+          {t('protect_noPermission')}
         </p>
 
         {/* معلومات الدور */}
         <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 mb-6 border border-gray-100 dark:border-gray-700">
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            {locale === 'ar' ? 'دورك الحالي:' : 'Your role:'}{' '}
+            {t('protect_yourRole')}{' '}
             <span className="font-semibold text-gray-800 dark:text-white">
-              {ROLE_LABELS[userRole] || userRole}
+              {t(ROLE_LABELS[userRole]) || userRole}
             </span>
           </p>
           {requiredPermission && (
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              {locale === 'ar' ? 'الصلاحية المطلوبة:' : 'Required permission:'}{' '}
+              {t('protect_requiredPermission')}{' '}
               <span className="font-mono bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-2 py-0.5 rounded text-xs">
                 {requiredPermission}
               </span>
@@ -118,9 +112,7 @@ function AccessDeniedInline({ userRole, homePath, requiredPermission }) {
         {/* نصيحة */}
         <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl mb-6">
           <p className="text-sm text-amber-700 dark:text-amber-400">
-            {locale === 'ar'
-              ? 'إذا كنت تعتقد أن هذا خطأ، تواصل مع مدير النظام لطلب الصلاحية المناسبة.'
-              : 'If you believe this is an error, contact your system administrator.'}
+            {t('protect_contactAdmin')}
           </p>
         </div>
 
@@ -131,14 +123,14 @@ function AccessDeniedInline({ userRole, homePath, requiredPermission }) {
             className="flex items-center gap-2 bg-accent-500 hover:bg-accent-600 dark:hover:bg-accent-700 text-white font-medium py-2.5 px-5 rounded-xl transition-colors shadow-lg shadow-accent-500/20"
           >
             <Home className="w-4 h-4" />
-            {locale === 'ar' ? 'الواجهة الرئيسية' : 'Go Home'}
+            {t('protect_goHome')}
           </button>
           <button
             onClick={() => navigate(-1)}
             className="flex items-center gap-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-medium py-2.5 px-5 rounded-xl transition-colors"
           >
             <ArrowRight className="w-4 h-4" />
-            {locale === 'ar' ? 'رجوع' : 'Back'}
+            {t('protect_back')}
           </button>
         </div>
       </div>

@@ -103,10 +103,10 @@ export default function BackupPage() {
   };
 
   const statusLabels = {
-    completed: t('completed') || 'completed',
-    failed: t('failed') || 'failed',
-    restoring: t('restoring') || 'restoring',
-    pending: t('pending') || 'pending',
+    completed: t('completed'),
+    failed: t('failed'),
+    restoring: t('restoring'),
+    pending: t('backup_pending'),
   };
 
   const typeLabels = {

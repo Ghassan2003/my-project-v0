@@ -4,11 +4,14 @@ Views لنظام تعليمات الفيديو - Video Instructions System
 """
 
 from rest_framework import (
-    views, viewsets, generics, status, permissions,
+    views, viewsets, generics, status,
 )
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from django.db.models import Q, Count, Sum, Avg
+
+from core.decorators import PermissionRequiredMixin
+
+from django.db.models import Q, Count, Sum, Avg, F
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
 
@@ -30,26 +33,14 @@ from .serializers import (
 
 
 # ═══════════════════════════════════════════════════
-# Permissions
-# ═══════════════════════════════════════════════════
-
-class IsAdminOrReadOnly(permissions.BasePermission):
-    """المشرفون يمكنهم الكتابة، الباقي قراءة فقط"""
-
-    def has_permission(self, request, view):
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        return request.user and (request.user.is_superuser or getattr(request.user, 'role', '') == 'admin')
-
-
-# ═══════════════════════════════════════════════════
 # Video Categories Views
 # ═══════════════════════════════════════════════════
 
-class VideoCategoryViewSet(viewsets.ModelViewSet):
+class VideoCategoryViewSet(PermissionRequiredMixin, viewsets.ModelViewSet):
     """إدارة تصنيفات الفيديوهات"""
+    permission_module = 'videos'
+    permission_action = {'get': 'view', 'post': 'create', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
     queryset = VideoCategory.objects.filter(is_active=True)
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrReadOnly]
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -76,9 +67,10 @@ class VideoCategoryViewSet(viewsets.ModelViewSet):
 # Video Instructions Views
 # ═══════════════════════════════════════════════════
 
-class VideoInstructionViewSet(viewsets.ModelViewSet):
+class VideoInstructionViewSet(PermissionRequiredMixin, viewsets.ModelViewSet):
     """إدارة الفيديوهات التعليمية - CRUD كامل"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = {'get': 'view', 'post': 'create', 'put': 'edit', 'patch': 'edit', 'delete': 'delete'}
 
     def get_queryset(self):
         """تصفية الفيديوهات حسب التصنيف والبحث"""
@@ -122,8 +114,9 @@ class VideoInstructionViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, *args, **kwargs):
         """عرض تفاصيل الفيديو مع زيادة عداد المشاهدات"""
         instance = self.get_object()
-        instance.views_count += 1
-        instance.save(update_fields=['views_count'])
+        VideoInstruction.objects.filter(pk=instance.pk).update(views_count=F('views_count') + 1)
+        # Refresh from DB so response shows the incremented value
+        instance.refresh_from_db(fields=['views_count'])
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
@@ -134,8 +127,8 @@ class VideoInstructionViewSet(viewsets.ModelViewSet):
     def like(self, request, pk=None):
         """إعجاب بالفيديو"""
         video = self.get_object()
-        video.likes_count += 1
-        video.save(update_fields=['likes_count'])
+        updated = VideoInstruction.objects.filter(pk=video.pk).update(likes_count=F('likes_count') + 1)
+        video.likes_count += 1  # for the response
         return Response({'likes_count': video.likes_count})
 
     @action(detail=False, methods=['get'])
@@ -195,9 +188,10 @@ class VideoInstructionViewSet(viewsets.ModelViewSet):
 # Video Progress Views
 # ═══════════════════════════════════════════════════
 
-class VideoProgressView(views.APIView):
+class VideoProgressView(PermissionRequiredMixin, views.APIView):
     """تحديث واستعلام تقدم مشاهدة الفيديو"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     def get(self, request):
         """الحصول على تقدم المستخدم في جميع الفيديوهات"""
@@ -213,6 +207,13 @@ class VideoProgressView(views.APIView):
         video_id = request.data.get('video')
         watched_seconds = request.data.get('watched_seconds', 0)
         is_completed = request.data.get('is_completed', False)
+
+        # Validate types
+        try:
+            watched_seconds = int(watched_seconds)
+            video_id = int(video_id)
+        except (ValueError, TypeError, AttributeError):
+            return Response({'error': 'بيانات غير صحيحة'}, status=400)
 
         if not video_id:
             return Response(
@@ -248,9 +249,10 @@ class VideoProgressView(views.APIView):
         return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
-class VideoProgressDetailView(generics.RetrieveAPIView):
+class VideoProgressDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """الحصول على تقدم مشاهدة فيديو محدد"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = 'view'
     serializer_class = VideoProgressSerializer
 
     def get_object(self):
@@ -272,9 +274,10 @@ class VideoProgressDetailView(generics.RetrieveAPIView):
 # Video Comments Views
 # ═══════════════════════════════════════════════════
 
-class VideoCommentListCreateView(generics.ListCreateAPIView):
+class VideoCommentListCreateView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """عرض وإنشاء التعليقات على فيديو"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = {'get': 'view', 'post': 'create'}
     serializer_class = VideoCommentSerializer
 
     def get_queryset(self):
@@ -286,34 +289,34 @@ class VideoCommentListCreateView(generics.ListCreateAPIView):
         serializer.save(user=self.request.user, video_id=self.kwargs['video_id'])
 
 
-class VideoCommentDetailView(generics.RetrieveAPIView):
+class VideoCommentDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """عرض تفاصيل تعليق محدد"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = 'view'
     serializer_class = VideoCommentSerializer
 
     def get_queryset(self):
         return VideoComment.objects.select_related('user')
 
 
-class VideoCommentUpdateView(generics.UpdateAPIView):
+class VideoCommentUpdateView(PermissionRequiredMixin, generics.UpdateAPIView):
     """تحديث تعليق (المالك أو المشرف)"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = 'edit'
     serializer_class = VideoCommentSerializer
-
-    def get_queryset(self):
-        return VideoComment.objects.select_related('user')
 
     def get_object(self):
-        comment = VideoComment.objects.get(pk=self.kwargs['pk'])
+        comment = VideoComment.objects.select_related('user').get(pk=self.kwargs['pk'])
         if comment.user != self.request.user and self.request.user.role != 'admin':
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('غير مصرح بتعديل هذا التعليق')
         return comment
 
 
-class VideoCommentDeleteView(generics.DestroyAPIView):
+class VideoCommentDeleteView(PermissionRequiredMixin, generics.DestroyAPIView):
     """حذف تعليق (المالك أو المشرف)"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = 'delete'
 
     def get_object(self):
         comment = VideoComment.objects.get(pk=self.kwargs['pk'])
@@ -327,9 +330,10 @@ class VideoCommentDeleteView(generics.DestroyAPIView):
 # Video Search View
 # ═══════════════════════════════════════════════════
 
-class VideoSearchView(views.APIView):
+class VideoSearchView(PermissionRequiredMixin, views.APIView):
     """بحث شامل في الفيديوهات"""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_module = 'videos'
+    permission_action = 'view'
 
     def get(self, request):
         query = request.query_params.get('q', '')

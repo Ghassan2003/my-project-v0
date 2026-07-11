@@ -89,7 +89,7 @@ export default function FounderDashboardPage() {
     [locale],
   );
 
-  const cur = t('currency') || 'ر.س';
+  const cur = t('currency');
 
   /* ── جلب بيانات لوحة التحكم ── */
   const fetchDashboard = useCallback(async (showRefresh = false) => {
@@ -99,7 +99,7 @@ export default function FounderDashboardPage() {
       const res = await startupFinanceAPI.getDashboard();
       setData(res.data);
     } catch {
-      toast.error(t('loadFailed') || 'فشل تحميل البيانات');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -113,7 +113,7 @@ export default function FounderDashboardPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading') || 'جاري التحميل...'}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('loading')}</p>
       </div>
     );
   }
@@ -128,9 +128,9 @@ export default function FounderDashboardPage() {
   };
 
   const getRunwayLabel = (months) => {
-    if (months > 6) return t('runwayHealthy') || 'مشاركة صحية';
-    if (months > 3) return t('runwayWarning') || 'تنبيه: مشاركة محدودة';
-    return t('runwayCritical') || 'حرج: أقل من 3 أشهر';
+    if (months > 6) return t('runwayHealthy');
+    if (months > 3) return t('runwayWarning');
+    return t('runwayCritical');
   };
 
   /* ── بيانات الرسوم البيانية ── */
@@ -138,7 +138,7 @@ export default function FounderDashboardPage() {
     const entries = d.burn_rate_trend || d.monthly_burn_rate || [];
     if (entries.length > 0) {
       return entries.map(m => ({
-        name: m.month?.slice(5) || m.name || '',
+        name: m.month?.slice(5) || m.name,
         [t('burnRate')]: m.amount || m.burn_rate || m.total || 0,
       }));
     }
@@ -150,7 +150,7 @@ export default function FounderDashboardPage() {
     const entries = d.revenue_vs_expenses || d.monthly_revenue_expenses || [];
     if (entries.length > 0) {
       return entries.map(m => ({
-        name: m.month?.slice(5) || m.name || '',
+        name: m.month?.slice(5) || m.name,
         [t('revenue')]: m.revenue || m.income || 0,
         [t('expenses')]: m.expenses || m.total_expenses || 0,
       }));
@@ -162,7 +162,7 @@ export default function FounderDashboardPage() {
     const entries = d.mrr_trend || d.monthly_mrr || [];
     if (entries.length > 0) {
       return entries.map(m => ({
-        name: m.month?.slice(5) || m.name || '',
+        name: m.month?.slice(5) || m.name,
         [t('mrr')]: m.mrr || m.amount || 0,
         [t('activeSubscribers')]: m.subscribers || m.active_subscribers || 0,
       }));
@@ -189,14 +189,14 @@ export default function FounderDashboardPage() {
 
   const kpiCards = [
     {
-      title: t('burnRate') || 'معدل الحرق',
+      title: t('burnRate'),
       value: `${fmt(d.monthly_burn_rate || d.burn_rate || 0)} ${cur}`,
       icon: Flame,
-      trend: d.burn_rate_trend_direction || 'neutral',
+      trend: d.burn_rate_trend_direction,
       color: 'red',
     },
     {
-      title: t('runwayMonths') || 'أشهر المشاركة',
+      title: t('runwayMonths'),
       value: `${fmt(runwayMonths)}`,
       icon: Clock,
       trend: runwayMonths > 6 ? 'up' : runwayMonths > 3 ? 'neutral' : 'down',
@@ -205,31 +205,31 @@ export default function FounderDashboardPage() {
       subtitleColor: runwayColor,
     },
     {
-      title: t('mrr') || 'الإيرادات المتكررة الشهرية',
+      title: t('mrr'),
       value: `${fmt(d.mrr || d.monthly_recurring_revenue || 0)} ${cur}`,
       icon: Wallet,
-      trend: d.mrr_trend_direction || 'neutral',
+      trend: d.mrr_trend_direction,
       color: 'green',
     },
     {
-      title: t('arr') || 'الإيرادات السنوية المتكررة',
+      title: t('arr'),
       value: `${fmt(d.arr || d.annual_recurring_revenue || 0)} ${cur}`,
       icon: TrendingUp,
       trend: 'neutral',
       color: 'blue',
     },
     {
-      title: t('totalFunding') || 'إجمالي التمويل',
+      title: t('totalFunding'),
       value: `${fmt(d.total_funding_raised || d.total_funding || 0)} ${cur}`,
       icon: Rocket,
       trend: 'neutral',
       color: 'purple',
     },
     {
-      title: t('activeSubscribers') || 'المشتركون النشطون',
+      title: t('activeSubscribers'),
       value: `${fmt(d.active_subscribers || d.subscribers || 0)}`,
       icon: Users,
-      trend: d.subscribers_trend_direction || 'neutral',
+      trend: d.subscribers_trend_direction,
       color: 'cyan',
     },
   ];
@@ -254,31 +254,31 @@ export default function FounderDashboardPage() {
   /* ── المقياس الجدولي ── */
   const keyMetrics = [
     {
-      label: t('cac') || 'تكلفة الاكتساب',
+      label: t('cac'),
       value: d.cac || d.customer_acquisition_cost || 0,
       format: 'currency',
       color: COLORS.blue,
     },
     {
-      label: t('ltv') || 'قيمة العميل مدى الحياة',
+      label: t('ltv'),
       value: d.ltv || d.lifetime_value || 0,
       format: 'currency',
       color: COLORS.green,
     },
     {
-      label: t('churnRate') || 'معدل فقد العملاء',
+      label: t('churnRate'),
       value: d.churn_rate || 0,
       format: 'percent',
       color: COLORS.red,
     },
     {
-      label: t('ltvCacRatio') || 'نسبة LTV/CAC',
+      label: t('ltvCacRatio'),
       value: d.ltv_cac_ratio || d.ltv_to_cac || 0,
       format: 'ratio',
       color: COLORS.purple,
     },
     {
-      label: t('grossMargin') || 'هامش الربح الإجمالي',
+      label: t('grossMargin'),
       value: d.gross_margin || 0,
       format: 'percent',
       color: COLORS.emerald,
@@ -295,10 +295,10 @@ export default function FounderDashboardPage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2.5">
               <Rocket className="w-6 h-6 text-accent-500" />
-              {t('founderDashboard') || 'لوحة تحكم المؤسسين'}
+              {t('founderDashboard')}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('startupFinance') || 'تمويل الشركات الناشئة'}
+              {t('startupFinance')}
             </p>
           </div>
         </div>
@@ -308,7 +308,7 @@ export default function FounderDashboardPage() {
           className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all disabled:opacity-50 text-sm"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          {t('refresh') || 'تحديث'}
+          {t('refresh')}
         </button>
       </div>
 
@@ -341,7 +341,7 @@ export default function FounderDashboardPage() {
               </p>
               {/* تسمية فرعية (للمشاركة) */}
               {card.subtitle && (
-                <span className={`inline-block mt-1 text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-full font-medium ${card.subtitleColor?.badge || ''}`}>
+                <span className={`inline-block mt-1 text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-full font-medium ${card.subtitleColor?.badge}`}>
                   {card.subtitle}
                 </span>
               )}
@@ -358,7 +358,7 @@ export default function FounderDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
             <Flame className="w-4 h-4 text-red-500" />
-            {t('burnRateTrend') || 'اتجاه معدل الحرق'}
+            {t('burnRateTrend')}
           </h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -398,7 +398,7 @@ export default function FounderDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
             <DollarSign className="w-4 h-4 text-blue-500" />
-            {t('revenueVsExpenses') || 'الإيرادات مقابل المصروفات'}
+            {t('revenueVsExpenses')}
           </h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -451,7 +451,7 @@ export default function FounderDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-green-500" />
-            {t('mrrTrend') || 'اتجاه الإيرادات المتكررة'}
+            {t('mrrTrend')}
           </h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -503,7 +503,7 @@ export default function FounderDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
             <Target className="w-4 h-4 text-purple-500" />
-            {t('fundingRounds') || 'جولات التمويل'}
+            {t('fundingRounds')}
           </h3>
           <div className="h-56 sm:h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -541,7 +541,7 @@ export default function FounderDashboardPage() {
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex items-center gap-2">
             <Rocket className="w-4 h-4 text-purple-500" />
             <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">
-              {t('fundingRounds') || 'جولات التمويل'}
+              {t('fundingRounds')}
             </h3>
           </div>
           {fundingRoundsTable.length > 0 ? (
@@ -550,16 +550,16 @@ export default function FounderDashboardPage() {
                 <thead>
                   <tr className="border-b border-gray-100 dark:border-gray-700">
                     <th className={`text-xs font-semibold text-gray-500 dark:text-gray-400 px-4 py-2.5 text-start`}>
-                      {t('name') || 'الاسم'}
+                      {t('name')}
                     </th>
                     <th className={`text-xs font-semibold text-gray-500 dark:text-gray-400 px-4 py-2.5 text-start`}>
-                      {t('type') || 'النوع'}
+                      {t('type')}
                     </th>
                     <th className={`text-xs font-semibold text-gray-500 dark:text-gray-400 px-4 py-2.5 text-end`}>
-                      {t('amount') || 'المبلغ'}
+                      {t('amount')}
                     </th>
                     <th className={`text-xs font-semibold text-gray-500 dark:text-gray-400 px-4 py-2.5 text-start`}>
-                      {t('date') || 'التاريخ'}
+                      {t('date')}
                     </th>
                   </tr>
                 </thead>
@@ -567,18 +567,18 @@ export default function FounderDashboardPage() {
                   {fundingRoundsTable.slice(0, 5).map((round, i) => (
                     <tr key={round.id || i} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                       <td className="px-4 py-2.5 text-gray-800 dark:text-gray-200 font-medium">
-                        {round.round_name || round.name || '—'}
+                        {round.round_name || round.name}
                       </td>
                       <td className="px-4 py-2.5">
                         <span className="text-xs px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
-                          {round.round_type || round.type || '—'}
+                          {round.round_type || round.type}
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-gray-900 dark:text-gray-100 font-bold text-end" dir="ltr">
                         {fmt(round.amount || round.raised || 0)} {cur}
                       </td>
                       <td className="px-4 py-2.5 text-gray-500 dark:text-gray-400 text-xs">
-                        {round.date || round.created_at || '—'}
+                        {round.date || round.created_at}
                       </td>
                     </tr>
                   ))}
@@ -597,7 +597,7 @@ export default function FounderDashboardPage() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-5">
           <h3 className="font-semibold text-gray-800 dark:text-gray-200 text-sm mb-4 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-500" />
-            {t('customerMetrics') || 'مقاييس العملاء'}
+            {t('customerMetrics')}
           </h3>
           <div className="space-y-3">
             {keyMetrics.map((metric, i) => (
@@ -624,7 +624,7 @@ export default function FounderDashboardPage() {
           <div className="mt-5 pt-4 border-t border-gray-100 dark:border-gray-700">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                {t('ltvCacRatio') || 'نسبة LTV/CAC'}
+                {t('ltvCacRatio')}
               </span>
               <span className={`text-xs font-bold ${
                 (d.ltv_cac_ratio || d.ltv_to_cac || 0) >= 3
@@ -650,7 +650,7 @@ export default function FounderDashboardPage() {
             </div>
             <div className="flex justify-between mt-1">
               <span className="text-[9px] text-gray-400">1x</span>
-              <span className="text-[9px] text-gray-400">3x (مثالي)</span>
+              <span className="text-[9px] text-gray-400">3x ({t('fdash_ideal')})</span>
               <span className="text-[9px] text-gray-400">5x</span>
             </div>
           </div>
@@ -659,7 +659,7 @@ export default function FounderDashboardPage() {
           <div className="mt-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                {t('churnRate') || 'معدل فقد العملاء'}
+                {t('churnRate')}
               </span>
               <span className={`text-xs font-bold ${
                 (d.churn_rate || 0) <= 3
@@ -685,7 +685,7 @@ export default function FounderDashboardPage() {
             </div>
             <div className="flex justify-between mt-1">
               <span className="text-[9px] text-gray-400">0%</span>
-              <span className="text-[9px] text-gray-400">5% (جيد)</span>
+              <span className="text-[9px] text-gray-400">5% ({t('fdash_good')})</span>
               <span className="text-[9px] text-gray-400">10%+</span>
             </div>
           </div>
@@ -697,12 +697,12 @@ export default function FounderDashboardPage() {
           ══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-800 rounded-xl p-3 sm:p-4 shadow-sm border border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2 text-xs text-gray-400 dark:text-gray-500">
         <div className="flex items-center gap-3">
-          <span>{t('erpSystem') || 'RIADAH'} v5.0</span>
-          <span>{t('startupFinance') || 'تمويل الشركات الناشئة'}</span>
+          <span>{t('erpSystem')} v5.0</span>
+          <span>{t('startupFinance')}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-          <span className="text-green-600 dark:text-green-400">{t('systemOnline') || 'النظام يعمل'}</span>
+          <span className="text-green-600 dark:text-green-400">{t('systemOnline')}</span>
         </div>
       </div>
     </div>

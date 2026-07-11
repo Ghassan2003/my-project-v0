@@ -50,7 +50,7 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      const result = await login(formData.username, formData.password);
+      const result = await login(formData.username, formData.password, rememberMe);
       if (result.requires_2fa) {
         toast.success(t('enter2FACode'));
       } else {
@@ -359,7 +359,8 @@ export default function LoginPage() {
             </Link>
           </p>
 
-          {/* Demo credentials box (collapsible) - subtle, rounded */}
+          {/* Demo credentials box (collapsible) - development only */}
+          {import.meta.env.DEV && (
           <div className="mt-6 rounded-2xl overflow-hidden border border-gray-100 dark:border-gray-700">
             <button
               type="button"
@@ -395,6 +396,7 @@ export default function LoginPage() {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </AuthLayout>

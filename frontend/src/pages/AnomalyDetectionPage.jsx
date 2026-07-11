@@ -16,15 +16,15 @@ import {
 } from 'lucide-react';
 
 /* ── Mock Data ── */
-const generateMockAnomalies = () => [
-  { id: 1, date: '2024-12-15', type: 'sales_spike', description: 'زيادة غير معتادة في المبيعات - 340% فوق المتوسط', amount: 185000, severity: 'critical', status: 'unreviewed', notes: '' },
-  { id: 2, date: '2024-12-14', type: 'price_anomaly', description: 'تغير سعر مفاجئ في منتج حديد التسليح', amount: 42000, severity: 'high', status: 'unreviewed', notes: '' },
-  { id: 3, date: '2024-12-13', type: 'duplicate_order', description: 'طلب مكرر محتمل من نفس العميل', amount: 28500, severity: 'high', status: 'unreviewed', notes: '' },
-  { id: 5, date: '2024-12-11', type: 'payment_delay', description: 'تأخير غير معتاد في سداد فاتورة عميل VIP', amount: 95000, severity: 'critical', status: 'reviewed', notes: 'تم التواصل مع العميل - سيتم السداد خلال 3 أيام' },
-  { id: 6, date: '2024-12-10', type: 'sales_drop', description: 'انخفاض حاد في مبيعات فرع جدة', amount: 67000, severity: 'high', status: 'unreviewed', notes: '' },
-  { id: 7, date: '2024-12-09', type: 'expense_spike', description: 'مصروفات تشغيلية أعلى من المتوسط 200%', amount: 34000, severity: 'medium', status: 'reviewed', notes: 'صيانة طارئة للمكيفات' },
-  { id: 8, date: '2024-12-08', type: 'return_anomaly', description: 'ارتفاع غير معتاد في مرتجعات منتج معين', amount: 12300, severity: 'medium', status: 'unreviewed', notes: '' },
-  { id: 9, date: '2024-12-07', type: 'customer_behavior', description: 'نمط شراء غير عادي من عميل جديد', amount: 78000, severity: 'low', status: 'reviewed', notes: 'عميل حكومي - مشروع جديد' },
+const generateMockAnomalies = (t) => [
+  { id: 1, date: '2024-12-15', type: 'sales_spike', description: t('anomaly_mockDesc1'), amount: 185000, severity: 'critical', status: 'unreviewed', notes: '' },
+  { id: 2, date: '2024-12-14', type: 'price_anomaly', description: t('anomaly_mockDesc2'), amount: 42000, severity: 'high', status: 'unreviewed', notes: '' },
+  { id: 3, date: '2024-12-13', type: 'duplicate_order', description: t('anomaly_mockDesc3'), amount: 28500, severity: 'high', status: 'unreviewed', notes: '' },
+  { id: 5, date: '2024-12-11', type: 'payment_delay', description: t('anomaly_mockDesc4'), amount: 95000, severity: 'critical', status: 'reviewed', notes: t('anomaly_mockNote1') },
+  { id: 6, date: '2024-12-10', type: 'sales_drop', description: t('anomaly_mockDesc5'), amount: 67000, severity: 'high', status: 'unreviewed', notes: '' },
+  { id: 7, date: '2024-12-09', type: 'expense_spike', description: t('anomaly_mockDesc6'), amount: 34000, severity: 'medium', status: 'reviewed', notes: t('anomaly_mockNote2') },
+  { id: 8, date: '2024-12-08', type: 'return_anomaly', description: t('anomaly_mockDesc7'), amount: 12300, severity: 'medium', status: 'unreviewed', notes: '' },
+  { id: 9, date: '2024-12-07', type: 'customer_behavior', description: t('anomaly_mockDesc8'), amount: 78000, severity: 'low', status: 'reviewed', notes: t('anomaly_mockNote3') },
 ];
 
 const generateMockStats = () => ({
@@ -40,10 +40,10 @@ const generateMockStats = () => ({
 /* ── Severity Badge ── */
 function SeverityBadge({ severity, t }) {
   const config = {
-    critical: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: t('critical') || 'حرج', icon: AlertOctagon },
-    high: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: t('high') || 'عالي', icon: AlertTriangle },
-    medium: { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', label: t('medium') || 'متوسط', icon: ShieldAlert },
-    low: { bg: 'bg-accent-50 dark:bg-accent-900/30', text: 'text-accent-700 dark:text-accent-400', label: t('low') || 'منخفض', icon: AlertTriangle },
+    critical: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: t('anomaly_critical'), icon: AlertOctagon },
+    high: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: t('anomaly_high'), icon: AlertTriangle },
+    medium: { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', label: t('anomaly_medium'), icon: ShieldAlert },
+    low: { bg: 'bg-accent-50 dark:bg-accent-900/30', text: 'text-accent-700 dark:text-accent-400', label: t('anomaly_low'), icon: AlertTriangle },
   };
   const c = config[severity] || config.low;
   const Icon = c.icon;
@@ -61,14 +61,14 @@ function StatusBadge({ status, t }) {
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">
         <CheckCircle className="w-3 h-3" />
-        {t('reviewed') || 'تمت المراجعة'}
+        {t('anomaly_reviewed')}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
       <Clock className="w-3 h-3" />
-      {t('pendingReview') || 'بانتظار المراجعة'}
+      {t('anomaly_pendingReview')}
     </span>
   );
 }
@@ -76,14 +76,14 @@ function StatusBadge({ status, t }) {
 /* ── Anomaly Type Label ── */
 function getTypeLabel(type, t) {
   const labels = {
-    sales_spike: t('salesSpike') || 'طفرة مبيعات',
-    price_anomaly: t('priceAnomaly') || 'شذوذ في الأسعار',
-    duplicate_order: t('duplicateOrder') || 'طلب مكرر',
-    payment_delay: t('paymentDelay') || 'تأخير في السداد',
-    sales_drop: t('salesDrop') || 'انخفاض في المبيعات',
-    expense_spike: t('expenseSpike') || 'طفرة في المصروفات',
-    return_anomaly: t('returnAnomaly') || 'شذوذ في المرتجعات',
-    customer_behavior: t('customerBehavior') || 'سلوك عميل غير عادي',
+    sales_spike: t('salesSpike'),
+    price_anomaly: t('priceAnomaly'),
+    duplicate_order: t('duplicateOrder'),
+    payment_delay: t('paymentDelay'),
+    sales_drop: t('salesDrop'),
+    expense_spike: t('expenseSpike'),
+    return_anomaly: t('returnAnomaly'),
+    customer_behavior: t('customerBehavior'),
   };
   return labels[type] || type;
 }
@@ -111,7 +111,7 @@ export default function AnomalyDetectionPage() {
   const [sortBy, setSortBy] = useState('date');
   const [sortDir, setSortDir] = useState('desc');
 
-  const cur = t('currency') || 'ر.س';
+  const cur = t('currency');
 
   const formatCurrency = useCallback((val) => {
     const num = typeof val === 'number' ? val : Number(val) || 0;
@@ -124,7 +124,7 @@ export default function AnomalyDetectionPage() {
     else setLoading(true);
     setError(null);
 
-    const mockAnomalies = generateMockAnomalies();
+    const mockAnomalies = generateMockAnomalies(t);
     const mockStats = generateMockStats();
 
     try {
@@ -154,7 +154,7 @@ export default function AnomalyDetectionPage() {
   /* ── Review anomaly ── */
   const handleReview = useCallback(async (id) => {
     if (!reviewNotes.trim()) {
-      toast.error(t('reviewNotesRequired') || 'يرجى إدخال ملاحظات المراجعة');
+      toast.error(t('reviewNotesRequired'));
       return;
     }
     setSubmitting(true);
@@ -164,13 +164,13 @@ export default function AnomalyDetectionPage() {
       setStats(prev => prev ? { ...prev, unreviewed: Math.max(0, prev.unreviewed - 1) } : prev);
       setReviewingId(null);
       setReviewNotes('');
-      toast.success(t('reviewSaved') || 'تم حفظ المراجعة بنجاح');
+      toast.success(t('reviewSaved'));
     } catch {
       // Fallback: update locally
       setAnomalies(prev => prev.map(a => a.id === id ? { ...a, status: 'reviewed', notes: reviewNotes } : a));
       setReviewingId(null);
       setReviewNotes('');
-      toast.success(t('reviewSaved') || 'تم حفظ المراجعة بنجاح');
+      toast.success(t('reviewSaved'));
     } finally {
       setSubmitting(false);
     }
@@ -258,10 +258,10 @@ export default function AnomalyDetectionPage() {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
-              {t('anomalyDetection') || 'اكتشاف الشذوذ'}
+              {t('anomalyDetection')}
             </h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {t('anomalyDesc') || 'مراقبة تلقائية للأنشطة غير المعتادة باستخدام الذكاء الاصطناعي'}
+              {t('anomalyDesc')}
             </p>
           </div>
         </div>
@@ -269,7 +269,7 @@ export default function AnomalyDetectionPage() {
           <button onClick={() => fetchData(true)} disabled={refreshing}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-600 hover:bg-riadah-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            {t('refresh') || 'تحديث'}
+            {t('refresh')}
           </button>
         </div>
       </div>
@@ -278,7 +278,7 @@ export default function AnomalyDetectionPage() {
       {error && !loading && (
         <div className="flex items-center gap-2 px-4 py-2.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-700 dark:text-amber-300">
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span>{t('usingCachedData') || 'يتم عرض بيانات مخزنة مؤقتاً – الخادم غير متاح'}</span>
+          <span>{t('usingCachedData')}</span>
         </div>
       )}
 
@@ -291,7 +291,7 @@ export default function AnomalyDetectionPage() {
               <ShieldAlert className="w-5 h-5 text-white" />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('totalAnomalies') || 'إجمالي الشذوذ'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('totalAnomalies')}</p>
           <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{s.total ?? 0}</p>
         </div>
 
@@ -303,11 +303,11 @@ export default function AnomalyDetectionPage() {
             </div>
             {s.unreviewed > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 animate-pulse">
-                {t('needsAttention') || 'يحتاج اهتمام'}
+                {t('needsAttention')}
               </span>
             )}
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unreviewed') || 'بانتظار المراجعة'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('unreviewed')}</p>
           <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">{s.unreviewed ?? 0}</p>
         </div>
 
@@ -318,7 +318,7 @@ export default function AnomalyDetectionPage() {
               <AlertOctagon className="w-5 h-5 text-white" />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('criticalAnomalies') || 'حرج'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('criticalAnomalies')}</p>
           <p className="text-2xl font-bold text-red-600 dark:text-red-400">{s.critical ?? 0}</p>
         </div>
 
@@ -329,7 +329,7 @@ export default function AnomalyDetectionPage() {
               <AlertTriangle className="w-5 h-5 text-white" />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('highAnomalies') || 'عالي'}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('highAnomalies')}</p>
           <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">{s.high ?? 0}</p>
         </div>
       </div>
@@ -339,36 +339,36 @@ export default function AnomalyDetectionPage() {
         <div className="flex flex-wrap items-end gap-3">
           {/* Search */}
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('search') || 'بحث'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('search')}</label>
             <div className="relative">
               <Search className="absolute top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" style={{ [isRTL ? 'right' : 'left']: '12px' }} />
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('searchAnomalies') || 'البحث في الشذوذ...'}
+                placeholder={t('searchAnomalies')}
                 className={`w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none ${isRTL ? 'pr-10' : 'pl-10'}`} />
             </div>
           </div>
 
           {/* Severity Filter */}
           <div className="min-w-[140px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('severity') || 'الشدة'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('severity')}</label>
             <select value={filterSeverity} onChange={(e) => setFilterSeverity(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none">
-              <option value="all">{t('all') || 'الكل'}</option>
-              <option value="critical">{t('critical') || 'حرج'}</option>
-              <option value="high">{t('high') || 'عالي'}</option>
-              <option value="medium">{t('medium') || 'متوسط'}</option>
-              <option value="low">{t('low') || 'منخفض'}</option>
+              <option value="all">{t('all')}</option>
+              <option value="critical">{t('anomaly_critical')}</option>
+              <option value="high">{t('anomaly_high')}</option>
+              <option value="medium">{t('anomaly_medium')}</option>
+              <option value="low">{t('anomaly_low')}</option>
             </select>
           </div>
 
           {/* Status Filter */}
           <div className="min-w-[140px]">
-            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('status') || 'الحالة'}</label>
+            <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('status')}</label>
             <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none">
-              <option value="all">{t('all') || 'الكل'}</option>
-              <option value="reviewed">{t('reviewed') || 'تمت المراجعة'}</option>
-              <option value="unreviewed">{t('pendingReview') || 'بانتظار المراجعة'}</option>
+              <option value="all">{t('all')}</option>
+              <option value="reviewed">{t('anomaly_reviewed')}</option>
+              <option value="unreviewed">{t('anomaly_pendingReview')}</option>
             </select>
           </div>
 
@@ -377,7 +377,7 @@ export default function AnomalyDetectionPage() {
             <button onClick={() => { setSearchQuery(''); setFilterSeverity('all'); setFilterStatus('all'); }}
               className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
               <X className="w-3 h-3" />
-              {t('clearFilters') || 'مسح الفلاتر'}
+              {t('clearFilters')}
             </button>
           )}
         </div>
@@ -387,7 +387,7 @@ export default function AnomalyDetectionPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/80 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-            {t('anomalyLog') || 'سجل الشذوذ'}
+            {t('anomalyLog')}
             <span className="text-xs font-normal text-gray-500 dark:text-gray-400 mr-2">({filteredAnomalies.length})</span>
           </h3>
         </div>
@@ -398,31 +398,31 @@ export default function AnomalyDetectionPage() {
               <tr className="text-gray-600 dark:text-gray-300">
                 <th className="px-4 py-3 text-right font-medium">
                   <button onClick={() => toggleSort('date')} className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">
-                    {t('date') || 'التاريخ'}
+                    {t('date')}
                     <ArrowUpDown className="w-3 h-3 opacity-50" />
                   </button>
                 </th>
                 <th className="px-4 py-3 text-right font-medium">
                   <button onClick={() => toggleSort('type')} className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">
-                    {t('type') || 'النوع'}
+                    {t('type')}
                     <ArrowUpDown className="w-3 h-3 opacity-50" />
                   </button>
                 </th>
-                <th className="px-4 py-3 text-right font-medium">{t('description') || 'الوصف'}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('description')}</th>
                 <th className="px-4 py-3 text-right font-medium">
                   <button onClick={() => toggleSort('amount')} className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">
-                    {t('amount') || 'المبلغ'}
+                    {t('amount')}
                     <ArrowUpDown className="w-3 h-3 opacity-50" />
                   </button>
                 </th>
                 <th className="px-4 py-3 text-right font-medium">
                   <button onClick={() => toggleSort('severity')} className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">
-                    {t('severity') || 'الشدة'}
+                    {t('severity')}
                     <ArrowUpDown className="w-3 h-3 opacity-50" />
                   </button>
                 </th>
-                <th className="px-4 py-3 text-right font-medium">{t('status') || 'الحالة'}</th>
-                <th className="px-4 py-3 text-right font-medium">{t('actions') || 'إجراءات'}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
@@ -430,7 +430,7 @@ export default function AnomalyDetectionPage() {
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-gray-400 dark:text-gray-500">
                     <ShieldAlert className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                    <p>{t('noAnomalies') || 'لا توجد شذوذ مطابق للفلاتر'}</p>
+                    <p>{t('noAnomalies')}</p>
                   </td>
                 </tr>
               ) : (
@@ -457,13 +457,13 @@ export default function AnomalyDetectionPage() {
                             <button onClick={() => { setReviewingId(anomaly.id); setReviewNotes(''); }}
                               className="flex items-center gap-1 px-3 py-1.5 bg-riadah-600 hover:bg-riadah-700 text-white rounded-lg text-xs font-medium transition-colors">
                               <MessageSquare className="w-3 h-3" />
-                              {t('review') || 'مراجعة'}
+                              {t('anomaly_review')}
                             </button>
                           ) : (
                             <button onClick={() => { setReviewingId(anomaly.id); setReviewNotes(anomaly.notes || ''); }}
                               className="flex items-center gap-1 px-3 py-1.5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-xs font-medium transition-colors">
                               <Eye className="w-3 h-3" />
-                              {t('view') || 'عرض'}
+                              {t('view')}
                             </button>
                           )}
                         </div>
@@ -478,27 +478,27 @@ export default function AnomalyDetectionPage() {
                             <div className="flex items-center gap-2">
                               <MessageSquare className="w-4 h-4 text-riadah-500" />
                               <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                                {anomaly.status === 'reviewed' ? (t('reviewNotes') || 'ملاحظات المراجعة') : (t('addReviewNotes') || 'أضف ملاحظات المراجعة')}
+                                {anomaly.status === 'reviewed' ? t('reviewNotes') : t('addReviewNotes')}
                               </h4>
                             </div>
                             <textarea
                               value={reviewNotes}
                               onChange={(e) => setReviewNotes(e.target.value)}
                               rows={3}
-                              placeholder={t('enterReviewNotes') || 'أدخل ملاحظاتك هنا...'}
+                              placeholder={t('enterReviewNotes')}
                               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 outline-none resize-none"
                             />
                             <div className="flex items-center gap-2 justify-end">
                               <button onClick={() => setReviewingId(null)}
                                 className="flex items-center gap-1 px-3 py-1.5 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg text-xs font-medium transition-colors">
                                 <X className="w-3 h-3" />
-                                {t('cancel') || 'إلغاء'}
+                                {t('cancel')}
                               </button>
                               {anomaly.status === 'unreviewed' && (
                                 <button onClick={() => handleReview(anomaly.id)} disabled={submitting || !reviewNotes.trim()}
                                   className="flex items-center gap-1 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-medium transition-colors disabled:opacity-50">
                                   <Save className="w-3 h-3" />
-                                  {submitting ? (t('saving') || 'جاري الحفظ...') : (t('submitReview') || 'إرسال المراجعة')}
+                                  {submitting ? t('saving') : t('submitReview')}
                                 </button>
                               )}
                             </div>
@@ -516,7 +516,7 @@ export default function AnomalyDetectionPage() {
 
       {/* ── Last Updated Footer ── */}
       <div className="text-center text-xs text-gray-400 dark:text-gray-500">
-        {t('lastUpdated') || 'آخر تحديث'}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+        {t('lastUpdated')}: {lastUpdated.toLocaleTimeString(locale === 'ar' ? 'ar-SA' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
       </div>
     </div>
   );

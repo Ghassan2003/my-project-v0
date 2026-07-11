@@ -133,9 +133,20 @@ class SalesOrderItemCreateSerializer(serializers.ModelSerializer):
         model = SalesOrderItem
         fields = ('product_name', 'quantity', 'unit_price')
 
+    def validate_product_name(self, value):
+        """Validate that product_name corresponds to an actual Product."""
+        if not Product.objects.filter(name=value).exists():
+            raise serializers.ValidationError(f'المنتج "{value}" غير موجود في السجلات')
+        return value
+
     def validate_quantity(self, value):
         if value <= 0:
             raise serializers.ValidationError('الكمية يجب أن تكون أكبر من صفر')
+        return value
+
+    def validate_unit_price(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError('السعر يجب أن يكون أكبر من صفر')
         return value
 
 
@@ -198,7 +209,7 @@ class CreateSalesOrderSerializer(serializers.ModelSerializer):
         fields = (
             'customer', 'notes', 'items',
             'payment_terms', 'due_date', 'discount_percent',
-            'discount_amount', 'vat_percent', 'shipping_address',
+            'vat_percent', 'shipping_address',
         )
 
     def validate_items(self, value):
@@ -283,6 +294,14 @@ class SalesReturnCreateSerializer(serializers.ModelSerializer):
             'refund_method', 'items', 'notes',
         )
 
+    def validate(self, attrs):
+        sales_order = attrs.get('sales_order')
+        if sales_order and sales_order.status not in ('confirmed', 'shipped', 'delivered', 'partially_shipped'):
+            raise serializers.ValidationError(
+                {'sales_order': 'لا يمكن إنشاء إرجاع لأمر بيع في حالة "%s"' % sales_order.get_status_display()}
+            )
+        return attrs
+
     def validate_items(self, value):
         """Validate return items: at least one item, each with required fields."""
         if not value:
@@ -297,10 +316,7 @@ class SalesReturnCreateSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop('items', [])
-        return_obj = SalesReturn.objects.create(
-            **validated_data,
-        )
-        # items is set directly via JSONField - recalculate via save
+        return_obj = SalesReturn(**validated_data)
         return_obj.items = items_data
         return_obj.save()
         return return_obj
@@ -392,6 +408,20 @@ class DeliveryOrderCreateSerializer(serializers.ModelSerializer):
         if not value or not value.strip():
             raise serializers.ValidationError('يجب تحديد البلد')
         return value
+
+    def validate(self, attrs):
+        sales_order = attrs.get('sales_order')
+        customer = attrs.get('customer')
+        if sales_order:
+            if sales_order.status not in ('confirmed', 'shipped', 'partially_shipped'):
+                raise serializers.ValidationError(
+                    {'sales_order': 'لا يمكن إنشاء أمر تسليم لأمر بيع في حالة "%s"' % sales_order.get_status_display()}
+                )
+        if sales_order and customer and sales_order.customer_id != customer.id:
+            raise serializers.ValidationError(
+                {'customer': 'العميل يجب أن يطابق عميل أمر البيع'}
+            )
+        return attrs
 
     def create(self, validated_data):
         delivery = DeliveryOrder.objects.create(

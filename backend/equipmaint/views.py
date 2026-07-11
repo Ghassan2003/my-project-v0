@@ -5,13 +5,15 @@ EquipmentInspection, stats, and export.
 """
 
 from rest_framework import (
-    generics, status, permissions, filters, views,
+    generics, status, filters, views,
 )
 from rest_framework.response import Response
 from django.db.models import Sum, Count, F, DecimalField, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.http import HttpResponse
+
+from core.decorators import PermissionRequiredMixin
 
 from .models import (
     Equipment,
@@ -38,17 +40,17 @@ from .serializers import (
     EquipmentInspectionCreateSerializer,
     EquipmentMaintStatsSerializer,
 )
-from users.permissions import IsAdmin
 
 
 # =============================================
 # Equipment Maintenance Stats View
 # =============================================
 
-class EquipmentMaintStatsView(views.APIView):
+class EquipmentMaintStatsView(PermissionRequiredMixin, views.APIView):
     """GET: Equipment maintenance statistics for dashboard."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         now = timezone.now()
@@ -96,8 +98,10 @@ class EquipmentMaintStatsView(views.APIView):
 # Equipment Views
 # =============================================
 
-class EquipmentListView(generics.ListCreateAPIView):
+class EquipmentListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List equipment. POST: Create equipment (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'equipment_number', 'brand', 'model_number', 'serial_number']
@@ -108,11 +112,6 @@ class EquipmentListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return EquipmentCreateSerializer
         return EquipmentListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = Equipment.objects.select_related('assigned_department', 'assigned_to')
@@ -140,8 +139,10 @@ class EquipmentListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class EquipmentDetailView(generics.RetrieveAPIView):
+class EquipmentDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Equipment details."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
     serializer_class = EquipmentDetailSerializer
 
@@ -149,11 +150,12 @@ class EquipmentDetailView(generics.RetrieveAPIView):
         return Equipment.objects.select_related('assigned_department', 'assigned_to')
 
 
-class EquipmentCreateView(generics.CreateAPIView):
+class EquipmentCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create equipment (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'create'
 
     serializer_class = EquipmentCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -169,8 +171,10 @@ class EquipmentCreateView(generics.CreateAPIView):
 # Maintenance Schedule Views
 # =============================================
 
-class MaintenanceScheduleListView(generics.ListCreateAPIView):
+class MaintenanceScheduleListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List maintenance schedules with filtering. POST: Create schedule (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['equipment__name', 'equipment__equipment_number']
@@ -181,11 +185,6 @@ class MaintenanceScheduleListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return MaintenanceScheduleCreateSerializer
         return MaintenanceScheduleListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -223,8 +222,10 @@ class MaintenanceScheduleListView(generics.ListCreateAPIView):
         return queryset
 
 
-class MaintenanceScheduleDetailView(generics.RetrieveAPIView):
+class MaintenanceScheduleDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Maintenance schedule details."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
     serializer_class = MaintenanceScheduleDetailSerializer
 
@@ -236,8 +237,10 @@ class MaintenanceScheduleDetailView(generics.RetrieveAPIView):
 # Maintenance Work Order Views
 # =============================================
 
-class WorkOrderListView(generics.ListCreateAPIView):
+class WorkOrderListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List work orders with filtering. POST: Create work order (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = [
@@ -253,11 +256,6 @@ class WorkOrderListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return MaintenanceWorkOrderCreateSerializer
         return MaintenanceWorkOrderListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = MaintenanceWorkOrder.objects.select_related(
@@ -299,8 +297,10 @@ class WorkOrderListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class WorkOrderDetailView(generics.RetrieveAPIView):
+class WorkOrderDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Work order details."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
     serializer_class = MaintenanceWorkOrderListSerializer
 
@@ -310,11 +310,12 @@ class WorkOrderDetailView(generics.RetrieveAPIView):
         )
 
 
-class WorkOrderCreateView(generics.CreateAPIView):
+class WorkOrderCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create work order (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'create'
 
     serializer_class = MaintenanceWorkOrderCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         from datetime import date
@@ -333,10 +334,11 @@ class WorkOrderCreateView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class WorkOrderApproveView(views.APIView):
+class WorkOrderApproveView(PermissionRequiredMixin, views.APIView):
     """POST: Approve a work order (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -348,6 +350,9 @@ class WorkOrderApproveView(views.APIView):
                 {'error': 'أمر العمل غير موجود'},
                 status=status.HTTP_404_NOT_FOUND,
             )
+
+        if work_order.requested_by_id == request.user.id:
+            return Response({'error': 'لا يمكنك الموافقة على أمر عملك الخاص'}, status=status.HTTP_403_FORBIDDEN)
 
         if work_order.status != 'requested':
             return Response(
@@ -375,10 +380,11 @@ class WorkOrderApproveView(views.APIView):
         })
 
 
-class WorkOrderStartView(views.APIView):
+class WorkOrderStartView(PermissionRequiredMixin, views.APIView):
     """POST: Start a work order (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -407,10 +413,11 @@ class WorkOrderStartView(views.APIView):
         })
 
 
-class WorkOrderCompleteView(views.APIView):
+class WorkOrderCompleteView(PermissionRequiredMixin, views.APIView):
     """POST: Complete a work order (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'edit'
 
-    permission_classes = [IsAdmin]
 
     def post(self, request, pk):
         try:
@@ -458,8 +465,10 @@ class WorkOrderCompleteView(views.APIView):
 # Maintenance Part Views
 # =============================================
 
-class MaintenancePartListView(generics.ListCreateAPIView):
+class MaintenancePartListView(PermissionRequiredMixin, generics.ListCreateAPIView):
     """GET: List maintenance parts. POST: Create maintenance part (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = {'get': 'view', 'post': 'create'}
 
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['part_name', 'part_number']
@@ -470,11 +479,6 @@ class MaintenancePartListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return MaintenancePartCreateSerializer
         return MaintenancePartListSerializer
-
-    def get_permissions(self):
-        if self.request.method == 'POST':
-            return [IsAdmin()]
-        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         queryset = MaintenancePart.objects.select_related('work_order', 'supplier')
@@ -494,8 +498,10 @@ class MaintenancePartListView(generics.ListCreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class MaintenancePartDetailView(generics.RetrieveAPIView):
+class MaintenancePartDetailView(PermissionRequiredMixin, generics.RetrieveAPIView):
     """GET: Maintenance part details."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
     serializer_class = MaintenancePartDetailSerializer
 
@@ -507,8 +513,10 @@ class MaintenancePartDetailView(generics.RetrieveAPIView):
 # Equipment Inspection Views
 # =============================================
 
-class EquipmentInspectionListView(generics.ListAPIView):
+class EquipmentInspectionListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: List equipment inspections with filtering."""
+    permission_module = 'equipmaint'
+    permission_action = 'view'
 
     serializer_class = EquipmentInspectionListSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -537,11 +545,12 @@ class EquipmentInspectionListView(generics.ListAPIView):
         return queryset
 
 
-class EquipmentInspectionCreateView(generics.CreateAPIView):
+class EquipmentInspectionCreateView(PermissionRequiredMixin, generics.CreateAPIView):
     """POST: Create equipment inspection (admin only)."""
+    permission_module = 'equipmaint'
+    permission_action = 'create'
 
     serializer_class = EquipmentInspectionCreateSerializer
-    permission_classes = [IsAdmin]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -557,10 +566,11 @@ class EquipmentInspectionCreateView(generics.CreateAPIView):
 # Equipment Maintenance Export View
 # =============================================
 
-class EquipmentMaintExportView(views.APIView):
+class EquipmentMaintExportView(PermissionRequiredMixin, views.APIView):
     """GET: Export equipment maintenance data to Excel."""
+    permission_module = 'equipmaint'
+    permission_action = 'export'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         from core.utils import export_to_excel

@@ -2,21 +2,20 @@
 HR Reports & Analytics Views.
 Provides comprehensive workforce, turnover, cost, leave, attendance,
 and performance reporting with CSV/JSON export support.
-
-All text in Arabic for display purposes.
 """
 
 import csv
 import io
 from datetime import date, timedelta
+from core.decorators import PermissionRequiredMixin
 
 from django.db.models import (
     Sum, Count, Avg, F, Q, Value, DecimalField,
     IntegerField, Case, When, ExpressionWrapper,
 )
-from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear
+from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear, ExtractQuarter
 from django.http import HttpResponse
-from rest_framework import permissions, views, status
+from rest_framework import views, status
 from rest_framework.response import Response
 
 from .models import (
@@ -51,18 +50,19 @@ def _parse_int(params, key, default=None):
 # 1. Workforce Report
 # =============================================
 
-class WorkforceReportView(views.APIView):
+class WorkforceReportView(PermissionRequiredMixin, views.APIView):
     """
     GET /hr/reports/workforce/
-    تقرير شامل عن القوى العاملة يشمل:
-    - إجمالي الموظفين حسب الحالة (نشط، إجازة، موقوف، منتهي الخدمة)
-    - توزيع الموظفين حسب الأقسام والجنس
-    - متوسط فترة الخدمة ومتوسط الراتب
-    - التعيينات الجديدة والإنهاءات خلال فترة محددة
-    يدعم تصدير CSV عبر ?format=csv
+    Comprehensive workforce report:
+    - Total employees by status (active, on_leave, suspended, terminated)
+    - Department, gender, and nationality distribution
+    - Average tenure and salary
+    - New hires and terminations within a period
+    Supports CSV export via ?format=csv
     """
+    permission_module = 'hr'
+    permission_action = 'view'
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -78,6 +78,7 @@ class WorkforceReportView(views.APIView):
         on_leave = all_active.filter(status='on_leave').count()
         suspended = all_active.filter(status='suspended').count()
         terminated = Employee.objects.filter(status='terminated').count()
+        inactive_employees = total - active
 
         # --- Count by department ---
         dept_counts = (
@@ -86,8 +87,12 @@ class WorkforceReportView(views.APIView):
             .annotate(count=Count('id'))
             .order_by('-count')
         )
-        by_department = [
-            {'قسم': item['department__name'] or 'بدون قسم', 'عدد الموظفين': item['count']}
+        department_distribution = [
+            {
+                'name': item['department__name'] or 'No Department',
+                'count': item['count'],
+                'employees': item['count'],
+            }
             for item in dept_counts
         ]
 
@@ -99,13 +104,11 @@ class WorkforceReportView(views.APIView):
         )
         gender_map = dict(Employee.GENDER_CHOICES)
         by_gender = [
-            {'الجنس': gender_map.get(g, g or 'غير محدد'), 'العدد': item['count']}
+            {'gender': gender_map.get(g, g or 'Unknown'), 'count': item['count']}
             for item in gender_counts
         ]
 
         # --- Count by nationality (using national_id as proxy) ---
-        # Since there's no explicit nationality field, we group by whether
-        # national_id starts with '1' (Saudi) or not.
         saudi_count = all_active.filter(
             national_id__regex=r'^1'
         ).count()
@@ -114,9 +117,9 @@ class WorkforceReportView(views.APIView):
         ).count()
         unknown_nationality = total - saudi_count - non_saudi_count
         by_nationality = [
-            {'الجنسية': 'سعودي', 'العدد': saudi_count},
-            {'الجنسية': 'غير سعودي', 'العدد': non_saudi_count},
-            {'الجنسية': 'غير محدد', 'العدد': max(unknown_nationality, 0)},
+            {'nationality': 'Saudi', 'count': saudi_count},
+            {'nationality': 'Non-Saudi', 'count': non_saudi_count},
+            {'nationality': 'Unknown', 'count': max(unknown_nationality, 0)},
         ]
 
         # --- Average tenure (days from hire_date to today) ---
@@ -124,7 +127,7 @@ class WorkforceReportView(views.APIView):
         tenure_result = all_active.filter(hire_date__isnull=False).aggregate(
             avg_days=Avg(
                 ExpressionWrapper(
-                    today - F('hire_date'),
+                    Value(today) - F('hire_date'),
                     output_field=IntegerField()
                 )
             )
@@ -159,84 +162,83 @@ class WorkforceReportView(views.APIView):
         terminations = terminations_qs.count()
 
         report_data = {
-            'ملخص_القوى_العاملة': {
-                'إجمالي_الموظفين': total,
-                'نشط': active,
-                'في_إجازة': on_leave,
-                'موقوف': suspended,
-                'منتهي_الخدمة': terminated,
+            'total_employees': total,
+            'headcount': total,
+            'active_employees': active,
+            'inactive_employees': inactive_employees,
+            'on_leave': on_leave,
+            'suspended': suspended,
+            'terminated': terminated,
+            'new_hires': new_hires,
+            'terminations': terminations,
+            'department_distribution': department_distribution,
+            'by_gender': by_gender,
+            'by_nationality': by_nationality,
+            'avg_tenure': {
+                'days': int(avg_tenure_days) if avg_tenure_days else 0,
+                'years': avg_tenure_years,
             },
-            'توزيع_حسب_الأقسام': by_department,
-            'توزيع_حسب_الجنس': by_gender,
-            'توزيع_حسب_الجنسية': by_nationality,
-            'متوسط_فترة_الخدمة': {
-                'بالأيام': int(avg_tenure_days) if avg_tenure_days else 0,
-                'بالسنوات': avg_tenure_years,
+            'avg_salary': {
+                'base_salary': float(salary_result['avg_salary']),
+                'total_compensation': float(salary_result['avg_total_salary']),
             },
-            'متوسط_الراتب': {
-                'الراتب_الأساسي': str(salary_result['avg_salary']),
-                'إجمالي_التعويضات': str(salary_result['avg_total_salary']),
-            },
-            'التعيينات_الجديدة': new_hires,
-            'الإنهاءات': terminations,
-            'فترة_التقرير': {
-                'من': str(date_from) if date_from else None,
-                'إلى': str(date_to) if date_to else None,
+            'period': {
+                'from': str(date_from) if date_from else None,
+                'to': str(date_to) if date_to else None,
             },
         }
 
         # --- CSV Export ---
         if export_format == 'csv':
-            return self._export_csv(report_data, 'تقرير_القوى_العاملة')
+            return self._export_csv(report_data)
 
         return Response(report_data)
 
-    def _export_csv(self, data, title):
+    def _export_csv(self, data):
         """Export report data as CSV download."""
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
         # Header
-        writer.writerow(['تقرير', title])
+        writer.writerow(['Workforce Report'])
 
         # Summary section
-        summary = data['ملخص_القوى_العاملة']
         writer.writerow([])
-        writer.writerow(['ملخص القوى العاملة'])
-        for k, v in summary.items():
-            writer.writerow([k, v])
+        writer.writerow(['Metric', 'Value'])
+        writer.writerow(['Total Employees', data['total_employees']])
+        writer.writerow(['Active Employees', data['active_employees']])
+        writer.writerow(['On Leave', data['on_leave']])
+        writer.writerow(['Suspended', data['suspended']])
+        writer.writerow(['Terminated', data['terminated']])
+        writer.writerow(['New Hires', data['new_hires']])
+        writer.writerow(['Terminations', data['terminations']])
 
         # By department
         writer.writerow([])
-        writer.writerow(['توزيع حسب الأقسام'])
-        writer.writerow(['القسم', 'عدد الموظفين'])
-        for row in data['توزيع_حسب_الأقسام']:
-            writer.writerow([row['قسم'], row['عدد الموظفين']])
+        writer.writerow(['Department Distribution'])
+        writer.writerow(['Department', 'Count'])
+        for row in data['department_distribution']:
+            writer.writerow([row['name'], row['count']])
 
         # By gender
         writer.writerow([])
-        writer.writerow(['توزيع حسب الجنس'])
-        writer.writerow(['الجنس', 'العدد'])
-        for row in data['توزيع_حسب_الجنس']:
-            writer.writerow([row['الجنس'], row['العدد']])
+        writer.writerow(['Gender Distribution'])
+        writer.writerow(['Gender', 'Count'])
+        for row in data['by_gender']:
+            writer.writerow([row['gender'], row['count']])
 
         # By nationality
         writer.writerow([])
-        writer.writerow(['توزيع حسب الجنسية'])
-        writer.writerow(['الجنسية', 'العدد'])
-        for row in data['توزيع_حسب_الجنسية']:
-            writer.writerow([row['الجنسية'], row['العدد']])
+        writer.writerow(['Nationality Distribution'])
+        writer.writerow(['Nationality', 'Count'])
+        for row in data['by_nationality']:
+            writer.writerow([row['nationality'], row['count']])
 
         # Tenure & salary
         writer.writerow([])
-        writer.writerow(['متوسط فترة الخدمة (بالسنوات)', data['متوسط_فترة_الخدمة']['بالسنوات']])
-        writer.writerow(['متوسط الراتب الأساسي', data['متوسط_الراتب']['الراتب_الأساسي']])
-        writer.writerow(['متوسط إجمالي التعويضات', data['متوسط_الراتب']['إجمالي_التعويضات']])
-
-        # Period stats
-        writer.writerow([])
-        writer.writerow(['التعيينات الجديدة', data['التعيينات_الجديدة']])
-        writer.writerow(['الإنهاءات', data['الإنهاءات']])
+        writer.writerow(['Avg Tenure (years)', data['avg_tenure']['years']])
+        writer.writerow(['Avg Base Salary', data['avg_salary']['base_salary']])
+        writer.writerow(['Avg Total Compensation', data['avg_salary']['total_compensation']])
 
         # Response
         output.seek(0)
@@ -249,16 +251,17 @@ class WorkforceReportView(views.APIView):
 # 2. Turnover Report
 # =============================================
 
-class TurnoverReportView(views.APIView):
+class TurnoverReportView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/reports/turnover/
-    تقرير معدل دوران العمالة يشمل:
-    - معدل الدوران الشهري/ربع سنوي/سنوي
-    - الدوران الطوعي مقابل غير الطوعي
-    - الدوران حسب الأقسام
+    Employee turnover rate report:
+    - Monthly/quarterly/annual turnover rates
+    - Voluntary vs involuntary turnover
+    - Turnover by department
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -280,18 +283,26 @@ class TurnoverReportView(views.APIView):
 
         total_terminations = terminations_qs.count()
 
+        # Total hires in the same period
+        hires_qs = EmploymentHistory.objects.filter(
+            action_type='hire',
+            effective_date__gte=date_from,
+            effective_date__lte=date_to,
+        )
+        total_hires = hires_qs.count()
+
         # Average employee count during the period (simplified: use current active + terminated)
         avg_headcount = Employee.objects.filter(is_active=True).count()
         if avg_headcount == 0:
             avg_headcount = 1
 
-        # Overall turnover rate
+        # Overall turnover rate (annualized)
         days_in_period = (date_to - date_from).days
         months_in_period = max(days_in_period / 30.44, 1)
         annualized_turnover = round((total_terminations / avg_headcount) * 100, 2)
 
         # Voluntary vs Involuntary
-        # We use the reason field to distinguish: "استقالة" = voluntary, rest = involuntary
+        # reason field contains 'استقالة' for voluntary (resignation)
         voluntary = terminations_qs.filter(reason__icontains='استقالة').count()
         involuntary = total_terminations - voluntary
 
@@ -304,62 +315,78 @@ class TurnoverReportView(views.APIView):
         )
         by_department = [
             {
-                'قسم': item['department__name'] or 'بدون قسم',
-                'عدد_الإنهاءات': item['count'],
-                'نسبة_الدوران': round((item['count'] / avg_headcount) * 100, 2),
+                'name': item['department__name'] or 'No Department',
+                'count': item['count'],
+                'turnover_rate': round((item['count'] / avg_headcount) * 100, 2),
             }
             for item in dept_turnover
         ]
 
-        # Monthly turnover breakdown
-        monthly_qs = (
+        # Monthly turnover breakdown — include hires per month
+        monthly_term_qs = (
             terminations_qs
             .annotate(month=ExtractMonth('effective_date'), year=ExtractYear('effective_date'))
             .values('year', 'month')
-            .annotate(count=Count('id'))
+            .annotate(terminations=Count('id'))
             .order_by('year', 'month')
         )
-        monthly_turnover = [
+        monthly_hire_qs = (
+            hires_qs
+            .annotate(month=ExtractMonth('effective_date'), year=ExtractYear('effective_date'))
+            .values('year', 'month')
+            .annotate(hires=Count('id'))
+            .order_by('year', 'month')
+        )
+        # Build a lookup for hires by (year, month)
+        hire_lookup = {(item['year'], item['month']): item['hires'] for item in monthly_hire_qs}
+
+        import calendar
+        monthly_data = [
             {
-                'السنة': item['year'],
-                'الشهر': item['month'],
-                'عدد_الإنهاءات': item['count'],
+                'year': item['year'],
+                'month': item['month'],
+                'period': f"{calendar.month_abbr[item['month']]} {item['year']}",
+                'hires': hire_lookup.get((item['year'], item['month']), 0),
+                'terminations': item['terminations'],
+                'rate': round((item['terminations'] / avg_headcount) * 100, 2) if avg_headcount else 0,
             }
-            for item in monthly_qs
+            for item in monthly_term_qs
         ]
 
         # Quarterly turnover breakdown
-        quarter_map = {1: 'الربع الأول', 2: 'الربع الثاني', 3: 'الربع الثالث', 4: 'الربع الرابع'}
-        quarterly_data = {}
-        for item in terminations_qs:
-            m = item.effective_date.month
-            y = item.effective_date.year
-            q = (m - 1) // 3 + 1
-            key = (y, q)
-            quarterly_data[key] = quarterly_data.get(key, 0) + 1
-
-        quarterly_turnover = [
-            {'السنة': k[0], 'الربع': k[1], 'اسم_الربع': quarter_map.get(k[1], f'ربع {k[1]}'), 'عدد_الإنهاءات': v}
-            for k, v in sorted(quarterly_data.items())
+        quarter_names = {1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4'}
+        quarterly_qs = (
+            terminations_qs
+            .annotate(quarter=ExtractQuarter('effective_date'), year=ExtractYear('effective_date'))
+            .values('year', 'quarter')
+            .annotate(count=Count('id'))
+            .order_by('year', 'quarter')
+        )
+        quarterly_data = [
+            {
+                'year': item['year'],
+                'quarter': item['quarter'],
+                'quarter_name': quarter_names.get(item['quarter'], f'Q{item["quarter"]}'),
+                'terminations': item['count'],
+            }
+            for item in quarterly_qs
         ]
 
         report_data = {
-            'ملخص_الدوران': {
-                'إجمالي_الإنهاءات': total_terminations,
-                'معدل_الدوران_السنوي_المعادل': f'{annualized_turnover}%',
-                'متوسط_عدد_الموظفين_خلال_الفترة': avg_headcount,
-            },
-            'الدوران_الطوعي_وغير_الطوعي': {
-                'طوعي_استقالة': voluntary,
-                'غير_طوعي': involuntary,
-            },
-            'الدوران_حسب_الأقسام': by_department,
-            'الدوران_الشهري': monthly_turnover,
-            'الدوران_الربع_سنوي': quarterly_turnover,
-            'فترة_التقرير': {
-                'من': str(date_from),
-                'إلى': str(date_to),
-                'بالأشهر': round(months_in_period, 1),
+            'turnover_rate': annualized_turnover,
+            'total_terminations': total_terminations,
+            'total_hires': total_hires,
+            'resignations': voluntary,
+            'voluntary': voluntary,
+            'involuntary': involuntary,
+            'avg_headcount': avg_headcount,
+            'by_department': by_department,
+            'monthly_data': monthly_data,
+            'quarterly_data': quarterly_data,
+            'period': {
+                'from': str(date_from),
+                'to': str(date_to),
+                'months': round(months_in_period, 1),
             },
         }
 
@@ -374,30 +401,31 @@ class TurnoverReportView(views.APIView):
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
-        writer.writerow(['تقرير معدل دوران العمالة'])
-
-        summary = data['ملخص_الدوران']
-        writer.writerow([])
-        for k, v in summary.items():
-            writer.writerow([k, v])
+        writer.writerow(['Turnover Report'])
 
         writer.writerow([])
-        vol = data['الدوران_الطوعي_وغير_الطوعي']
-        writer.writerow(['النوع', 'العدد'])
-        for k, v in vol.items():
-            writer.writerow([k, v])
+        writer.writerow(['Metric', 'Value'])
+        writer.writerow(['Total Terminations', data['total_terminations']])
+        writer.writerow(['Total Hires', data['total_hires']])
+        writer.writerow(['Annualized Turnover Rate', f"{data['turnover_rate']}%"])
+        writer.writerow(['Avg Headcount', data['avg_headcount']])
 
         writer.writerow([])
-        writer.writerow(['الدوران حسب الأقسام'])
-        writer.writerow(['القسم', 'عدد الإنهاءات', 'نسبة الدوران %'])
-        for row in data['الدوران_حسب_الأقسام']:
-            writer.writerow([row['قسم'], row['عدد_الإنهاءات'], row['نسبة_الدوران']])
+        writer.writerow(['Type', 'Count'])
+        writer.writerow(['Voluntary (Resignations)', data['voluntary']])
+        writer.writerow(['Involuntary', data['involuntary']])
 
         writer.writerow([])
-        writer.writerow(['الدوران الشهري'])
-        writer.writerow(['السنة', 'الشهر', 'عدد الإنهاءات'])
-        for row in data['الدوران_الشهري']:
-            writer.writerow([row['السنة'], row['الشهر'], row['عدد_الإنهاءات']])
+        writer.writerow(['Turnover by Department'])
+        writer.writerow(['Department', 'Terminations', 'Turnover Rate %'])
+        for row in data['by_department']:
+            writer.writerow([row['name'], row['count'], row['turnover_rate']])
+
+        writer.writerow([])
+        writer.writerow(['Monthly Turnover'])
+        writer.writerow(['Year', 'Month', 'Terminations'])
+        for row in data['monthly_data']:
+            writer.writerow([row['year'], row['month'], row['terminations']])
 
         output.seek(0)
         response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8-sig')
@@ -409,15 +437,16 @@ class TurnoverReportView(views.APIView):
 # 3. Employee Cost Report
 # =============================================
 
-class EmployeeCostReportView(views.APIView):
+class EmployeeCostReportView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/reports/employee-cost/
-    تقرير تكلفة الموظفين يشمل:
-    - التكلفة الإجمالية لكل موظف (راتب + بدلات + تأمينات + مستحقات)
-    - التوزيع حسب الأقسام
+    Employee cost report:
+    - Total cost per employee (salary + allowances + insurance + deductions)
+    - Distribution by department
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -464,18 +493,18 @@ class EmployeeCostReportView(views.APIView):
                 + item['total_overtime'] + item['total_bonuses']
             )
             per_employee.append({
-                'رقم_الموظف': item['employee__employee_number'],
-                'اسم_الموظف': f"{item['employee__first_name']} {item['employee__last_name']}",
-                'القسم': item['employee__department__name'] or 'بدون قسم',
-                'الراتب_الأساسي': str(item['total_basic']),
-                'بدل_السكن': str(item['total_housing']),
-                'بدل_النقل': str(item['total_transport']),
-                'أجر_إضافي': str(item['total_overtime']),
-                'مكافآت': str(item['total_bonuses']),
-                'خصم_التأمينات': str(item['total_insurance']),
-                'إجمالي_الخصومات': str(item['total_deductions']),
-                'إجمالي_التكلفة': str(total_cost),
-                'عدد_الأشهر': item['months_count'],
+                'employee_number': item['employee__employee_number'],
+                'employee_name': f"{item['employee__first_name']} {item['employee__last_name']}",
+                'department': item['employee__department__name'] or 'No Department',
+                'basic_salary': float(item['total_basic']),
+                'housing_allowance': float(item['total_housing']),
+                'transport_allowance': float(item['total_transport']),
+                'overtime_pay': float(item['total_overtime']),
+                'bonuses': float(item['total_bonuses']),
+                'insurance_deduction': float(item['total_insurance']),
+                'total_deductions': float(item['total_deductions']),
+                'total_cost': float(total_cost),
+                'months_count': item['months_count'],
             })
 
         # --- Department-wise cost breakdown ---
@@ -502,11 +531,12 @@ class EmployeeCostReportView(views.APIView):
 
         by_department = [
             {
-                'القسم': item['employee__department__name'] or 'بدون قسم',
-                'عدد_الموظفين': item['employees_count'],
-                'إجمالي_التكاليف': str(item['total_salary']),
-                'إجمالي_الخصومات': str(item['total_deductions']),
-                'صافي_التكلفة': str(item['total_salary'] - item['total_deductions']),
+                'name': item['employee__department__name'] or 'No Department',
+                'count': item['employees_count'],
+                'total_cost': float(item['total_salary']),
+                'cost': float(item['total_salary']),
+                'total_deductions': float(item['total_deductions']),
+                'net_cost': float(item['total_salary'] - item['total_deductions']),
             }
             for item in dept_costs
         ]
@@ -519,27 +549,38 @@ class EmployeeCostReportView(views.APIView):
                 Value(0),
                 output_field=DecimalField(max_digits=14, decimal_places=2),
             ),
+            total_allowances=Coalesce(
+                Sum('housing_allowance') + Sum('transport_allowance'),
+                Value(0),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+            ),
             total_deductions=Coalesce(
                 Sum('deductions') + Sum('insurance_deduction') + Sum('tax_deduction')
                 + Sum('loan_deduction') + Sum('advance_deduction') + Sum('other_deduction'),
                 Value(0),
                 output_field=DecimalField(max_digits=14, decimal_places=2),
             ),
+            total_basic=Coalesce(Sum('basic_salary'), Value(0), output_field=DecimalField(max_digits=14, decimal_places=2)),
             total_employees=Count('employee__id', distinct=True),
         )
 
+        total_cost_value = float(grand_totals['total_salary'])
+        total_emp_count = grand_totals['total_employees']
+        average_salary = round(total_cost_value / total_emp_count, 2) if total_emp_count > 0 else 0
+
         report_data = {
-            'الإجماليات': {
-                'إجمالي_التكاليف': str(grand_totals['total_salary']),
-                'إجمالي_الخصومات': str(grand_totals['total_deductions']),
-                'صافي_التكلفة': str(grand_totals['total_salary'] - grand_totals['total_deductions']),
-                'عدد_الموظفين': grand_totals['total_employees'],
-            },
-            'تكلفة_الموظفين': per_employee,
-            'التوزيع_حسب_الأقسام': by_department,
-            'فترة_التقرير': {
-                'من': str(date_from) if date_from else None,
-                'إلى': str(date_to) if date_to else None,
+            'total_salary': total_cost_value,
+            'total_cost': total_cost_value,
+            'average_salary': average_salary,
+            'total_allowances': float(grand_totals['total_allowances']),
+            'total_deductions': float(grand_totals['total_deductions']),
+            'net_cost': total_cost_value - float(grand_totals['total_deductions']),
+            'total_employees': total_emp_count,
+            'employees': per_employee,
+            'by_department': by_department,
+            'period': {
+                'from': str(date_from) if date_from else None,
+                'to': str(date_to) if date_to else None,
             },
         }
 
@@ -554,29 +595,32 @@ class EmployeeCostReportView(views.APIView):
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
-        writer.writerow(['تقرير تكلفة الموظفين'])
-
-        totals = data['الإجماليات']
-        writer.writerow([])
-        for k, v in totals.items():
-            writer.writerow([k, v])
+        writer.writerow(['Employee Cost Report'])
 
         writer.writerow([])
-        writer.writerow(['تكلفة الموظفين'])
-        fields = ['رقم_الموظف', 'اسم_الموظف', 'القسم', 'الراتب_الأساسي', 'بدل_السكن',
-                   'بدل_النقل', 'أجر_إضافي', 'مكافآت', 'خصم_التأمينات', 'إجمالي_الخصومات',
-                   'إجمالي_التكلفة', 'عدد_الأشهر']
+        writer.writerow(['Metric', 'Value'])
+        writer.writerow(['Total Cost', data['total_cost']])
+        writer.writerow(['Total Allowances', data['total_allowances']])
+        writer.writerow(['Total Deductions', data['total_deductions']])
+        writer.writerow(['Net Cost', data['net_cost']])
+        writer.writerow(['Total Employees', data['total_employees']])
+
+        writer.writerow([])
+        writer.writerow(['Employee Costs'])
+        fields = ['employee_number', 'employee_name', 'department', 'basic_salary', 'housing_allowance',
+                   'transport_allowance', 'overtime_pay', 'bonuses', 'insurance_deduction', 'total_deductions',
+                   'total_cost', 'months_count']
         writer.writerow(fields)
-        for emp in data['تكلفة_الموظفين']:
+        for emp in data['employees']:
             writer.writerow([emp[f] for f in fields])
 
         writer.writerow([])
-        writer.writerow(['التوزيع حسب الأقسام'])
-        writer.writerow(['القسم', 'عدد الموظفين', 'إجمالي التكاليف', 'إجمالي الخصومات', 'صافي التكلفة'])
-        for dept in data['التوزيع_حسب_الأقسام']:
+        writer.writerow(['Cost by Department'])
+        writer.writerow(['Department', 'Employees', 'Total Cost', 'Total Deductions', 'Net Cost'])
+        for dept in data['by_department']:
             writer.writerow([
-                dept['القسم'], dept['عدد_الموظفين'], dept['إجمالي_التكاليف'],
-                dept['إجمالي_الخصومات'], dept['صافي_التكلفة'],
+                dept['name'], dept['count'], dept['total_cost'],
+                dept['total_deductions'], dept['net_cost'],
             ])
 
         output.seek(0)
@@ -589,22 +633,29 @@ class EmployeeCostReportView(views.APIView):
 # 4. Leave Report
 # =============================================
 
-class LeaveReportView(views.APIView):
+class LeaveReportView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/reports/leaves/
-    تقرير الإجازات يشمل:
-    - ملخص أرصدة الإجازات لجميع الموظفين
-    - أكثر أنواع الإجازات استخداماً
-    - تحليل أنماط الإجازات (الأقسام ذات أعلى غياب)
+    Leave report:
+    - Leave balance summary for all employees
+    - Most used leave types
+    - Leave pattern analysis (departments with highest absence)
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
         date_from = _parse_date(params, 'date_from')
         date_to = _parse_date(params, 'date_to')
         year = _parse_int(params, 'year', default=date.today().year)
+
+        # --- Overall leave counts ---
+        total_leaves = LeaveRequest.objects.count()
+        pending_leaves = LeaveRequest.objects.filter(approval_status='pending').count()
+        approved_leaves = LeaveRequest.objects.filter(approval_status='approved').count()
+        rejected_leaves = LeaveRequest.objects.filter(approval_status='rejected').count()
 
         # --- Leave balance summary ---
         balance_qs = LeaveBalance.objects.filter(year=year).select_related('employee')
@@ -625,12 +676,12 @@ class LeaveReportView(views.APIView):
         employee_balances = []
         for item in balance_summary:
             employee_balances.append({
-                'رقم_الموظف': item['employee__employee_number'],
-                'اسم_الموظف': f"{item['employee__first_name']} {item['employee__last_name']}",
-                'نوع_الإجازة': leave_type_map.get(item['leave_type'], item['leave_type']),
-                'الرصيد_الإجمالي': item['total'],
-                'الأيام_المستخدمة': item['used'],
-                'الأيام_المتبقية': item['remaining'],
+                'employee_number': item['employee__employee_number'],
+                'employee_name': f"{item['employee__first_name']} {item['employee__last_name']}",
+                'leave_type': leave_type_map.get(item['leave_type'], item['leave_type']),
+                'total_days': item['total'],
+                'used_days': item['used'],
+                'remaining_days': item['remaining'],
             })
 
         # --- Most used leave types (approved leaves) ---
@@ -644,11 +695,12 @@ class LeaveReportView(views.APIView):
             )
             .order_by('-total_days')
         )
-        most_used_types = [
+        leave_types = [
             {
-                'نوع_الإجازة': leave_type_map.get(item['leave_type'], item['leave_type']),
-                'إجمالي_الأيام': item['total_days'],
-                'عدد_الطلبات': item['request_count'],
+                'type': leave_type_map.get(item['leave_type'], item['leave_type']),
+                'leave_type': leave_type_map.get(item['leave_type'], item['leave_type']),
+                'count': item['request_count'],
+                'days': item['total_days'],
             }
             for item in leave_type_usage
         ]
@@ -672,16 +724,14 @@ class LeaveReportView(views.APIView):
         )
         dept_patterns = [
             {
-                'القسم': item['employee__department__name'] or 'بدون قسم',
-                'إجمالي_أيام_الغياب': item['total_leave_days'],
-                'عدد_طلبات_الإجازة': item['leave_requests_count'],
-                'عدد_الموظفين_المتأثرين': item['affected_employees'],
+                'name': item['employee__department__name'] or 'No Department',
+                'department': item['employee__department__name'] or 'No Department',
+                'total_leave_days': item['total_leave_days'],
+                'leave_requests_count': item['leave_requests_count'],
+                'affected_employees': item['affected_employees'],
             }
             for item in dept_absence
         ]
-
-        # --- Pending leave requests ---
-        pending_count = LeaveRequest.objects.filter(approval_status='pending').count()
 
         # --- Monthly leave trend ---
         monthly_leaves = (
@@ -691,21 +741,31 @@ class LeaveReportView(views.APIView):
             .annotate(total_days=Coalesce(Sum('days'), 0), count=Count('id'))
             .order_by('month')
         )
-        leave_trend = [
-            {'الشهر': item['month'], 'إجمالي_الأيام': item['total_days'], 'عدد_الطلبات': item['count']}
+        import calendar
+        monthly_trend = [
+            {
+                'month': item['month'],
+                'label': calendar.month_abbr[item['month']],
+                'total_days': item['total_days'],
+                'count': item['count'],
+            }
             for item in monthly_leaves
         ]
 
         report_data = {
-            'أرصدة_الإجازات': employee_balances,
-            'أكثر_أنواع_الإجازات_استخداماً': most_used_types,
-            'تحليل_أنماط_الإجازات_حسب_الأقسام': dept_patterns,
-            'اتجاه_الإجازات_الشهري': leave_trend,
-            'طلبات_الإجازة_المعلقة': pending_count,
-            'فترة_التقرير': {
-                'السنة': year,
-                'من': str(date_from) if date_from else None,
-                'إلى': str(date_to) if date_to else None,
+            'total_leaves': total_leaves,
+            'pending_leaves': pending_leaves,
+            'approved_leaves': approved_leaves,
+            'rejected_leaves': rejected_leaves,
+            'employee_balances': employee_balances,
+            'leave_types': leave_types,
+            'by_type': leave_types,
+            'by_department': dept_patterns,
+            'monthly_trend': monthly_trend,
+            'period': {
+                'year': year,
+                'from': str(date_from) if date_from else None,
+                'to': str(date_to) if date_to else None,
             },
         }
 
@@ -720,29 +780,29 @@ class LeaveReportView(views.APIView):
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
-        writer.writerow(['تقرير الإجازات'])
+        writer.writerow(['Leave Report'])
 
         writer.writerow([])
-        writer.writerow(['أرصدة الإجازات'])
-        fields = ['رقم_الموظف', 'اسم_الموظف', 'نوع_الإجازة', 'الرصيد_الإجمالي',
-                  'الأيام_المستخدمة', 'الأيام_المتبقية']
+        writer.writerow(['Leave Balances'])
+        fields = ['employee_number', 'employee_name', 'leave_type', 'total_days',
+                  'used_days', 'remaining_days']
         writer.writerow(fields)
-        for row in data['أرصدة_الإجازات']:
+        for row in data['employee_balances']:
             writer.writerow([row[f] for f in fields])
 
         writer.writerow([])
-        writer.writerow(['أكثر أنواع الإجازات استخداماً'])
-        writer.writerow(['نوع الإجازة', 'إجمالي الأيام', 'عدد الطلبات'])
-        for row in data['أكثر_أنواع_الإجازات_استخداماً']:
-            writer.writerow([row['نوع_الإجازة'], row['إجمالي_الأيام'], row['عدد_الطلبات']])
+        writer.writerow(['Most Used Leave Types'])
+        writer.writerow(['Leave Type', 'Total Days', 'Request Count'])
+        for row in data['leave_types']:
+            writer.writerow([row['type'], row['days'], row['count']])
 
         writer.writerow([])
-        writer.writerow(['تحليل أنماط الإجازات حسب الأقسام'])
-        writer.writerow(['القسم', 'إجمالي أيام الغياب', 'عدد الطلبات', 'عدد الموظفين المتأثرين'])
-        for row in data['تحليل_أنماط_الإجازات_حسب_الأقسام']:
+        writer.writerow(['Leave Patterns by Department'])
+        writer.writerow(['Department', 'Total Leave Days', 'Requests', 'Affected Employees'])
+        for row in data['by_department']:
             writer.writerow([
-                row['القسم'], row['إجمالي_أيام_الغياب'],
-                row['عدد_طلبات_الإجازة'], row['عدد_الموظفين_المتأثرين'],
+                row['name'], row['total_leave_days'],
+                row['leave_requests_count'], row['affected_employees'],
             ])
 
         output.seek(0)
@@ -755,16 +815,17 @@ class LeaveReportView(views.APIView):
 # 5. Attendance Report
 # =============================================
 
-class AttendanceReportView(views.APIView):
+class AttendanceReportView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/reports/attendance/
-    تقرير الحضور والانصراف يشمل:
-    - ملخص الحضور اليومي/الأسبوعي/الشهري
-    - عدد التأخرات
-    - أكثر الموظفين غياباً
+    Attendance report:
+    - Daily/weekly/monthly attendance summary
+    - Late arrival counts
+    - Most absent employees
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -800,12 +861,12 @@ class AttendanceReportView(views.APIView):
         )
         daily_data = [
             {
-                'التاريخ': str(item['date']),
-                'حاضر': item['present'],
-                'غائب': item['absent'],
-                'متأخر': item['late'],
-                'نصف_يوم': item['half_day'],
-                'إجازة_رسمية': item['holiday'],
+                'date': str(item['date']),
+                'present': item['present'],
+                'absent': item['absent'],
+                'late': item['late'],
+                'half_day': item['half_day'],
+                'holiday': item['holiday'],
             }
             for item in daily_summary
         ]
@@ -829,12 +890,14 @@ class AttendanceReportView(views.APIView):
         )
         weekly_data = [
             {
-                'السنة': item['iso_year'],
-                'الأسبوع': item['week'],
-                'حاضر': item['present'],
-                'غائب': item['absent'],
-                'متأخر': item['late'],
-                'إجمالي': item['total'],
+                'year': item['iso_year'],
+                'week': item['week'],
+                'label': f"W{item['week']} {item['iso_year']}",
+                'present': item['present'],
+                'count': item['present'],
+                'absent': item['absent'],
+                'late': item['late'],
+                'total': item['total'],
             }
             for item in weekly_summary
         ]
@@ -855,19 +918,20 @@ class AttendanceReportView(views.APIView):
         )
         monthly_data = [
             {
-                'السنة': item['year'],
-                'الشهر': item['month'],
-                'حاضر': item['present'],
-                'غائب': item['absent'],
-                'متأخر': item['late'],
-                'نصف_يوم': item['half_day'],
-                'إجمالي_السجلات': item['total'],
+                'year': item['year'],
+                'month': item['month'],
+                'present': item['present'],
+                'absent': item['absent'],
+                'late': item['late'],
+                'half_day': item['half_day'],
+                'total_records': item['total'],
             }
             for item in monthly_summary
         ]
 
         # --- Late arrivals ---
         total_late = attendance_qs.filter(status='late').count()
+        total_absent = attendance_qs.filter(status='absent').count()
 
         # Late by department
         late_by_dept = (
@@ -878,7 +942,7 @@ class AttendanceReportView(views.APIView):
             .order_by('-count')
         )
         late_by_department = [
-            {'القسم': item['employee__department__name'] or 'بدون قسم', 'عدد_التأخرات': item['count']}
+            {'name': item['employee__department__name'] or 'No Department', 'count': item['count']}
             for item in late_by_dept
         ]
 
@@ -893,10 +957,10 @@ class AttendanceReportView(views.APIView):
         )
         absent_employees = [
             {
-                'رقم_الموظف': item['employee__employee_number'],
-                'اسم_الموظف': f"{item['employee__first_name']} {item['employee__last_name']}",
-                'القسم': item['employee__department__name'] or 'بدون قسم',
-                'أيام_الغياب': item['absent_days'],
+                'employee_number': item['employee__employee_number'],
+                'employee_name': f"{item['employee__first_name']} {item['employee__last_name']}",
+                'department': item['employee__department__name'] or 'No Department',
+                'absent_days': item['absent_days'],
             }
             for item in most_absent
         ]
@@ -905,24 +969,25 @@ class AttendanceReportView(views.APIView):
         total_present = attendance_qs.filter(status='present').count()
         attendance_rate = round((total_present / total_records * 100), 2) if total_records > 0 else 0
 
+        # Average daily attendance (average present count per day)
+        avg_daily = round(total_present / days_in_period, 1) if days_in_period > 0 else 0
+
         report_data = {
-            'ملخص_الحضور': {
-                'إجمالي_السجلات': total_records,
-                'أيام_الفترة': days_in_period,
-                'نسبة_الحضور': f'{attendance_rate}%',
-                'إجمالي_الحاضرين': total_present,
-                'إجمالي_الغائبين': attendance_qs.filter(status='absent').count(),
-                'إجمالي_التأخرات': total_late,
-                'إجمالي_نصف_الأيام': attendance_qs.filter(status='half_day').count(),
-            },
-            'الملخص_اليومي': daily_data,
-            'الملخص_الأسبوعي': weekly_data,
-            'الملخص_الشهري': monthly_data,
-            'التأخرات_حسب_الأقسام': late_by_department,
-            'أكثر_الموظفين_غياباً': absent_employees,
-            'فترة_التقرير': {
-                'من': str(date_from),
-                'إلى': str(date_to),
+            'attendance_rate': attendance_rate,
+            'avg_daily': avg_daily,
+            'late_count': total_late,
+            'absence_count': total_absent,
+            'total_records': total_records,
+            'days_in_period': days_in_period,
+            'total_present': total_present,
+            'daily_data': daily_data,
+            'weekly_data': weekly_data,
+            'monthly_data': monthly_data,
+            'late_by_department': late_by_department,
+            'most_absent_employees': absent_employees,
+            'period': {
+                'from': str(date_from),
+                'to': str(date_to),
             },
         }
 
@@ -937,27 +1002,31 @@ class AttendanceReportView(views.APIView):
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
-        writer.writerow(['تقرير الحضور والانصراف'])
-
-        summary = data['ملخص_الحضور']
-        writer.writerow([])
-        for k, v in summary.items():
-            writer.writerow([k, v])
+        writer.writerow(['Attendance Report'])
 
         writer.writerow([])
-        writer.writerow(['الملخص اليومي'])
-        writer.writerow(['التاريخ', 'حاضر', 'غائب', 'متأخر', 'نصف يوم', 'إجازة رسمية'])
-        for row in data['الملخص_اليومي']:
+        writer.writerow(['Metric', 'Value'])
+        writer.writerow(['Total Records', data['total_records']])
+        writer.writerow(['Days in Period', data['days_in_period']])
+        writer.writerow(['Attendance Rate', f"{data['attendance_rate']}%"])
+        writer.writerow(['Total Present', data['total_present']])
+        writer.writerow(['Total Absent', data['absence_count']])
+        writer.writerow(['Total Late', data['late_count']])
+
+        writer.writerow([])
+        writer.writerow(['Daily Summary'])
+        writer.writerow(['Date', 'Present', 'Absent', 'Late', 'Half Day', 'Holiday'])
+        for row in data['daily_data']:
             writer.writerow([
-                row['التاريخ'], row['حاضر'], row['غائب'], row['متأخر'],
-                row['نصف_يوم'], row['إجازة_رسمية'],
+                row['date'], row['present'], row['absent'], row['late'],
+                row['half_day'], row['holiday'],
             ])
 
         writer.writerow([])
-        writer.writerow(['أكثر الموظفين غياباً'])
-        writer.writerow(['رقم الموظف', 'اسم الموظف', 'القسم', 'أيام الغياب'])
-        for row in data['أكثر_الموظفين_غياباً']:
-            writer.writerow([row['رقم_الموظف'], row['اسم_الموظف'], row['القسم'], row['أيام_الغياب']])
+        writer.writerow(['Most Absent Employees'])
+        writer.writerow(['Employee Number', 'Employee Name', 'Department', 'Absent Days'])
+        for row in data['most_absent_employees']:
+            writer.writerow([row['employee_number'], row['employee_name'], row['department'], row['absent_days']])
 
         output.seek(0)
         response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8-sig')
@@ -969,16 +1038,17 @@ class AttendanceReportView(views.APIView):
 # 6. Performance Report
 # =============================================
 
-class PerformanceReportView(views.APIView):
+class PerformanceReportView(PermissionRequiredMixin, views.APIView):
     """
+    permission_module = 'hr'
+    permission_action = 'view'
     GET /hr/reports/performance/
-    تقرير تقييم الأداء يشمل:
-    - متوسط التقييمات حسب الأقسام
-    - توزيع الأداء (كم عدد 1-5)
-    - اتجاه الأداء عبر الفترات
+    Performance review report:
+    - Average ratings by department
+    - Performance distribution (1-5 scale)
+    - Performance trend over periods
     """
 
-    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         params = request.query_params
@@ -991,6 +1061,10 @@ class PerformanceReportView(views.APIView):
         ).select_related('employee__department')
 
         total_reviews = performance_qs.count()
+        pending_reviews = PerformanceReview.objects.filter(
+            year=year,
+            status__in=['draft', 'self_review', 'manager_review'],
+        ).count()
 
         # --- Average ratings by department ---
         dept_ratings = (
@@ -1009,55 +1083,34 @@ class PerformanceReportView(views.APIView):
         )
         by_department = [
             {
-                'القسم': item['employee__department__name'] or 'بدون قسم',
-                'متوسط_التقييم_العام': str(item['avg_overall']),
-                'متوسط_تقييم_الأهداف': str(item['avg_goals']),
-                'متوسط_تقييم_الكفاءات': str(item['avg_competencies']),
-                'متوسط_العمل_الجماعي': str(item['avg_teamwork']),
-                'متوسط_التواصل': str(item['avg_communication']),
-                'متوسط_المبادرة': str(item['avg_initiative']),
-                'عدد_التقييمات': item['review_count'],
+                'name': item['employee__department__name'] or 'No Department',
+                'department': item['employee__department__name'] or 'No Department',
+                'avg_score': float(item['avg_overall']),
+                'avg_overall_rating': float(item['avg_overall']),
+                'avg_goals_rating': float(item['avg_goals']),
+                'avg_competencies_rating': float(item['avg_competencies']),
+                'avg_teamwork_rating': float(item['avg_teamwork']),
+                'avg_communication_rating': float(item['avg_communication']),
+                'avg_initiative_rating': float(item['avg_initiative']),
+                'review_count': item['review_count'],
             }
             for item in dept_ratings
         ]
 
         # --- Performance distribution (1-5 scale) ---
-        distribution = []
-        for rating_val in range(1, 6):
-            count = performance_qs.filter(
-                overall_rating__gte=rating_val - 0.5,
-                overall_rating__lt=rating_val + 0.5,
-            ).count()
-            # More precise: round to nearest integer
-            count = performance_qs.filter(
-                overall_rating__gte=float(rating_val),
-                overall_rating__lt=float(rating_val) + 1.0,
-            ).count()
-            # Actually let's bucket by rounding
-            count = sum(
-                1 for r in performance_qs.values_list('overall_rating', flat=True)
-                if round(float(r)) == rating_val
-            )
-            distribution.append({
-                'التقييم': rating_val,
-                'الوصف': self._rating_label(rating_val),
-                'العدد': count,
-            })
-
-        # Recalculate using proper ORM
-        rating_labels = {1: 'ضعيف', 2: 'مقبول', 3: 'جيد', 4: 'جيد جداً', 5: 'ممتاز'}
-        distribution = []
+        rating_labels = {1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very Good', 5: 'Excellent'}
+        score_distribution = []
         for r in range(1, 6):
             count = performance_qs.filter(overall_rating__gte=r, overall_rating__lt=r + 1).count()
-            distribution.append({
-                'التقييم': r,
-                'الوصف': rating_labels.get(r, str(r)),
-                'العدد': count,
-                'النسبة': f'{round(count / total_reviews * 100, 1)}%' if total_reviews > 0 else '0%',
+            score_distribution.append({
+                'score': r,
+                'range': f'{r}-{r}',
+                'description': rating_labels.get(r, str(r)),
+                'count': count,
+                'percentage': round(count / total_reviews * 100, 1) if total_reviews > 0 else 0,
             })
 
         # --- Trend over periods ---
-        # Group by review_period and quarter
         trend_qs = (
             PerformanceReview.objects
             .filter(year=year, status='completed', overall_rating__isnull=False)
@@ -1072,11 +1125,11 @@ class PerformanceReportView(views.APIView):
         period_map = dict(PerformanceReview.REVIEW_PERIOD_CHOICES)
         trend_data = [
             {
-                'فترة_التقييم': period_map.get(item['review_period'], item['review_period']),
-                'الربع': item['quarter'],
-                'الشهر': item['month'],
-                'متوسط_التقييم': str(item['avg_rating']),
-                'عدد_التقييمات': item['count'],
+                'review_period': period_map.get(item['review_period'], item['review_period']),
+                'quarter': item['quarter'],
+                'month': item['month'],
+                'avg_rating': float(item['avg_rating']),
+                'count': item['count'],
             }
             for item in trend_qs
         ]
@@ -1090,6 +1143,8 @@ class PerformanceReportView(views.APIView):
             avg_communication=Coalesce(Avg('communication_rating'), Value(0), output_field=DecimalField(max_digits=3, decimal_places=1)),
             avg_initiative=Coalesce(Avg('initiative_rating'), Value(0), output_field=DecimalField(max_digits=3, decimal_places=1)),
         )
+
+        average_score = float(overall_avgs['avg_overall'])
 
         # --- Top and bottom performers ---
         top_performers = (
@@ -1107,35 +1162,39 @@ class PerformanceReportView(views.APIView):
             .order_by('avg_rating')[:10]
         )
 
+        # High performers: rating >= 4
+        high_performers = performance_qs.filter(overall_rating__gte=4.0).count()
+
         report_data = {
-            'ملخص_الأداء': {
-                'إجمالي_التقييمات': total_reviews,
-                'السنة': year,
-                'متوسط_التقييم_العام': str(overall_avgs['avg_overall']),
-                'متوسط_تقييم_الأهداف': str(overall_avgs['avg_goals']),
-                'متوسط_تقييم_الكفاءات': str(overall_avgs['avg_competencies']),
-                'متوسط_العمل_الجماعي': str(overall_avgs['avg_teamwork']),
-                'متوسط_التواصل': str(overall_avgs['avg_communication']),
-                'متوسط_المبادرة': str(overall_avgs['avg_initiative']),
-            },
-            'متوسطات_حسب_الأقسام': by_department,
-            'توزيع_الأداء': distribution,
-            'اتجاه_الأداء_عبر_الفترات': trend_data,
-            'أفضل_الموظفين_أداءً': [
+            'average_score': average_score,
+            'completed_reviews': total_reviews,
+            'pending_reviews': pending_reviews,
+            'high_performers': high_performers,
+            'year': year,
+            'avg_overall_rating': float(overall_avgs['avg_overall']),
+            'avg_goals_rating': float(overall_avgs['avg_goals']),
+            'avg_competencies_rating': float(overall_avgs['avg_competencies']),
+            'avg_teamwork_rating': float(overall_avgs['avg_teamwork']),
+            'avg_communication_rating': float(overall_avgs['avg_communication']),
+            'avg_initiative_rating': float(overall_avgs['avg_initiative']),
+            'by_department': by_department,
+            'score_distribution': score_distribution,
+            'trend_data': trend_data,
+            'top_performers': [
                 {
-                    'رقم_الموظف': item['employee__employee_number'],
-                    'اسم_الموظف': f"{item['employee__first_name']} {item['employee__last_name']}",
-                    'القسم': item['employee__department__name'] or 'بدون قسم',
-                    'متوسط_التقييم': str(item['avg_rating']),
+                    'employee_number': item['employee__employee_number'],
+                    'employee_name': f"{item['employee__first_name']} {item['employee__last_name']}",
+                    'department': item['employee__department__name'] or 'No Department',
+                    'avg_rating': float(item['avg_rating']),
                 }
                 for item in top_performers
             ],
-            'أقل_الموظفين_أداءً': [
+            'bottom_performers': [
                 {
-                    'رقم_الموظف': item['employee__employee_number'],
-                    'اسم_الموظف': f"{item['employee__first_name']} {item['employee__last_name']}",
-                    'القسم': item['employee__department__name'] or 'بدون قسم',
-                    'متوسط_التقييم': str(item['avg_rating']),
+                    'employee_number': item['employee__employee_number'],
+                    'employee_name': f"{item['employee__first_name']} {item['employee__last_name']}",
+                    'department': item['employee__department__name'] or 'No Department',
+                    'avg_rating': float(item['avg_rating']),
                 }
                 for item in bottom_performers
             ],
@@ -1149,8 +1208,8 @@ class PerformanceReportView(views.APIView):
 
     @staticmethod
     def _rating_label(rating):
-        """Return Arabic label for a rating value."""
-        labels = {1: 'ضعيف', 2: 'مقبول', 3: 'جيد', 4: 'جيد جداً', 5: 'ممتاز'}
+        """Return label for a rating value."""
+        labels = {1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very Good', 5: 'Excellent'}
         return labels.get(rating, str(rating))
 
     def _export_csv(self, data):
@@ -1158,24 +1217,26 @@ class PerformanceReportView(views.APIView):
         output = io.StringIO()
         writer = csv.writer(output, quoting=csv.QUOTE_ALL)
 
-        writer.writerow(['تقرير تقييم الأداء'])
-
-        summary = data['ملخص_الأداء']
-        writer.writerow([])
-        for k, v in summary.items():
-            writer.writerow([k, v])
+        writer.writerow(['Performance Review Report'])
 
         writer.writerow([])
-        writer.writerow(['توزيع الأداء'])
-        writer.writerow(['التقييم', 'الوصف', 'العدد', 'النسبة'])
-        for row in data['توزيع_الأداء']:
-            writer.writerow([row['التقييم'], row['الوصف'], row['العدد'], row['النسبة']])
+        writer.writerow(['Metric', 'Value'])
+        writer.writerow(['Total Reviews', data['completed_reviews']])
+        writer.writerow(['Pending Reviews', data['pending_reviews']])
+        writer.writerow(['Average Score', data['average_score']])
+        writer.writerow(['High Performers', data['high_performers']])
 
         writer.writerow([])
-        writer.writerow(['متوسطات حسب الأقسام'])
-        writer.writerow(['القسم', 'متوسط التقييم العام', 'عدد التقييمات'])
-        for row in data['متوسطات_حسب_الأقسام']:
-            writer.writerow([row['القسم'], row['متوسط_التقييم_العام'], row['عدد_التقييمات']])
+        writer.writerow(['Score Distribution'])
+        writer.writerow(['Score', 'Description', 'Count', 'Percentage %'])
+        for row in data['score_distribution']:
+            writer.writerow([row['score'], row['description'], row['count'], row['percentage']])
+
+        writer.writerow([])
+        writer.writerow(['Averages by Department'])
+        writer.writerow(['Department', 'Avg Score', 'Reviews'])
+        for row in data['by_department']:
+            writer.writerow([row['name'], row['avg_score'], row['review_count']])
 
         output.seek(0)
         response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8-sig')

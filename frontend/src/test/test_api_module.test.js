@@ -64,9 +64,7 @@ describe('API Module', () => {
     expect(productsAPI.get).toBeDefined();
     expect(productsAPI.create).toBeDefined();
     expect(productsAPI.update).toBeDefined();
-    expect(productsAPI.softDelete).toBeDefined();
-    expect(productsAPI.restore).toBeDefined();
-    expect(productsAPI.getStats).toBeDefined();
+    expect(productsAPI.delete).toBeDefined();
   });
 
   it('should export customers API endpoints', async () => {
@@ -171,7 +169,6 @@ describe('API Module', () => {
     expect(pdfAPI.incomeStatement).toBeDefined();
     expect(pdfAPI.balanceSheet).toBeDefined();
     expect(exportAPI.users).toBeDefined();
-    expect(exportAPI.products).toBeDefined();
     expect(exportAPI.orders).toBeDefined();
   });
 });

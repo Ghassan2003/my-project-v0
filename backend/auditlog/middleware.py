@@ -18,14 +18,25 @@ logger = logging.getLogger(__name__)
 # Methods that should be logged
 LOGGED_METHODS = {'POST', 'PUT', 'PATCH', 'DELETE'}
 
-# Paths to skip (auth endpoints handled separately)
-SKIP_PATHS = {
+# Paths to skip (auth, noisy, and non-mutating endpoints)
+# Tuple for faster iteration vs set
+SKIP_PATHS = (
     '/api/auth/login/',
     '/api/auth/refresh/',
     '/api/auth/change-password/',
     '/api/auth/profile/',
     '/api/notifications/',
-}
+    # Export endpoints (POST but generate files, not data mutations)
+    '/api/sales/export/',
+    '/api/purchases/export/',
+    '/api/hr/export/',
+    '/api/accounting/export/',
+    # Stats / dashboard endpoints (read-only, not mutations)
+    '/api/dashboard/',
+    '/api/reports/',
+    # Audit log itself (avoid infinite recursion)
+    '/api/audit-log/',
+)
 
 # URL path to model name mapping (used for display in audit log)
 PATH_MODEL_MAP = {
@@ -61,6 +72,12 @@ MODEL_MAP = {
     '/api/projects/': ('projects', 'Project'),
     '/api/auth/users/': ('users', 'User'),
 }
+
+# Pre-computed: sorted paths for resolve_model_for_path (avoid sorting per-request)
+_SORTED_MODEL_PATHS = sorted(MODEL_MAP.keys(), key=len, reverse=True)
+
+# Fast O(1) prefix check: only these path prefixes need pre-fetch on PUT/PATCH
+_AUDITABLE_PATH_PREFIXES = frozenset(_SORTED_MODEL_PATHS)
 
 # Fields to skip when serializing model instances (sensitive data)
 SENSITIVE_FIELD_NAMES = {'password', 'token', 'secret', 'ssn', 'credit_card'}
@@ -117,9 +134,8 @@ def resolve_model_for_path(path):
 
     Returns (model_class, base_url) or (None, None) if no match.
     """
-    # Sort by longest prefix first to match the most specific path
-    sorted_paths = sorted(MODEL_MAP.keys(), key=len, reverse=True)
-    for base_url in sorted_paths:
+    # Use pre-sorted paths (computed at module level)
+    for base_url in _SORTED_MODEL_PATHS:
         if path.startswith(base_url):
             app_label, model_name = MODEL_MAP[base_url]
             try:
@@ -195,11 +211,16 @@ def _serialize_field_value(value, field):
         return str(value)
 
 
-def serialize_instance(instance):
+def serialize_instance(instance, skip_m2m=False):
     """
     Convert a Django model instance to a JSON-serializable dict of its
     concrete field values.  Sensitive fields (password, token, …) are
     omitted.
+
+    Args:
+        instance: Django model instance.
+        skip_m2m: If True, skip ManyToMany fields to avoid extra DB queries.
+            Use True when pre-fetching old values for audit diff computation.
     """
     data = {}
     for field in instance._meta.get_fields():
@@ -213,11 +234,15 @@ def serialize_instance(instance):
         if any(sensitive in field_name.lower() for sensitive in SENSITIVE_FIELD_NAMES):
             continue
 
+        # Skip M2M fields when pre-fetching (avoids extra DB queries per field)
+        if skip_m2m and isinstance(field, django_models.ManyToManyField):
+            continue
+
         try:
             value = getattr(instance, field_name)
             data[field_name] = _serialize_field_value(value, field)
-        except Exception:
-            # If a single field fails, skip it rather than breaking the whole thing
+        except Exception as e:
+            logger.debug('Failed to serialize field %s for audit log: %s', field_name, e, exc_info=True)
             data[field_name] = '<error reading field>'
 
     return data
@@ -238,8 +263,8 @@ def fetch_instance(model_class, object_id):
         return model_class._base_manager.get(pk=object_id)
     except ObjectDoesNotExist:
         pass
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('fetch_instance: strategy 1 failed for %s: %s', object_id, e, exc_info=True)
 
     # Strategy 2: some apps expose an all_objects manager (e.g. Product)
     if hasattr(model_class, 'all_objects'):
@@ -247,16 +272,16 @@ def fetch_instance(model_class, object_id):
             return model_class.all_objects.get(pk=object_id)
         except ObjectDoesNotExist:
             pass
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('fetch_instance: strategy 2 failed for %s: %s', object_id, e, exc_info=True)
 
     # Strategy 3: fall back to _default_manager
     try:
         return model_class._default_manager.get(pk=object_id)
     except ObjectDoesNotExist:
         pass
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('fetch_instance: strategy 3 failed for %s: %s', object_id, e, exc_info=True)
 
     return None
 
@@ -341,12 +366,15 @@ class AuditLogMiddleware:
         then serialize its current state and attach it to the request.
         """
         path = request.path
-        if not path.startswith('/api/'):
+
+        # Fast O(1) check: is this path even in our audit map?
+        # Rejects ~90% of PUT/PATCH requests without any iteration.
+        if not any(path.startswith(p) for p in _AUDITABLE_PATH_PREFIXES):
             return
 
-        # Skip auth endpoints
+        # Skip specific noisy endpoints
         for skip_path in SKIP_PATHS:
-            if path.startswith(skip_path) or path == skip_path:
+            if path.startswith(skip_path):
                 return
 
         model_class, base_url = resolve_model_for_path(path)
@@ -360,7 +388,8 @@ class AuditLogMiddleware:
         try:
             instance = fetch_instance(model_class, object_id)
             if instance is not None:
-                request._audit_old_values = serialize_instance(instance)
+                # skip_m2m=True: avoid extra DB queries for M2M fields
+                request._audit_old_values = serialize_instance(instance, skip_m2m=True)
                 request._audit_instance = instance
             else:
                 request._audit_old_values = None
@@ -423,7 +452,7 @@ class AuditLogResponseMiddleware:
 
             # Skip certain paths
             for skip_path in SKIP_PATHS:
-                if path.startswith(skip_path) or path == skip_path:
+                if path.startswith(skip_path):
                     return response
 
             # Only log successful operations (2xx status)
@@ -472,8 +501,8 @@ class AuditLogResponseMiddleware:
                                 old_values = getattr(request, '_audit_old_values', None) or {}
                                 new_values = self._extract_new_values(data)
                                 changes = compute_changes(old_values, new_values)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('Failed to extract response data for audit log: %s', e, exc_info=True)
 
                 AuditLog.log(
                     user=request.user,

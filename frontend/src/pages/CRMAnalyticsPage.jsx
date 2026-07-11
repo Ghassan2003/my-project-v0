@@ -26,12 +26,12 @@ import {
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#14b8a6', '#f97316', '#6366f1'];
 
 const PIPELINE_STAGES = [
-  { key: 'lead',        label: 'عميل محتمل',  color: '#6366f1' },
-  { key: 'qualified',   label: 'مؤهل',        color: '#3b82f6' },
-  { key: 'proposal',    label: 'عرض سعر',     color: '#8b5cf6' },
-  { key: 'negotiation', label: 'تفاوض',       color: '#f59e0b' },
-  { key: 'closed_won',  label: 'رابح',        color: '#10b981' },
-  { key: 'closed_lost', label: 'خاسر',        color: '#ef4444' },
+  { key: 'lead',        lk: 'crmpipe_stageLead',        color: '#6366f1' },
+  { key: 'qualified',   lk: 'crmpipe_stageQualified',   color: '#3b82f6' },
+  { key: 'proposal',    lk: 'crmpipe_stageProposal',    color: '#8b5cf6' },
+  { key: 'negotiation', lk: 'crmpipe_stageNegotiation', color: '#f59e0b' },
+  { key: 'closed_won',  lk: 'crmpipe_stageClosedWon',   color: '#10b981' },
+  { key: 'closed_lost', lk: 'crmpipe_stageClosedLost',  color: '#ef4444' },
 ];
 
 /* ── Custom Tooltip ── */
@@ -68,11 +68,11 @@ const CustomLegend = ({ payload, isDark }) => {
 
 /* ── Date range presets ── */
 const DATE_RANGES = [
-  { key: 'this_month', label: 'هذا الشهر' },
-  { key: 'this_quarter', label: 'هذا الربع' },
-  { key: 'this_year', label: 'هذه السنة' },
-  { key: 'all', label: 'الكل' },
-  { key: 'custom', label: 'مخصص' },
+  { key: 'this_month',  lk: 'crmanalyt_thisMonth' },
+  { key: 'this_quarter', lk: 'crmanalyt_thisQuarter' },
+  { key: 'this_year',  lk: 'crmanalyt_thisYear' },
+  { key: 'all',  lk: 'all' },
+  { key: 'custom', lk: 'crmanalyt_custom' },
 ];
 
 const Sp = () => (
@@ -83,7 +83,7 @@ const Sp = () => (
 );
 
 export default function CRMAnalyticsPage() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const nl = locale === 'ar' ? 'ar-SA' : 'en-US';
   const isDark = document.documentElement.classList.contains('dark');
 
@@ -165,8 +165,8 @@ export default function CRMAnalyticsPage() {
           const totalWon = sd.monthly_sales_trend.reduce((s, m) => s + (m.won_deals || 0), 0);
           const totalLost = sd.monthly_sales_trend.reduce((s, m) => s + (m.lost_deals || 0), 0);
           setWinLossData([
-            { name: 'رابحة', value: totalWon },
-            { name: 'خاسرة', value: totalLost },
+            { name: 'crmanalyt_won', value: totalWon },
+            { name: 'crmanalyt_lost', value: totalLost },
           ]);
         }
 
@@ -175,20 +175,20 @@ export default function CRMAnalyticsPage() {
           setLostReasons(
             sd.lost_reasons_breakdown
               .sort((a, b) => (b.count || 0) - (a.count || 0))
-              .map(r => ({ name: r.reason || 'غير محدد', value: r.count || 0 }))
+              .map(r => ({ name: r.reason || 'crmanalyt_unspecified', value: r.count || 0 }))
           );
         }
 
         // Cycle time per stage from stage_analytics
         if (Array.isArray(sd.stage_analytics)) {
           const STAGE_LABELS = {
-            lead: 'عميل محتمل', qualified: 'مؤهل', proposal: 'عرض سعر',
-            negotiation: 'تفاوض', closed_won: 'رابح', closed_lost: 'خاسر',
+            lead: 'crmpipe_stageLead', qualified: 'crmpipe_stageQualified', proposal: 'crmpipe_stageProposal',
+            negotiation: 'crmpipe_stageNegotiation', closed_won: 'crmpipe_stageClosedWon', closed_lost: 'crmpipe_stageClosedLost',
           };
           setCycleTimeData(
             sd.stage_analytics
               .filter(s => s.avg_days_in_stage != null && s.stage !== 'closed_won' && s.stage !== 'closed_lost')
-              .map(s => ({ stage: STAGE_LABELS[s.stage] || s.stage, days: Math.round(s.avg_days_in_stage) }))
+              .map(s => ({ stage: STAGE_LABELS[s.stage] ? t(STAGE_LABELS[s.stage]) : s.stage, days: Math.round(s.avg_days_in_stage) }))
           );
         }
       }
@@ -210,7 +210,7 @@ export default function CRMAnalyticsPage() {
         }
       }
     } catch {
-      toast.error('خطأ في تحميل البيانات التحليلية');
+      toast.error(t('crmanalyt_errLoad'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -235,7 +235,7 @@ export default function CRMAnalyticsPage() {
     // Fallback: derive from funnel data
     const won = effectiveFunnelData.find(d => d.stage === 'closed_won')?.count || 0;
     const lost = effectiveFunnelData.find(d => d.stage === 'closed_lost')?.count || 0;
-    if (won > 0 || lost > 0) return [{ name: 'رابحة', value: won }, { name: 'خاسرة', value: lost }];
+    if (won > 0 || lost > 0) return [{ name: 'crmanalyt_won', value: won }, { name: 'crmanalyt_lost', value: lost }];
     return [];
   }, [winLossData, effectiveFunnelData]);
 
@@ -285,9 +285,9 @@ export default function CRMAnalyticsPage() {
       const u = window.URL.createObjectURL(new Blob([r.data]));
       const a = document.createElement('a'); a.href = u; a.download = 'crm-analytics.xlsx';
       document.body.appendChild(a); a.click(); a.remove();
-      toast.success('تم التصدير بنجاح');
+      toast.success(t('crm_exported'));
     } catch {
-      toast.error('خطأ في التصدير');
+      toast.error(t('crm_errExport'));
     }
   };
 
@@ -296,7 +296,7 @@ export default function CRMAnalyticsPage() {
     return (
       <div dir="rtl" className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-10 h-10 animate-spin text-accent-500" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">جاري تحميل البيانات التحليلية...</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{t('crmanalyt_loading')}</p>
       </div>
     );
   }
@@ -308,10 +308,10 @@ export default function CRMAnalyticsPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <BarChart3 className="w-6 h-6 text-accent-500" />
-            تحليلات المبيعات
+            {t('crmanalyt_title')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1 text-sm">
-            لوحة تحليلية شاملة لأداء المبيعات وخط أنابيب العملاء المحتملين
+            {t('crmanalyt_subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -321,7 +321,7 @@ export default function CRMAnalyticsPage() {
           </button>
           <button onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors shadow-sm text-sm">
-            <Download className="w-4 h-4" /> تصدير
+            <Download className="w-4 h-4" /> {t('export')}
           </button>
         </div>
       </div>
@@ -330,7 +330,7 @@ export default function CRMAnalyticsPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
           <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-            <Calendar className="w-4 h-4" /> الفترة:
+            <Calendar className="w-4 h-4" /> {t('crmanalyt_period')}:
           </div>
           <div className="flex flex-wrap gap-2">
             {DATE_RANGES.map(r => (
@@ -343,14 +343,14 @@ export default function CRMAnalyticsPage() {
                     : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
                 }`}
               >
-                {r.label}
+                {t(r.lk)}
               </button>
             ))}
           </div>
           {dateRange === 'custom' && (
             <div className="flex items-center gap-2">
               <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={ic + ' !w-auto'} />
-              <span className="text-gray-400 text-xs">إلى</span>
+              <span className="text-gray-400 text-xs">{t('crmanalyt_to')}</span>
               <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={ic + ' !w-auto'} />
             </div>
           )}
@@ -360,10 +360,10 @@ export default function CRMAnalyticsPage() {
       {/* ── KPI Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'إجمالي الإيرادات', value: `${fmt(kpis.totalRevenue)} ر.س`, icon: DollarSign, color: '#10b981', change: '+12%' },
-          { label: 'متوسط حجم الصفقة', value: `${fmt(kpis.avgDealSize)} ر.س`, icon: Target, color: '#3b82f6', change: '+5%' },
-          { label: 'نسبة الفوز', value: `${kpis.winRate.toFixed(1)}%`, icon: Trophy, color: '#f59e0b', change: '+2.3%' },
-          { label: 'متوسط دورة الصفقة', value: `${kpis.avgCycleTime.toFixed(0)} يوم`, icon: Clock, color: '#8b5cf6', change: '-8%' },
+          { label: t('crmanalyt_kpiRevenue'), value: `${fmt(kpis.totalRevenue)} ${t('currency')}`, icon: DollarSign, color: '#10b981', change: '+12%' },
+          { label: t('crmanalyt_kpiAvgDeal'), value: `${fmt(kpis.avgDealSize)} ${t('currency')}`, icon: Target, color: '#3b82f6', change: '+5%' },
+          { label: t('crmanalyt_kpiWinRate'), value: `${kpis.winRate.toFixed(1)}%`, icon: Trophy, color: '#f59e0b', change: '+2.3%' },
+          { label: t('crmanalyt_kpiCycleTime'), value: `${kpis.avgCycleTime.toFixed(0)} ${t('crmanalyt_day')}`, icon: Clock, color: '#8b5cf6', change: '-8%' },
         ].map((kpi, i) => {
           const Icon = kpi.icon;
           const isPositive = kpi.change.startsWith('+');
@@ -388,10 +388,10 @@ export default function CRMAnalyticsPage() {
       {/* ── Secondary KPIs ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'إجمالي الفرص', value: kpis.totalLeads, icon: Users, color: '#06b6d4' },
-          { label: 'قيمة الخط', value: `${fmt(kpis.pipelineValue)} ر.س`, icon: TrendingUp, color: '#6366f1' },
-          { label: 'صفقات رابحة', value: effectiveWinLoss[0]?.value || 0, icon: Trophy, color: '#10b981' },
-          { label: 'صفقات خاسرة', value: effectiveWinLoss[1]?.value || 0, icon: AlertTriangle, color: '#ef4444' },
+          { label: t('crmanalyt_totalOpps'), value: kpis.totalLeads, icon: Users, color: '#06b6d4' },
+          { label: t('crmanalyt_pipelineValue'), value: `${fmt(kpis.pipelineValue)} ${t('currency')}`, icon: TrendingUp, color: '#6366f1' },
+          { label: t('crmanalyt_wonDeals'), value: effectiveWinLoss[0]?.value || 0, icon: Trophy, color: '#10b981' },
+          { label: t('crmanalyt_lostDeals'), value: effectiveWinLoss[1]?.value || 0, icon: AlertTriangle, color: '#ef4444' },
         ].map((kpi, i) => {
           const Icon = kpi.icon;
           return (
@@ -415,12 +415,12 @@ export default function CRMAnalyticsPage() {
         {/* Sales Funnel - Horizontal Bar */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <Zap className="w-4 h-4 text-amber-500" /> قمع المبيعات
+            <Zap className="w-4 h-4 text-amber-500" /> {t('crmanalyt_funnel')}
           </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={effectiveFunnelData.map(d => ({
-                name: PIPELINE_STAGES.find(s => s.key === d.stage)?.label || d.stage,
+                name: PIPELINE_STAGES.find(s => s.key === d.stage)?.lk ? t(PIPELINE_STAGES.find(s => s.key === d.stage).lk) : d.stage,
                 value: d.count || 0,
                 revenue: d.value || 0,
               }))} layout="vertical" margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
@@ -428,7 +428,7 @@ export default function CRMAnalyticsPage() {
                 <XAxis type="number" tick={{ fontSize: 10, fill: isDark ? '#9CA3AF' : '#6B7280' }} axisLine={false} tickLine={false} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: isDark ? '#9CA3AF' : '#6B7280' }} axisLine={false} tickLine={false} width={80} />
                 <Tooltip content={<ChartTooltip isDark={isDark} fmt={fmt} />} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]} animationDuration={800} name="العدد">
+                <Bar dataKey="value" radius={[0, 6, 6, 0]} animationDuration={800} name={t('crmanalyt_count')}>
                   {effectiveFunnelData.map((_, i) => (
                     <Cell key={i} fill={PIPELINE_STAGES[i % PIPELINE_STAGES.length]?.color || COLORS[i % COLORS.length]} />
                   ))}
@@ -441,7 +441,7 @@ export default function CRMAnalyticsPage() {
         {/* Monthly Sales Trend - Area Chart */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-blue-500" /> اتجاه المبيعات الشهري
+            <TrendingUp className="w-4 h-4 text-blue-500" /> {t('crmanalyt_monthlyTrend')}
           </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -457,7 +457,7 @@ export default function CRMAnalyticsPage() {
                 <YAxis tick={{ fontSize: 10, fill: isDark ? '#9CA3AF' : '#6B7280' }} axisLine={false} tickLine={false} />
                 <Tooltip content={<ChartTooltip isDark={isDark} fmt={fmt} />} />
                 <Legend content={<CustomLegend isDark={isDark} />} />
-                <Area type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={2.5} fill="url(#analyticsRevenueGrad)" dot={{ r: 3, fill: '#3b82f6' }} name="الإيرادات" />
+                <Area type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={2.5} fill="url(#analyticsRevenueGrad)" dot={{ r: 3, fill: '#3b82f6' }} name={t('crmanalyt_revenue')} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -469,7 +469,7 @@ export default function CRMAnalyticsPage() {
         {/* Win/Loss Donut */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <PieIcon className="w-4 h-4 text-green-500" /> نسبة الفوز / الخسارة
+            <PieIcon className="w-4 h-4 text-green-500" /> {t('crmanalyt_winLoss')}
           </h3>
           <div className="flex items-center gap-6">
             <div className="w-44 h-44 flex-shrink-0">
@@ -488,7 +488,7 @@ export default function CRMAnalyticsPage() {
               {effectiveWinLoss.map((item, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <div className="w-3 h-3 rounded-full" style={{ backgroundColor: ['#10b981', '#ef4444'][i] }} />
-                  <span className="text-sm text-gray-600 dark:text-gray-400 flex-1">{item.name}</span>
+                  <span className="text-sm text-gray-600 dark:text-gray-400 flex-1">{t(item.name)}</span>
                   <span className="text-sm font-bold text-gray-900 dark:text-gray-100" dir="ltr">{item.value}</span>
                   <span className="text-xs text-gray-400">
                     ({effectiveWinLoss.reduce((s, d) => s + d.value, 0) > 0 ? ((item.value / effectiveWinLoss.reduce((s, d) => s + d.value, 0)) * 100).toFixed(1) : 0}%)
@@ -496,7 +496,7 @@ export default function CRMAnalyticsPage() {
                 </div>
               ))}
               <div className="pt-2 border-t border-gray-100 dark:border-gray-700">
-                <span className="text-xs text-gray-500 dark:text-gray-400">نسبة الفوز: </span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">{t('crmanalyt_winRate')}: </span>
                 <span className="text-sm font-bold text-green-600 dark:text-green-400">
                   {kpis.winRate.toFixed(1)}%
                 </span>
@@ -508,7 +508,7 @@ export default function CRMAnalyticsPage() {
         {/* Lost Reasons Pie */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-red-500" /> أسباب الخسارة
+            <AlertTriangle className="w-4 h-4 text-red-500" /> {t('crmanalyt_lostReasons')}
           </h3>
           <div className="flex items-center gap-6">
             <div className="w-44 h-44 flex-shrink-0">
@@ -527,7 +527,7 @@ export default function CRMAnalyticsPage() {
               {effectiveLostReasons.map((item, i) => (
                 <div key={i} className="flex items-center gap-2.5">
                   <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-                  <span className="text-xs text-gray-600 dark:text-gray-400 truncate flex-1">{item.name}</span>
+                  <span className="text-xs text-gray-600 dark:text-gray-400 truncate flex-1">{t(item.name)}</span>
                   <span className="text-xs font-bold text-gray-900 dark:text-gray-100" dir="ltr">{item.value}</span>
                 </div>
               ))}
@@ -541,7 +541,7 @@ export default function CRMAnalyticsPage() {
         {/* Average Deal Cycle Time */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-purple-500" /> متوسط مدة المرحلة (بالأيام)
+            <Clock className="w-4 h-4 text-purple-500" /> {t('crmanalyt_avgStageTime')}
           </h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -557,9 +557,9 @@ export default function CRMAnalyticsPage() {
                     fontSize: '12px',
                     color: isDark ? '#e5e7eb' : '#1f2937',
                   }}
-                  formatter={(v) => [`${v} يوم`, 'المدة']}
+                  formatter={(v) => [`${v} ${t('crmanalyt_day')}`, t('crmanalyt_duration')]}
                 />
-                <Bar dataKey="days" radius={[6, 6, 0, 0]} animationDuration={800} name="المدة">
+                <Bar dataKey="days" radius={[6, 6, 0, 0]} animationDuration={800} name={t('crmanalyt_duration')}>
                   {effectiveCycleTime.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
                   ))}
@@ -572,7 +572,7 @@ export default function CRMAnalyticsPage() {
         {/* Lead Source Effectiveness */}
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-            <Zap className="w-4 h-4 text-cyan-500" /> فعالية مصادر العملاء المحتملين
+            <Zap className="w-4 h-4 text-cyan-500" /> {t('crmanalyt_sourceEffectiveness')}
           </h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -582,8 +582,8 @@ export default function CRMAnalyticsPage() {
                 <YAxis tick={{ fontSize: 10, fill: isDark ? '#9CA3AF' : '#6B7280' }} axisLine={false} tickLine={false} />
                 <Tooltip content={<ChartTooltip isDark={isDark} fmt={fmt} />} />
                 <Legend content={<CustomLegend isDark={isDark} />} />
-                <Bar dataKey="leads" radius={[4, 4, 0, 0]} fill="#3b82f6" name="الفرص" />
-                <Bar dataKey="converted" radius={[4, 4, 0, 0]} fill="#10b981" name="المحولين" />
+                <Bar dataKey="leads" radius={[4, 4, 0, 0]} fill="#3b82f6" name={t('crmanalyt_opportunities')} />
+                <Bar dataKey="converted" radius={[4, 4, 0, 0]} fill="#10b981" name={t('crmanalyt_converted')} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -613,7 +613,7 @@ export default function CRMAnalyticsPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-2">
-            <Award className="w-4 h-4 text-amber-500" /> أفضل مندوبي المبيعات
+            <Award className="w-4 h-4 text-amber-500" /> {t('crmanalyt_topReps')}
           </h3>
         </div>
         <div className="overflow-x-auto">
@@ -621,11 +621,11 @@ export default function CRMAnalyticsPage() {
             <thead>
               <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
                 <th className="px-5 py-3 text-right font-medium">#</th>
-                <th className="px-5 py-3 text-right font-medium">المندوب</th>
-                <th className="px-5 py-3 text-right font-medium">الصفقات</th>
-                <th className="px-5 py-3 text-right font-medium">الإيرادات</th>
-                <th className="px-5 py-3 text-right font-medium">نسبة الفوز</th>
-                <th className="px-5 py-3 text-right font-medium">الأداء</th>
+                <th className="px-5 py-3 text-right font-medium">{t('crmanalyt_rep')}</th>
+                <th className="px-5 py-3 text-right font-medium">{t('crmanalyt_deals')}</th>
+                <th className="px-5 py-3 text-right font-medium">{t('crmanalyt_revenueCol')}</th>
+                <th className="px-5 py-3 text-right font-medium">{t('crmanalyt_winRate')}</th>
+                <th className="px-5 py-3 text-right font-medium">{t('crmanalyt_performance')}</th>
               </tr>
             </thead>
             <tbody>
@@ -680,10 +680,10 @@ export default function CRMAnalyticsPage() {
       {/* ── Summary Stats Row ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: 'إجمالي خط الأنابيب', value: `${fmt(kpis.pipelineValue)} ر.س`, color: 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-400' },
-          { label: 'إجمالي الفرص النشطة', value: fmt(kpis.totalLeads), color: 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400' },
-          { label: 'الإيرادات الفعلية', value: `${fmt(kpis.totalRevenue)} ر.س`, color: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' },
-          { label: 'الصفقات المغلقة', value: fmt(Number(effectiveWinLoss[0]?.value || 0) + Number(effectiveWinLoss[1]?.value || 0)), color: 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400' },
+          { label: t('crmanalyt_sumPipeline'), value: `${fmt(kpis.pipelineValue)} ${t('currency')}`, color: 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-400' },
+          { label: t('crmanalyt_sumActiveOpps'), value: fmt(kpis.totalLeads), color: 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400' },
+          { label: t('crmanalyt_sumActualRevenue'), value: `${fmt(kpis.totalRevenue)} ${t('currency')}`, color: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' },
+          { label: t('crmanalyt_sumClosedDeals'), value: fmt(Number(effectiveWinLoss[0]?.value || 0) + Number(effectiveWinLoss[1]?.value || 0)), color: 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400' },
         ].map((item, i) => (
           <div key={i} className={`rounded-xl p-4 border border-transparent ${item.color}`}>
             <p className="text-xs font-medium mb-1">{item.label}</p>

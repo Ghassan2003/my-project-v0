@@ -11,7 +11,7 @@ import {
   Upload, FileText, Image, FileSpreadsheet, File,
   Download, Trash2, Search, Filter, Loader2,
   AlertTriangle, X, FileUp, FolderOpen,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Pencil,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -52,6 +52,13 @@ export default function DocumentsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  // Edit document
+  const [editingDoc, setEditingDoc] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editLoading, setEditLoading] = useState(false);
+
   const fetchDocuments = useCallback(async (page = 1) => {
     setLoading(true);
     try {
@@ -76,7 +83,7 @@ export default function DocumentsPage() {
     try {
       const response = await documentsAPI.categories();
       setCategories(Array.isArray(response.data) ? response.data : []);
-    } catch (error) { console.error('Error:', error); }
+    } catch (error) { if (process.env.NODE_ENV === 'development') { console.error('Error:', error); } }
   };
 
   useEffect(() => {
@@ -139,16 +146,50 @@ export default function DocumentsPage() {
   const handleDownload = async (doc) => {
     try {
       const response = await documentsAPI.download(doc.id);
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', doc.file_name || doc.title || 'document');
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      const { file_url, title } = response.data;
+      if (file_url) {
+        // Backend returns JSON with file_url — open it directly
+        const link = document.createElement('a');
+        link.href = file_url;
+        link.setAttribute('download', (doc.file || '').split('/').pop() || title || 'document');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } else {
+        toast.error(t('failedDownloadingDocument'));
+      }
     } catch {
       toast.error(t('failedDownloadingDocument'));
+    }
+  };
+
+  // Edit
+  const handleEdit = (doc) => {
+    setEditingDoc(doc);
+    setEditTitle(doc.title || '');
+    setEditDescription(doc.description || '');
+    setEditCategory(doc.category || '');
+  };
+
+  const handleEditSubmit = async () => {
+    if (!editingDoc) return;
+    if (!editTitle.trim()) {
+      toast.error(t('documentTitleRequired'));
+      return;
+    }
+    setEditLoading(true);
+    try {
+      const data = { title: editTitle.trim() };
+      if (editDescription.trim()) data.description = editDescription.trim();
+      if (editCategory) data.category = editCategory;
+      await documentsAPI.update(editingDoc.id, data);
+      toast.success(t('documentUpdated'));
+      setEditingDoc(null);
+      fetchDocuments(currentPage);
+    } catch (error) {
+      toast.error(error.response?.data?.error || t('failedUpdatingDocument'));
+    } finally {
+      setEditLoading(false);
     }
   };
 
@@ -274,7 +315,8 @@ export default function DocumentsPage() {
         ) : (
           <>
             {documents.map((doc) => {
-              const fileType = getFileType(doc.file_name || doc.title || '');
+              const fileName = (doc.file || '').split('/').pop() || doc.title || '';
+              const fileType = getFileType(fileName);
               const typeConfig = FILE_TYPE_CONFIG_MAP[fileType] || FILE_TYPE_CONFIG_MAP.default;
               const TypeIcon = typeConfig.icon;
               return (
@@ -289,14 +331,14 @@ export default function DocumentsPage() {
                     </div>
                     {/* File info */}
                     <div className="min-w-0">
-                      <p className="font-medium text-gray-900 dark:text-gray-100 truncate">{doc.title || doc.file_name || t('document')}</p>
+                      <p className="font-medium text-gray-900 dark:text-gray-100 truncate">{doc.title || fileName || t('document')}</p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400">
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${typeConfig.color}`}>
                           {t(typeConfig.labelKey)}
                         </span>
                         {doc.file_size && <span>{formatFileSize(doc.file_size)}</span>}
-                        {doc.uploaded_at && <span>{doc.uploaded_at}</span>}
-                        {doc.uploaded_by && <span>{t('by')}: {doc.uploaded_by}</span>}
+                        {doc.created_at && <span>{doc.created_at}</span>}
+                        {doc.uploaded_by_name && <span>{t('by')}: {doc.uploaded_by_name}</span>}
                       </div>
                     </div>
                   </div>
@@ -308,6 +350,13 @@ export default function DocumentsPage() {
                       title={t('download')}
                     >
                       <Download className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleEdit(doc)}
+                      className="p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                      title={t('edit')}
+                    >
+                      <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => setDeleteConfirm(doc)}
@@ -352,6 +401,78 @@ export default function DocumentsPage() {
         )}
       </div>
 
+      {/* Edit document modal */}
+      {editingDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 dark:bg-black/70" onClick={() => setEditingDoc(null)} />
+          <div className="relative bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-gray-900/50 w-full max-w-md p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('editDocument')}</h3>
+              <button
+                onClick={() => setEditingDoc(null)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t('documentName')}</label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder={t('documentTitlePlaceholder')}
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t('description')}</label>
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder={t('documentDescriptionPlaceholder')}
+                  rows={3}
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white resize-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">{t('documentCategory')}</label>
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  className="w-full appearance-none px-4 py-2.5 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-accent-500 bg-white text-sm"
+                >
+                  <option value="">{t('allCategories')}</option>
+                  {categories.map((cat, i) => (
+                    <option key={i} value={cat.id || cat}>{typeof cat === 'object' ? cat.name : cat}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 mt-6">
+              <button
+                onClick={handleEditSubmit}
+                disabled={editLoading}
+                className="flex-1 bg-accent-500 hover:bg-accent-600 disabled:bg-accent-400 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2"
+              >
+                {editLoading ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> {t('saving')}...</>
+                ) : (
+                  t('save')
+                )}
+              </button>
+              <button
+                onClick={() => setEditingDoc(null)}
+                className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                {t('cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete confirmation modal */}
       {deleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -363,7 +484,7 @@ export default function DocumentsPage() {
               </div>
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">{t('confirm')}</h3>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                {t('confirmDeleteDocument')} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.title || deleteConfirm.file_name}"</span>?
+                {t('confirmDeleteDocument')} <span className="font-semibold text-gray-900 dark:text-gray-100"> "{deleteConfirm.title || (deleteConfirm.file || '').split('/').pop()}"</span>?
               </p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{t('permanentDeleteNote')}</p>
               <div className="flex items-center gap-3">

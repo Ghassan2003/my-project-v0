@@ -20,10 +20,10 @@ export default function CostAllocationPage() {
   const isAccountant = user?.role === 'admin' || user?.role === 'accountant';
 
   const RULE_TYPE_LABELS = {
-    percentage: 'نسبة مئوية',
-    equal: 'تساوي',
-    manual: 'يدوي',
-    ratio: 'نسبة',
+    percentage: 'costalloc_typePercentage',
+    equal: 'costalloc_typeEqual',
+    manual: 'costalloc_typeManual',
+    ratio: 'costalloc_typeRatio',
   };
 
   const RULE_STATUS_COLORS = {
@@ -33,9 +33,9 @@ export default function CostAllocationPage() {
   };
 
   const RULE_STATUS_LABELS = {
-    active: 'نشط',
-    inactive: 'غير نشط',
-    draft: 'مسودة',
+    active: 'active',
+    inactive: 'inactive',
+    draft: 'costalloc_statusDraft',
   };
 
   /* ── state ── */
@@ -74,7 +74,7 @@ export default function CostAllocationPage() {
       const res = await costAllocationAPI.getCostCenters();
       setCostCenters(res.data.results || res.data);
     } catch {
-      toast.error('خطأ في تحميل مراكز التكلفة');
+      toast.error(t('costalloc_errLoadCenters'));
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ export default function CostAllocationPage() {
       const res = await costAllocationAPI.getRules();
       setRules(res.data.results || res.data);
     } catch {
-      toast.error('خطأ في تحميل قواعد التوزيع');
+      toast.error(t('costalloc_errLoadRules'));
     } finally {
       setLoading(false);
     }
@@ -98,7 +98,7 @@ export default function CostAllocationPage() {
       const res = await costAllocationAPI.getLogs();
       setLogs(res.data.results || res.data);
     } catch {
-      toast.error('خطأ في تحميل سجل التوزيع');
+      toast.error(t('costalloc_errLoadLogs'));
     } finally {
       setLoadingLogs(false);
     }
@@ -135,15 +135,15 @@ export default function CostAllocationPage() {
       const data = { ...centerForm, budget: parseFloat(centerForm.budget) || 0 };
       if (editingCenter) {
         await costAllocationAPI.updateCostCenter(editingCenter.id, data);
-        toast.success('تم تحديث مركز التكلفة بنجاح');
+        toast.success(t('costalloc_centerUpdated'));
       } else {
         await costAllocationAPI.createCostCenter(data);
-        toast.success('تم إنشاء مركز التكلفة بنجاح');
+        toast.success(t('costalloc_centerCreated'));
       }
       setShowCenterModal(false);
       fetchCostCenters();
     } catch (err) {
-      const msg = err.response?.data?.code?.[0] || err.response?.data?.error || 'خطأ في حفظ مركز التكلفة';
+      const msg = err.response?.data?.code?.[0] || err.response?.data?.error || t('costalloc_errSaveCenter');
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -154,10 +154,10 @@ export default function CostAllocationPage() {
     if (!confirmAction?.id) return;
     try {
       await costAllocationAPI.deleteCostCenter(confirmAction.id);
-      toast.success('تم حذف مركز التكلفة بنجاح');
+      toast.success(t('costalloc_centerDeleted'));
       fetchCostCenters();
     } catch {
-      toast.error('خطأ في حذف مركز التكلفة');
+      toast.error(t('costalloc_errDeleteCenter'));
     } finally {
       setConfirmAction(null);
     }
@@ -188,15 +188,15 @@ export default function CostAllocationPage() {
     try {
       if (editingRule) {
         await costAllocationAPI.updateRule(editingRule.id, ruleForm);
-        toast.success('تم تحديث قاعدة التوزيع بنجاح');
+        toast.success(t('costalloc_ruleUpdated'));
       } else {
         await costAllocationAPI.createRule(ruleForm);
-        toast.success('تم إنشاء قاعدة التوزيع بنجاح');
+        toast.success(t('costalloc_ruleCreated'));
       }
       setShowRuleModal(false);
       fetchRules();
     } catch (err) {
-      const msg = err.response?.data?.error || 'خطأ في حفظ قاعدة التوزيع';
+      const msg = err.response?.data?.error || t('costalloc_errSaveRule');
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -207,10 +207,10 @@ export default function CostAllocationPage() {
     if (!confirmAction?.id) return;
     try {
       await costAllocationAPI.deleteRule(confirmAction.id);
-      toast.success('تم حذف قاعدة التوزيع بنجاح');
+      toast.success(t('costalloc_ruleDeleted'));
       fetchRules();
     } catch {
-      toast.error('خطأ في حذف قاعدة التوزيع');
+      toast.error(t('costalloc_errDeleteRule'));
     } finally {
       setConfirmAction(null);
     }
@@ -219,10 +219,10 @@ export default function CostAllocationPage() {
   const handleExecuteRule = async (rule) => {
     try {
       await costAllocationAPI.executeRule(rule.id);
-      toast.success(`تم تنفيذ قاعدة "${rule.name}" بنجاح`);
+      toast.success(t('costalloc_ruleExecuted', { name: rule.name }));
       fetchRules();
     } catch {
-      toast.error('خطأ في تنفيذ قاعدة التوزيع');
+      toast.error(t('costalloc_errExecuteRule'));
     }
   };
 
@@ -245,10 +245,10 @@ export default function CostAllocationPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            توزيع التكاليف
+            {t('costalloc_pageTitle')}
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            إدارة مراكز التكلفة وقواعد التوزيع
+            {t('costalloc_pageSubtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -260,14 +260,14 @@ export default function CostAllocationPage() {
             className="flex items-center gap-2 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium"
           >
             <History className="w-4 h-4" />
-            سجل التوزيع
+            {t('costalloc_allocationLog')}
           </button>
           <button
             onClick={activeTab === 'centers' ? openCreateCenter : openCreateRule}
             className="flex items-center gap-2 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-800 transition-colors shadow-sm"
           >
             <Plus className="w-5 h-5" />
-            {activeTab === 'centers' ? 'إضافة مركز تكلفة' : 'إضافة قاعدة توزيع'}
+            {activeTab === 'centers' ? t('costalloc_addCenter') : t('costalloc_addRule')}
           </button>
         </div>
       </div>
@@ -283,7 +283,7 @@ export default function CostAllocationPage() {
           }`}
         >
           <Target className="w-4 h-4" />
-          مراكز التكلفة
+          {t('costalloc_centersTab')}
         </button>
         <button
           onClick={() => setActiveTab('rules')}
@@ -294,7 +294,7 @@ export default function CostAllocationPage() {
           }`}
         >
           <Settings2 className="w-4 h-4" />
-          قواعد التوزيع
+          {t('costalloc_rulesTab')}
         </button>
       </div>
 
@@ -304,24 +304,24 @@ export default function CostAllocationPage() {
       {activeTab === 'centers' && (
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           {loading ? (
-            <div className="p-12 text-center text-gray-400 dark:text-gray-500">جاري التحميل...</div>
+            <div className="p-12 text-center text-gray-400 dark:text-gray-500">{t('loading')}</div>
           ) : costCenters.length === 0 ? (
             <div className="p-12 text-center">
               <Target className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد مراكز تكلفة</p>
-              <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">أضف مركز تكلفة جديد للبدء</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('costalloc_noCenters')}</p>
+              <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">{t('costalloc_noCentersHint')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-4 py-3 text-right font-medium">الرمز</th>
-                    <th className="px-4 py-3 text-right font-medium">الاسم</th>
-                    <th className="px-4 py-3 text-right font-medium">الميزانية</th>
-                    <th className="px-4 py-3 text-right font-medium">الفعلي</th>
-                    <th className="px-4 py-3 text-right font-medium">الاستخدام</th>
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('costalloc_code')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('name')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('costalloc_budget')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('costalloc_actual')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('costalloc_utilization')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -403,23 +403,23 @@ export default function CostAllocationPage() {
       {activeTab === 'rules' && (
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
           {loading ? (
-            <div className="p-12 text-center text-gray-400 dark:text-gray-500">جاري التحميل...</div>
+            <div className="p-12 text-center text-gray-400 dark:text-gray-500">{t('loading')}</div>
           ) : rules.length === 0 ? (
             <div className="p-12 text-center">
               <Settings2 className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-500 dark:text-gray-400">لا توجد قواعد توزيع</p>
-              <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">أضف قاعدة توزيع جديدة للبدء</p>
+              <p className="text-gray-500 dark:text-gray-400">{t('costalloc_noRules')}</p>
+              <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">{t('costalloc_noRulesHint')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 border-b dark:border-gray-700">
-                    <th className="px-4 py-3 text-right font-medium">الاسم</th>
-                    <th className="px-4 py-3 text-right font-medium">النوع</th>
-                    <th className="px-4 py-3 text-right font-medium">الحساب المصدر</th>
-                    <th className="px-4 py-3 text-right font-medium">الحالة</th>
-                    <th className="px-4 py-3 text-right font-medium">الإجراءات</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('name')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('type')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('costalloc_sourceAccount')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('status')}</th>
+                    <th className="px-4 py-3 text-right font-medium">{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -433,7 +433,7 @@ export default function CostAllocationPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="px-2.5 py-1 bg-riadah-100 text-riadah-700 dark:bg-riadah-900/30 dark:text-riadah-400 rounded-full text-xs font-medium">
-                          {RULE_TYPE_LABELS[rule.allocation_type] || rule.allocation_type}
+                          {t(RULE_TYPE_LABELS[rule.allocation_type]) || rule.allocation_type}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-gray-600 dark:text-gray-400">
@@ -445,7 +445,7 @@ export default function CostAllocationPage() {
                             RULE_STATUS_COLORS[rule.status] || RULE_STATUS_COLORS.draft
                           }`}
                         >
-                          {RULE_STATUS_LABELS[rule.status] || rule.status}
+                          {t(RULE_STATUS_LABELS[rule.status]) || rule.status}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -454,7 +454,7 @@ export default function CostAllocationPage() {
                             <button
                               onClick={() => handleExecuteRule(rule)}
                               className="text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 p-1.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
-                              title="تنفيذ القاعدة"
+                              title={t('costalloc_executeRule')}
                             >
                               <Play className="w-4 h-4" />
                             </button>
@@ -498,7 +498,7 @@ export default function CostAllocationPage() {
           >
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {editingCenter ? 'تعديل مركز التكلفة' : 'إضافة مركز تكلفة جديد'}
+                {editingCenter ? t('costalloc_editCenter') : t('costalloc_addCenterTitle')}
               </h3>
               <button
                 onClick={() => setShowCenterModal(false)}
@@ -511,20 +511,20 @@ export default function CostAllocationPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    الرمز *
+                    {t('costalloc_code')} *
                   </label>
                   <input
                     type="text"
                     value={centerForm.code}
                     onChange={(e) => setCenterForm({ ...centerForm, code: e.target.value })}
-                    placeholder="مثال: CC-001"
+                    placeholder={t('costalloc_codePlaceholder')}
                     disabled={!!editingCenter}
                     className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none disabled:bg-gray-50 dark:disabled:bg-gray-700 disabled:text-gray-500"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    الميزانية *
+                    {t('costalloc_budget')} *
                   </label>
                   <input
                     type="number"
@@ -538,24 +538,24 @@ export default function CostAllocationPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  اسم مركز التكلفة *
+                  {t('costalloc_centerName')} *
                 </label>
                 <input
                   type="text"
                   value={centerForm.name}
                   onChange={(e) => setCenterForm({ ...centerForm, name: e.target.value })}
-                  placeholder="اسم مركز التكلفة"
+                  placeholder={t('costalloc_centerNamePlaceholder')}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  الوصف
+                  {t('description')}
                 </label>
                 <textarea
                   value={centerForm.description}
                   onChange={(e) => setCenterForm({ ...centerForm, description: e.target.value })}
-                  placeholder="وصف مركز التكلفة"
+                  placeholder={t('costalloc_centerDescPlaceholder')}
                   rows={2}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none"
                 />
@@ -566,14 +566,14 @@ export default function CostAllocationPage() {
                   disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-800 transition-colors disabled:opacity-50 font-medium"
                 >
-                  {saving ? 'جاري الحفظ...' : editingCenter ? 'حفظ التعديلات' : 'إنشاء'}
+                  {saving ? t('costalloc_saving') : editingCenter ? t('costalloc_saveChanges') : t('create')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCenterModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -595,7 +595,7 @@ export default function CostAllocationPage() {
           >
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                {editingRule ? 'تعديل قاعدة التوزيع' : 'إضافة قاعدة توزيع جديدة'}
+                {editingRule ? t('costalloc_editRule') : t('costalloc_addRuleTitle')}
               </h3>
               <button
                 onClick={() => setShowRuleModal(false)}
@@ -607,20 +607,20 @@ export default function CostAllocationPage() {
             <form onSubmit={handleSaveRule} className="p-5 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  اسم القاعدة *
+                  {t('costalloc_ruleName')} *
                 </label>
                 <input
                   type="text"
                   value={ruleForm.name}
                   onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
-                  placeholder="اسم قاعدة التوزيع"
+                  placeholder={t('costalloc_ruleNamePlaceholder')}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    نوع التوزيع *
+                    {t('costalloc_allocationType')} *
                   </label>
                   <select
                     value={ruleForm.allocation_type}
@@ -629,20 +629,20 @@ export default function CostAllocationPage() {
                   >
                     {Object.entries(RULE_TYPE_LABELS).map(([key, label]) => (
                       <option key={key} value={key}>
-                        {label}
+                        {t(label)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    الحساب المصدر
+                    {t('costalloc_sourceAccount')}
                   </label>
                   <input
                     type="text"
                     value={ruleForm.source_account}
                     onChange={(e) => setRuleForm({ ...ruleForm, source_account: e.target.value })}
-                    placeholder="رمز الحساب"
+                    placeholder={t('costalloc_accountCodePlaceholder')}
                     className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none"
                     dir="ltr"
                   />
@@ -650,12 +650,12 @@ export default function CostAllocationPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  الوصف
+                  {t('description')}
                 </label>
                 <textarea
                   value={ruleForm.description}
                   onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })}
-                  placeholder="وصف قاعدة التوزيع"
+                  placeholder={t('costalloc_ruleDescPlaceholder')}
                   rows={2}
                   className="w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none"
                 />
@@ -666,14 +666,14 @@ export default function CostAllocationPage() {
                   disabled={saving}
                   className="flex-1 px-4 py-2.5 bg-riadah-500 dark:bg-riadah-700 text-white rounded-lg hover:bg-riadah-600 dark:hover:bg-riadah-800 transition-colors disabled:opacity-50 font-medium"
                 >
-                  {saving ? 'جاري الحفظ...' : editingRule ? 'حفظ التعديلات' : 'إنشاء'}
+                  {saving ? t('costalloc_saving') : editingRule ? t('costalloc_saveChanges') : t('create')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowRuleModal(false)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -696,7 +696,7 @@ export default function CostAllocationPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <History className="w-5 h-5 text-riadah-500" />
-                سجل التوزيع
+                {t('costalloc_allocationLog')}
               </h3>
               <button
                 onClick={() => setShowLogs(false)}
@@ -708,12 +708,12 @@ export default function CostAllocationPage() {
             <div className="overflow-y-auto max-h-[60vh]">
               {loadingLogs ? (
                 <div className="p-12 text-center text-gray-400 dark:text-gray-500">
-                  جاري التحميل...
+                  {t('loading')}
                 </div>
               ) : logs.length === 0 ? (
                 <div className="p-12 text-center">
                   <History className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-                  <p className="text-gray-500 dark:text-gray-400">لا يوجد سجل توزيع</p>
+                  <p className="text-gray-500 dark:text-gray-400">{t('costalloc_noLogs')}</p>
                 </div>
               ) : (
                 <div className="divide-y dark:divide-gray-700">
@@ -735,7 +735,7 @@ export default function CostAllocationPage() {
                               : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                           }`}
                         >
-                          {log.status === 'success' ? 'نجح' : 'فشل'}
+                          {log.status === 'success' ? t('costalloc_success') : t('costalloc_failed')}
                         </span>
                       </div>
                       {log.description && (
@@ -769,23 +769,23 @@ export default function CostAllocationPage() {
                 <AlertTriangle className="w-7 h-7 text-red-600 dark:text-red-400" />
               </div>
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">
-                تأكيد الحذف
+                {t('costalloc_confirmDelete')}
               </h3>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                هل أنت متأكد من حذف{' '}
+                {t('costalloc_confirmDeleteMsg')}{' '}
                 <span className="font-medium text-gray-700 dark:text-gray-300">
                   {confirmAction.name}
-                </span>؟
+                </span>?
               </p>
               <p className="text-xs text-red-500 dark:text-red-400 mt-2">
-                هذا الإجراء لا يمكن التراجع عنه
+                {t('costalloc_irreversible')}
               </p>
               <div className="flex gap-3 mt-6">
                 <button
                   onClick={() => setConfirmAction(null)}
                   className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors font-medium"
                 >
-                  إلغاء
+                  {t('cancel')}
                 </button>
                 <button
                   onClick={() => {
@@ -794,7 +794,7 @@ export default function CostAllocationPage() {
                   }}
                   className="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors font-medium"
                 >
-                  حذف
+                  {t('delete')}
                 </button>
               </div>
             </div>

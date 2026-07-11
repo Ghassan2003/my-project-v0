@@ -2,6 +2,12 @@
 
 from .base import *  # noqa: F401, F403
 
+# Email — must use real SMTP in production (override console default from base.py)
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+)
+
 if not SECRET_KEY:
     raise ValueError('DJANGO_SECRET_KEY must be set in production environment')
 
@@ -18,14 +24,21 @@ CHANNEL_LAYERS = {
     },
 }
 
-# Production CORS - override via environment variable
-if os.environ.get('CORS_ORIGIN'):
-    CORS_ALLOWED_ORIGINS = os.environ.get('CORS_ORIGIN').split(',')
+# Production CORS - load from environment variable only
+_cors_origins = os.environ.get('CORS_ALLOWED_ORIGINS', '')
+if _cors_origins:
+    CORS_ALLOWED_ORIGINS = [origin.strip() for origin in _cors_origins.split(',') if origin.strip()]
 else:
-    CORS_ALLOWED_ORIGINS = [
-        "https://your-render-domain.onrender.com",
-        "https://your-custom-domain.com",
-    ]
+    CORS_ALLOWED_ORIGINS = []
+
+# Security hardening (SSL-only — overrides base.py non-SSL-safe defaults)
+SECURE_SSL_REDIRECT = True
+SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 CACHES['default'] = {
     'BACKEND': os.environ.get('CACHE_BACKEND', 'django_redis.cache.RedisCache'),

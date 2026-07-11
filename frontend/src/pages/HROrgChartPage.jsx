@@ -15,6 +15,7 @@ import {
   Layers, Eye, X, Briefcase, Mail, Phone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n/I18nContext';
 
 /* ── Constants ── */
 
@@ -31,6 +32,7 @@ const DEPT_COLORS = [
 
 export default function HROrgChartPage() {
   const { isHR } = useAuth();
+  const { t } = useI18n();
 
   const [loading, setLoading] = useState(true);
   const [orgData, setOrgData] = useState(null);
@@ -71,7 +73,7 @@ export default function HROrgChartPage() {
       });
       setExpandedDepts(initialExpand);
     } catch {
-      toast.error('خطأ في تحميل الهيكل التنظيمي');
+      toast.error(t('horgchart_errorLoading'));
     } finally {
       setLoading(false);
     }
@@ -236,7 +238,7 @@ export default function HROrgChartPage() {
                   {employeeCount > 0 && (
                     <span className="flex items-center gap-1">
                       <Users className="w-3 h-3" />
-                      {employeeCount} موظف
+                      {employeeCount} {t('horgchart_employee')}
                     </span>
                   )}
                 </div>
@@ -314,17 +316,17 @@ export default function HROrgChartPage() {
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">الهيكل التنظيمي</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">عرض تفاعلي للهيكل التنظيمي والأقسام والموظفين</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('horgchart_orgChart')}</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">{t('horgchart_orgChartDesc')}</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={expandAll}
             className="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium">
-            توسيع الكل
+            {t('horgchart_expandAll')}
           </button>
           <button onClick={collapseAll}
             className="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium">
-            طي الكل
+            {t('horgchart_collapseAll')}
           </button>
           <button onClick={fetchOrgChart} disabled={loading}
             className="px-3 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium disabled:opacity-50">
@@ -340,7 +342,7 @@ export default function HROrgChartPage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-gray-700">
             <div className="relative">
               <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 dark:text-gray-500" />
-              <input type="text" placeholder="بحث عن موظف أو وظيفة..." value={search}
+              <input type="text" placeholder={t('horgchart_searchPlaceholder')} value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full pr-10 pl-4 py-2.5 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 rounded-lg focus:ring-2 focus:ring-riadah-500 focus:border-transparent outline-none" />
             </div>
@@ -351,13 +353,13 @@ export default function HROrgChartPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
               <div className="px-4 py-3 border-b dark:border-gray-700">
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                  نتائج البحث: {filteredEmployees.length} موظف
+                  {t('horgchart_searchResults')}: {filteredEmployees.length} {t('horgchart_employee')}
                 </p>
               </div>
               {filteredEmployees.length === 0 ? (
                 <div className="p-8 text-center">
                   <Users className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                  <p className="text-gray-500 dark:text-gray-400 text-sm">لا توجد نتائج</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-sm">{t('noResults')}</p>
                 </div>
               ) : (
                 <div className="divide-y dark:divide-gray-700 max-h-96 overflow-y-auto">
@@ -389,12 +391,12 @@ export default function HROrgChartPage() {
             <div className="space-y-3">
               {loading ? (
                 <div className="flex items-center justify-center p-12 text-gray-400 dark:text-gray-500 gap-3">
-                  <Spinner /><span>جاري تحميل الهيكل التنظيمي...</span>
+                  <Spinner /><span>{t('horgchart_loading')}</span>
                 </div>
               ) : topItems.length === 0 ? (
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-12 text-center">
                   <Network className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-                  <p className="text-gray-500 dark:text-gray-400">لا توجد بيانات للهيكل التنظيمي</p>
+                  <p className="text-gray-500 dark:text-gray-400">{t('horgchart_noData')}</p>
                 </div>
               ) : (
                 topItems.map((item, idx) => renderTreeNode(item, 0, idx))
@@ -409,7 +411,7 @@ export default function HROrgChartPage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
             <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-riadah-500" />
-              إحصائيات الهيكل التنظيمي
+              {t('horgchart_stats')}
             </h3>
             <div className="space-y-4">
               {/* Total Employees */}
@@ -419,7 +421,7 @@ export default function HROrgChartPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{totalEmployees}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">إجمالي الموظفين</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('totalEmployees')}</p>
                 </div>
               </div>
 
@@ -430,7 +432,7 @@ export default function HROrgChartPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{totalDepartments}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">عدد الأقسام</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('horgchart_deptCount')}</p>
                 </div>
               </div>
 
@@ -441,7 +443,7 @@ export default function HROrgChartPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{avgSpanOfControl}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">متوسط نطاق الإشراف</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('horgchart_avgSpan')}</p>
                 </div>
               </div>
 
@@ -452,7 +454,7 @@ export default function HROrgChartPage() {
                 </div>
                 <div>
                   <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{orgDepth}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">عمق الهيكل التنظيمي</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{t('horgchart_depth')}</p>
                 </div>
               </div>
             </div>
@@ -462,7 +464,7 @@ export default function HROrgChartPage() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-5">
             <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-3 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-gray-400" />
-              الأقسام
+              {t('horgchart_departments')}
             </h3>
             <div className="space-y-2 max-h-80 overflow-y-auto">
               {allDepts.map((dept) => {
@@ -501,7 +503,7 @@ export default function HROrgChartPage() {
             <div className="flex items-center justify-between p-5 border-b dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 rounded-t-2xl z-10">
               <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <User className="w-5 h-5 text-riadah-500" />
-                بيانات الموظف
+                {t('horgchart_employeeData')}
               </h3>
               <button onClick={() => setShowDetailModal(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                 <X className="w-5 h-5" />
@@ -529,49 +531,49 @@ export default function HROrgChartPage() {
               <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl p-4 space-y-3 text-sm">
                 {selectedEmployee.employee_number && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">رقم الموظف</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_employeeNumber')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100 font-mono">{selectedEmployee.employee_number}</span>
                   </div>
                 )}
                 {selectedEmployee._dept_name && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">القسم</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_department')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100">{selectedEmployee._dept_name}</span>
                   </div>
                 )}
                 {selectedEmployee.department_name && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">القسم</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_department')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100">{selectedEmployee.department_name}</span>
                   </div>
                 )}
                 {selectedEmployee.email && (
                   <div className="flex justify-between items-center">
-                    <span className="text-gray-500 dark:text-gray-400">البريد الإلكتروني</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_email')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100" dir="ltr">{selectedEmployee.email}</span>
                   </div>
                 )}
                 {selectedEmployee.phone && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">الهاتف</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_phone')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100" dir="ltr">{selectedEmployee.phone}</span>
                   </div>
                 )}
                 {selectedEmployee.hire_date && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">تاريخ التعيين</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_hireDate')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100">{selectedEmployee.hire_date}</span>
                   </div>
                 )}
                 {selectedEmployee.manager_name && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">المدير المباشر</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('horgchart_directManager')}</span>
                     <span className="font-medium text-gray-900 dark:text-gray-100">{selectedEmployee.manager_name}</span>
                   </div>
                 )}
                 {selectedEmployee.status && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">الحالة</span>
+                    <span className="text-gray-500 dark:text-gray-400">{t('status')}</span>
                     <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
                       selectedEmployee.status === 'active'
                         ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
@@ -579,10 +581,10 @@ export default function HROrgChartPage() {
                         ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
                     }`}>
-                      {selectedEmployee.status === 'active' ? 'نشط'
-                        : selectedEmployee.status === 'on_leave' ? 'في إجازة'
-                        : selectedEmployee.status === 'suspended' ? 'موقوف'
-                        : selectedEmployee.status === 'terminated' ? 'منتهي'
+                      {selectedEmployee.status === 'active' ? t('active')
+                        : selectedEmployee.status === 'on_leave' ? t('onLeave')
+                        : selectedEmployee.status === 'suspended' ? t('suspended')
+                        : selectedEmployee.status === 'terminated' ? t('terminated')
                         : selectedEmployee.status}
                     </span>
                   </div>
@@ -591,7 +593,7 @@ export default function HROrgChartPage() {
 
               <button onClick={() => setShowDetailModal(false)}
                 className="w-full mt-4 px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors text-sm font-medium">
-                إغلاق
+                {t('horgchart_close')}
               </button>
             </div>
           </div>

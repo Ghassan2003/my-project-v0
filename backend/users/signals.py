@@ -14,18 +14,5 @@ def invalidate_role_permission_cache(sender, instance, **kwargs):
     مسح التخزين المؤقت للصلاحيات عند تغيير صلاحيات أي دور.
     يشمل ذلك مسح كاش الدور وكاش جميع المستخدمين المنتمين لهذا الدور.
     """
-    from django.core.cache import cache
-
-    # مسح كاش صلاحيات الدور
-    role_cache_key = f'role_perms_{instance.role}'
-    cache.delete(role_cache_key)
-
-    # مسح كاش جميع المستخدمين المنتمين لهذا الدور
-    from users.models import User
-    for user in User.objects.filter(role=instance.role, is_active=True).iterator():
-        try:
-            cache.delete_pattern(f'user_perms_{user.id}_*')
-        except AttributeError:
-            # في حال لم يدعم نوع الكاش delete_pattern
-            # نسجل هذا ونكمل بدون خطأ
-            pass
+    from users.permissions import invalidate_role_permission_cache
+    invalidate_role_permission_cache(instance.role)

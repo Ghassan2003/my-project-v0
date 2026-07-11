@@ -1,4 +1,5 @@
-from rest_framework import generics, permissions, views, filters
+from rest_framework import generics, views, filters, status
+from core.decorators import PermissionRequiredMixin
 from rest_framework.response import Response
 from django.db.models import Count
 from django.utils import timezone
@@ -6,20 +7,21 @@ from datetime import timedelta
 
 from .models import AuditLog
 from .serializers import AuditLogListSerializer
-from users.permissions import IsAdmin
 
 
-class AuditLogListView(generics.ListAPIView):
+class AuditLogListView(PermissionRequiredMixin, generics.ListAPIView):
     """GET: قائمة سجلات التدقيق مع التصفية (للمسؤولين فقط)."""
 
+
+    permission_module = 'auditlog'
+    permission_action = 'view'
     queryset = AuditLog.objects.select_related('user')
     serializer_class = AuditLogListSerializer
-    permission_classes = [IsAdmin]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['user__username', 'model_name', 'object_repr', 'action', 'ip_address']
     ordering_fields = ['created_at', 'user', 'model_name', 'action']
     ordering = ['-created_at']
-    pagination_class = None
+    pagination_class = None  # Uses manual limit in list() for performance
 
     def get_queryset(self):
         queryset = AuditLog.objects.select_related('user')
@@ -53,47 +55,43 @@ class AuditLogListView(generics.ListAPIView):
         return Response(serializer.data)
 
 
-class AuditLogStatsView(views.APIView):
+class AuditLogStatsView(PermissionRequiredMixin, views.APIView):
     """GET: إحصائيات سجلات التدقيق."""
 
-    permission_classes = [IsAdmin]
-
+    permission_module = 'auditlog'
+    permission_action = 'view'
     def get(self, request):
         today = timezone.now()
         last_7_days = today - timedelta(days=7)
         last_30_days = today - timedelta(days=30)
 
         stats = {
-            'total_logs': AuditLog.objects.count(),
-            'today_logs': AuditLog.objects.filter(created_at__date=today.date()).count(),
-            'last_7_days_logs': AuditLog.objects.filter(created_at__gte=last_7_days).count(),
-            'last_30_days_logs': AuditLog.objects.filter(created_at__gte=last_30_days).count(),
-            'action_breakdown': dict(
+            'total_logs': AuditLog.objects.count(), 'today_logs': AuditLog.objects.filter(created_at__date=today.date()).count(), 'last_7_days_logs': AuditLog.objects.filter(created_at__gte=last_7_days).count(), 'last_30_days_logs': AuditLog.objects.filter(created_at__gte=last_30_days).count(), 'action_breakdown': dict(
                 AuditLog.objects.values('action').annotate(count=Count('id')).order_by('-count')[:10]
-            ),
-            'model_breakdown': dict(
+            ), 'model_breakdown': dict(
                 AuditLog.objects.values('model_name').annotate(count=Count('id')).order_by('-count')[:10]
-            ),
-            'most_active_users': list(
+            ), 'most_active_users': list(
                 AuditLog.objects.filter(user__isnull=False)
                 .values('user__username')
                 .annotate(count=Count('id'))
                 .order_by('-count')[:5]
-            ),
-        }
+            ), }
         return Response(stats)
 
 
-class AuditLogClearView(views.APIView):
+class AuditLogClearView(PermissionRequiredMixin, views.APIView):
     """DELETE: حذف سجلات التدقيق القديمة (للمسؤولين فقط)."""
 
-    permission_classes = [IsAdmin]
-
+    permission_module = 'auditlog'
+    permission_action = 'delete'
     def delete(self, request):
-        days = int(request.query_params.get('days', 90))
+        try:
+            days = int(request.query_params.get('days', 90))
+        except (ValueError, TypeError):
+            return Response({'error': 'قيمة الأيام غير صحيحة'}, status=status.HTTP_400_BAD_REQUEST)
+        if days < 1 or days > 3650:
+            days = 90
         cutoff = timezone.now() - timedelta(days=days)
         deleted_count, _ = AuditLog.objects.filter(created_at__lt=cutoff).delete()
         return Response({
-            'message': f'تم حذف {deleted_count} سجل تدقيق أقدم من {days} يوم',
-            'deleted_count': deleted_count,
-        })
+            'message': f'تم حذف {deleted_count} سجل تدقيق أقدم من {days} يوم', 'deleted_count': deleted_count, })

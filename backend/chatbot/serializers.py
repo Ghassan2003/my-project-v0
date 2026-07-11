@@ -4,6 +4,7 @@ Handles data validation and transformation for conversation and message APIs.
 """
 
 from rest_framework import serializers
+from django.db.models import Count
 from .models import Conversation, Message
 
 
@@ -19,15 +20,11 @@ class MessageSerializer(serializers.ModelSerializer):
 class ConversationListSerializer(serializers.ModelSerializer):
     """Serializer for listing conversations (summary view)."""
 
-    message_count = serializers.SerializerMethodField()
+    message_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Conversation
         fields = ('id', 'title', 'created_at', 'message_count')
-
-    def get_message_count(self, obj):
-        """Return the total number of messages in the conversation."""
-        return obj.messages.count()
 
 
 class ConversationDetailSerializer(serializers.ModelSerializer):

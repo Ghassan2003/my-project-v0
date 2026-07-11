@@ -645,14 +645,14 @@ export default function DepartmentsPage() {
                   onClick={expandAll}
                   className="px-2.5 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"
                 >
-                  {locale === 'ar' ? 'توسيع الكل' : 'Expand All'}
+                  {t('dept_expand_all')}
                 </button>
                 <span className="text-gray-300 dark:text-gray-600 mx-0.5">|</span>
                 <button
                   onClick={collapseAll}
                   className="px-2.5 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"
                 >
-                  {locale === 'ar' ? 'طي الكل' : 'Collapse All'}
+                  {t('dept_collapse_all')}
                 </button>
               </div>
             </div>

@@ -4,7 +4,7 @@
  * These tests do NOT depend on saved auth state - they perform fresh logins.
  */
 
-const { test, expect } = require('@playwright/test');
+import { test, expect } from '@playwright/test';
 
 // ─── Constants ────────────────────────────────────────────────────────
 const VALID_USERNAME = 'admin';
@@ -111,8 +111,8 @@ test.describe('Authentication', () => {
 
     // Wait for error message - it appears as a toast or inline error
     // The app shows either a toast or an inline error div
-    const errorSelector = page.locator('.bg-red-50, [data-sonner-toast][data-type="error"]');
-    await expect(errorSelector.first()).toBeVisible({ timeout: 10000 });
+    const errorSelector = page.locator('[role="alert"], [data-sonner-toast][data-type="error"], .toast-error').first();
+    await expect(errorSelector).toBeVisible({ timeout: 10000 });
 
     // Verify we are still on login page
     await expect(page).toHaveURL(/\/login/);
@@ -134,7 +134,10 @@ test.describe('Authentication', () => {
     await expect(passwordInput).toHaveAttribute('type', 'password');
 
     // Click the toggle button (the Eye icon inside the password field)
-    const toggleBtn = passwordInput.locator('..').locator('button');
+    // Note: This selector is fragile as it relies on DOM structure;
+    // preferred approach is aria-label but the app doesn't currently provide one.
+    const toggleBtn = page.locator('button[aria-label*="كلمة"], button[aria-label*="password"], button[aria-label*="مرور"]').first()
+      .or(passwordInput.locator('..').locator('button').first());
     await toggleBtn.click();
 
     // Password should now be visible
@@ -198,16 +201,10 @@ test.describe('Authentication', () => {
     // Wait for either success or error response
     // On success: shows "تحقق من بريدك الإلكتروني" 
     // On error (invalid email): shows error toast
-    await page.waitForTimeout(3000);
-
-    // One of these states should be true
     const successState = page.getByText('تحقق من بريدك الإلكتروني');
-    const errorState = page.locator('.bg-red-50, [data-sonner-toast][data-type="error"]');
+    const errorState = page.locator('[role="alert"], [data-sonner-toast][data-type="error"], .toast-error').first();
 
-    const hasSuccess = await successState.isVisible().catch(() => false);
-    const hasError = await errorState.first().isVisible().catch(() => false);
-
-    expect(hasSuccess || hasError).toBeTruthy();
+    await expect(successState.or(errorState)).toBeVisible({ timeout: 10000 });
   });
 
   test('should navigate back to login from forgot password page', async ({ page }) => {
@@ -275,11 +272,9 @@ test.describe('Authentication', () => {
 
     // Wait for logout and redirect
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(2000);
 
     // Should be redirected to login or show login page content
-    const loginHeading = page.getByRole('heading', { name: 'تسجيل الدخول' });
-    await expect(loginHeading).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible({ timeout: 10000 });
   });
 
   // ─── Protected Route Redirect ───────────────────────────────────────
